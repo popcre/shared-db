@@ -180,14 +180,14 @@ begin
   -- PopSG style_guide_files rows
   insert into public.style_guide_files
     (id, root_label, relative_path, directory_path, filename, basename_no_ext,
-     file_extension, normalized_name, licensor_name, property_folder, style_guide_folder,
+     file_extension, normalized_name, property_folder, style_guide_folder,
      size_bytes, modified_at, is_active, thumbnail_url)
   values
-    (v_file_dcp, 'ZZ1505', 'ZZ1505/Guide/zz1505_art_01.jpg', 'Guide', 'zz1505_art_01.jpg', 'zz1505_art_01', 'jpg', 'zz1505_art_01', 'ZZ1505 Alpha', 'Prop', 'Guide', 100, now(), true, 'https://example.invalid/1.jpg'),
-    (v_file_wb,  'ZZ1505', 'ZZ1505/Guide/ZZ1505_WB_ART.PNG', 'Guide', 'ZZ1505_WB_ART.PNG', 'zz1505_wb_art', 'png', 'zz1505_wb_art', 'ZZ1505 Beta', 'Prop', 'Guide', 100, now(), true, 'https://example.invalid/2.jpg'),
-    (v_file_pmt, 'ZZ1505', 'ZZ1505/Guide/zz1505_pmt_file.pdf', 'Guide', 'zz1505_pmt_file.pdf', 'zz1505_pmt_file', 'pdf', 'zz1505_pmt_file', 'ZZ1505 Beta', 'Prop', 'Guide', 100, now(), true, 'https://example.invalid/3.jpg'),
-    (v_file_inactive, 'ZZ1505', 'ZZ1505/Guide/inactive_zz1505_art_01.jpg', 'Guide', 'zz1505_art_01.jpg', 'zz1505_art_01', 'jpg', 'zz1505_art_01', 'ZZ1505 Alpha', 'Prop', 'Guide', 100, now(), false, 'https://example.invalid/4.jpg'),
-    (v_file_nomatch,  'ZZ1505', 'ZZ1505/Guide/zz1505_unmatched.png', 'Guide', 'zz1505_unmatched.png', 'zz1505_unmatched', 'png', 'zz1505_unmatched', 'ZZ1505 Alpha', 'Prop', 'Guide', 100, now(), true, 'https://example.invalid/5.jpg');
+    (v_file_dcp, 'ZZ1505', 'ZZ1505/Guide/zz1505_art_01.jpg', 'Guide', 'zz1505_art_01.jpg', 'zz1505_art_01', 'jpg', 'zz1505_art_01', 'Prop', 'Guide', 100, now(), true, 'https://example.invalid/1.jpg'),
+    (v_file_wb,  'ZZ1505', 'ZZ1505/Guide/ZZ1505_WB_ART.PNG', 'Guide', 'ZZ1505_WB_ART.PNG', 'zz1505_wb_art', 'png', 'zz1505_wb_art', 'Prop', 'Guide', 100, now(), true, 'https://example.invalid/2.jpg'),
+    (v_file_pmt, 'ZZ1505', 'ZZ1505/Guide/zz1505_pmt_file.pdf', 'Guide', 'zz1505_pmt_file.pdf', 'zz1505_pmt_file', 'pdf', 'zz1505_pmt_file', 'Prop', 'Guide', 100, now(), true, 'https://example.invalid/3.jpg'),
+    (v_file_inactive, 'ZZ1505', 'ZZ1505/Guide/inactive_zz1505_art_01.jpg', 'Guide', 'zz1505_art_01.jpg', 'zz1505_art_01', 'jpg', 'zz1505_art_01', 'Prop', 'Guide', 100, now(), false, 'https://example.invalid/4.jpg'),
+    (v_file_nomatch,  'ZZ1505', 'ZZ1505/Guide/zz1505_unmatched.png', 'Guide', 'zz1505_unmatched.png', 'zz1505_unmatched', 'png', 'zz1505_unmatched', 'Prop', 'Guide', 100, now(), true, 'https://example.invalid/5.jpg');
 
   -- DCP match: active character returned, archived character excluded
   select coalesce(array_agg(character_id order by character_id), '{}'::uuid[])

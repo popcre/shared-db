@@ -133,6 +133,8 @@ as $function$
   from hits
   join core.character cc
     on cc.id = hits.entity_id
+   -- Portal-withdrawn assets remain valid matches for older PopSG NAS files;
+   -- only archived/deleted core.character rows are excluded.
    and coalesce(cc.status::text, '') not in ('archived', 'deleted');
 $function$;
 

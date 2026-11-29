@@ -101,6 +101,11 @@ begin
   ) values (
     v_dcp_asset, 'disney_dcpvault', '/zz1505/guide/ZZ1505_Art_01.PSD', v_sg, 'ZZ1505_Art_01.PSD'
   );
+  insert into plm.dcp_asset_crawl (
+    crawl_id, dcp_asset_id, observed_row_hash
+  ) values (
+    v_crawl, v_dcp_asset, repeat('0', 64)
+  );
   insert into plm.dcp_metadata_run (
     metadata_run_id, source_crawl_id, captured_on, endpoint_suffix, crawler_version,
     captured_by, private_source_commit, assets_expected, status, started_at

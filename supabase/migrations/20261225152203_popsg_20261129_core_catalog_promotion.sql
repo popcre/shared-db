@@ -189,7 +189,7 @@ insert into core.property_character_source_edge (
 select
   e.property_id, e.character_id, e.licensor_id, 'disney_opa', e.source_id,
   'plm.opa_property_character (option_source_id in (1007, 7, 15))',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from opa_edges e
 where not exists (
   select 1 from core.property_character_source_edge cur
@@ -369,7 +369,7 @@ insert into core.property_character_source_edge (
 select
   e.property_id, e.character_id, e.licensor_id, 'peanuts', e.source_id,
   'plm.peanuts_asset + peanuts_asset_character + peanuts_asset_animation_title split',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from pc_edges e
 where not exists (
   select 1 from core.property_character_source_edge cur
@@ -426,7 +426,7 @@ insert into core.property_style_guide_source_edge (
 select
   e.property_id, e.style_guide_id, e.licensor_id, 'peanuts', e.source_id,
   'plm.peanuts_asset + peanuts_asset_animation_title split',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from psg_edges e
 where not exists (
   select 1 from core.property_style_guide_source_edge cur
@@ -476,7 +476,7 @@ insert into core.style_guide_character_source_edge (
 select
   e.style_guide_id, e.character_id, e.licensor_id, 'peanuts', e.source_id,
   'plm.peanuts_style_guide_character',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from sgc_edges e
 where not exists (
   select 1 from core.style_guide_character_source_edge cur
@@ -586,7 +586,7 @@ insert into core.property_character_source_edge (
 select
   e.property_id, e.character_id, e.licensor_id, 'sesame_netx', e.source_id,
   'plm.sesame_character + sesame_submission_property_option (single active property)',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from sm_pc e
 where not exists (
   select 1 from core.property_character_source_edge cur
@@ -662,7 +662,7 @@ insert into core.property_style_guide_source_edge (
 select
   e.property_id, e.style_guide_id, e.licensor_id, 'sesame_netx', e.source_id,
   'plm.sesame_style_guide (single active property)',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from sm_psg e
 where not exists (
   select 1 from core.property_style_guide_source_edge cur
@@ -713,7 +713,7 @@ insert into core.style_guide_character_source_edge (
 select
   e.style_guide_id, e.character_id, e.licensor_id, 'sesame_netx', e.source_id,
   'plm.sesame_style_guide_character',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from sm_sgc e
 where not exists (
   select 1 from core.style_guide_character_source_edge cur
@@ -821,7 +821,7 @@ insert into core.property_character_source_edge (
 select
   e.property_id, e.character_id, e.licensor_id, 'wildbrain_tenovos', e.source_id,
   'plm.wildbrain_character (single active property)',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from ss_pc e
 where not exists (
   select 1 from core.property_character_source_edge cur
@@ -897,7 +897,7 @@ insert into core.property_style_guide_source_edge (
 select
   e.property_id, e.style_guide_id, e.licensor_id, 'wildbrain_tenovos', e.source_id,
   'plm.wildbrain_guide (single active property)',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from ss_psg e
 where not exists (
   select 1 from core.property_style_guide_source_edge cur
@@ -948,7 +948,7 @@ insert into core.style_guide_character_source_edge (
 select
   e.style_guide_id, e.character_id, e.licensor_id, 'wildbrain_tenovos', e.source_id,
   'plm.wildbrain_asset_guide + wildbrain_asset_character',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from ss_sgc e
 where not exists (
   select 1 from core.style_guide_character_source_edge cur
@@ -1073,7 +1073,7 @@ insert into core.property_style_guide_source_edge (
 select
   e.property_id, e.style_guide_id, e.licensor_id, 'disney_dcpvault', e.source_id,
   'plm.dcp_tile_style_guide_link (exact property tile)',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from psg_edges e
 where not exists (
   select 1 from core.property_style_guide_source_edge cur
@@ -1349,7 +1349,7 @@ insert into core.property_character_source_edge (
 select
   e.property_id, e.character_id, e.licensor_id, 'warner_starlabs2', e.source_id,
   'plm.wb_starlabs2_property_character (licensed-only)',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from wb_pc e
 where not exists (
   select 1 from core.property_character_source_edge cur
@@ -1530,7 +1530,7 @@ insert into core.property_style_guide_source_edge (
 select
   e.property_id, e.style_guide_id, e.licensor_id, 'warner_starlabs2', e.source_id,
   'plm.wb_starlabs2_property_style_guide (licensed-only)',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from wb_psg e
 where not exists (
   select 1 from core.property_style_guide_source_edge cur
@@ -1757,7 +1757,7 @@ insert into core.property_character_source_edge (
 select
   e.property_id, e.character_id, e.licensor_id, 'paramount_creative_library', e.source_id,
   'plm.pmt_facet_delta_pair (property_character caret pairs)',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from vm_pc e
 where not exists (
   select 1 from core.property_character_source_edge cur
@@ -1826,7 +1826,7 @@ insert into core.property_style_guide_source_edge (
 select
   e.property_id, e.style_guide_id, e.licensor_id, 'paramount_creative_library', e.source_id,
   'plm.pmt_facet_delta_pair (property_collection caret pairs)',
-  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152101'
+  'direct_source_assertion', 0, null, true, 'shared-db migration 20261225152203'
 from vm_psg e
 where not exists (
   select 1 from core.property_style_guide_source_edge cur

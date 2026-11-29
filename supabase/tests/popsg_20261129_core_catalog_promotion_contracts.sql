@@ -50,33 +50,33 @@ begin
   -- Direct source assertion edge permits canonical property_character, property_style_guide, style_guide_character
   insert into core.property_character_source_edge (
     property_id, character_id, licensor_id, source_system, source_id,
-    source_evidence, evidence_kind, is_direct_source_relationship,
+    source_evidence, evidence_kind,
     observation_count, confidence, is_current, created_by
   ) values (
     v_prop_id, v_char_id, v_lic_id, 'zztest_contract', 'zzp:zzc',
-    'synthetic contract test', 'direct_source_assertion', true, 0, null, true, 'contract-test'
+    'synthetic contract test', 'direct_source_assertion', 0, null, true, 'contract-test'
   );
   insert into core.property_character_associations (property_id, character_id, is_current)
   values (v_prop_id, v_char_id, true);
 
   insert into core.property_style_guide_source_edge (
     property_id, style_guide_id, licensor_id, source_system, source_id,
-    source_evidence, evidence_kind, is_direct_source_relationship,
+    source_evidence, evidence_kind,
     observation_count, confidence, is_current, created_by
   ) values (
     v_prop_id, v_sg_id, v_lic_id, 'zztest_contract', 'zzp:zzsg',
-    'synthetic contract test', 'direct_source_assertion', true, 0, null, true, 'contract-test'
+    'synthetic contract test', 'direct_source_assertion', 0, null, true, 'contract-test'
   );
   insert into core.property_style_guide (property_id, style_guide_id, is_current)
   values (v_prop_id, v_sg_id, true);
 
   insert into core.style_guide_character_source_edge (
     style_guide_id, character_id, licensor_id, source_system, source_id,
-    source_evidence, evidence_kind, is_direct_source_relationship,
+    source_evidence, evidence_kind,
     observation_count, confidence, is_current, created_by
   ) values (
     v_sg_id, v_char_id, v_lic_id, 'zztest_contract', 'zzsg:zzc',
-    'synthetic contract test', 'direct_source_assertion', true, 0, null, true, 'contract-test'
+    'synthetic contract test', 'direct_source_assertion', 0, null, true, 'contract-test'
   );
   insert into core.style_guide_character (style_guide_id, character_id, is_current)
   values (v_sg_id, v_char_id, true);

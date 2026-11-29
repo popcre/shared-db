@@ -16,7 +16,7 @@
 -- Contract for apps: docs/ai-provider-registry.md.
 --
 -- GRANTS. SELECT for authenticated, service_role, ai_readonly_reader and the
--- DesignFlow runtime logins (when present). No direct table writes for anyone
+-- designflow_prod_backend_runtime (other logins: grant when they adopt). No direct table writes for anyone
 -- but service_role; apps write through the two RPCs (EXECUTE for
 -- service_role and the DesignFlow backend runtime).
 --
@@ -137,22 +137,10 @@ grant select on core.ai_provider_registry, core.ai_provider_observation, core.ai
 grant execute on function core.upsert_ai_provider_rule(text,text,text,text,text,boolean,boolean,boolean,boolean,integer,jsonb,text,text,timestamptz) to service_role;
 grant execute on function core.report_ai_provider_observation(text,text,text,text,text,text) to service_role;
 
-do $g$
-declare r text;
-begin
-  foreach r in array array['ai_readonly_reader','designflow_prod_backend_runtime',
-    'designflow_prod_data_sync_runtime','designflow_prod_item_master_runtime',
-    'designflow_prod_tracking_runtime','designflow_hts_prod_runtime','designflow_hts_prod_worker',
-    'dam_image_embed_worker','oracle_directory_reader'] loop
-    if exists (select 1 from pg_roles where rolname = r) then
-      execute format('grant usage on schema core to %I', r);
-      execute format('grant select on core.ai_provider_registry, core.ai_provider_observation, core.ai_provider_registry_effective to %I', r);
-    end if;
-  end loop;
-  if exists (select 1 from pg_roles where rolname = 'designflow_prod_backend_runtime') then
-    execute 'grant execute on function core.report_ai_provider_observation(text,text,text,text,text,text) to designflow_prod_backend_runtime';
-  end if;
-end $g$;
+grant usage on schema core to ai_readonly_reader, designflow_prod_backend_runtime;
+grant select on core.ai_provider_registry, core.ai_provider_observation, core.ai_provider_registry_effective
+  to ai_readonly_reader, designflow_prod_backend_runtime;
+grant execute on function core.report_ai_provider_observation(text,text,text,text,text,text) to designflow_prod_backend_runtime;
 
 -- Seed: z-ai/glm-5.3-flash, PopSG tagger tests 2026-11-29 (u2giants/popdam3#1505).
 insert into core.ai_provider_registry

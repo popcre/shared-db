@@ -52,5 +52,5 @@ wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
 6. Changing a rule (new block, unblock, prefer) is ordinary data, not a schema
    change: call `core.upsert_ai_provider_rule` with an evidence link.
 
-Read access: `authenticated`, `service_role`, `ai_readonly_reader`, DesignFlow
-runtime logins. Nobody but `service_role` writes the tables directly.
+Read access: `authenticated`, `service_role`, `ai_readonly_reader`, `designflow_prod_backend_runtime`
+(other logins get a grant when they adopt). Nobody but `service_role` writes the tables directly.

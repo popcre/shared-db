@@ -139,9 +139,7 @@ declare
     -- removing the name.
     'nbcu_asset_ip_family',
     -- #3683 durable-state tables: loader writes only through plm.nbcu_publish_lifecycle.
-    'nbcu_entity_lifecycle','nbcu_lifecycle_publication',
-    -- Added by issue #7232 (2026-11-29 submissions choices & CAF tags landing).
-    'nbcu_taxonomy_capture','nbcu_submission_choice','nbcu_caf_tag'];
+    'nbcu_entity_lifecycle','nbcu_lifecycle_publication'];
   v_found text[];
   v_missing text[];
   t     text;

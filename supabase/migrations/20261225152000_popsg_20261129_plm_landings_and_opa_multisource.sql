@@ -22,6 +22,10 @@ alter table plm.opa_property_character
   add constraint opa_property_character_option_source_chk
   check (option_source_id in (1007, 7, 15));
 
+comment on column plm.opa_property_character.option_source_id is
+  'Observed OPA optionSourceID: 1007 (legacy extract), 7 (Disney+Marvel), '
+  '15 (Lucasfilm). Preserve as source evidence; do not infer identity from it.';
+
 create or replace function plm.sync_opa_property_character(
   p_snapshot            jsonb,
   p_mode                text    default 'mirror_only',
@@ -353,8 +357,14 @@ $$;
 
 comment on function plm.sync_opa_property_character(jsonb, text, numeric) is
 'MIRROR-ONLY guarded importer for the confidential Disney OPA property-to-character '
-'extract. Accepts optionSourceID values 1007 (legacy), 7 (Disney+Marvel), and 15 (Lucas). '
-'Upserts plm.opa_property and plm.opa_character before writing links; preserves core resolutions.';
+'extract. Upserts plm.opa_property by licensed_property_id and plm.opa_character by '
+'character_id before writing the many-to-many link. Display names live on those entity '
+'rows; core_property_id, core_character_id and all human resolution fields survive '
+'refreshes. The link receives only the ID pair, pair-level brand_property_id, source '
+'provenance and raw evidence. It never writes deprecated property_name, character_name '
+'or property_id link columns. Names are not identity; conflicting names for one ID are '
+'refused without exposing row content. Accepted optionSourceID values are 1007 (legacy), 7 (Disney+Marvel), and 15 (Lucasfilm). Existing privilege, mode, shape, optionSourceID, '
+'duplicate-pair, shrink, advisory-lock, no-delete and leak-free diagnostic guards remain.';
 
 revoke all on function plm.sync_opa_property_character(jsonb, text, numeric) from public;
 grant execute on function plm.sync_opa_property_character(jsonb, text, numeric) to service_role;
@@ -364,6 +374,7 @@ grant execute on function plm.sync_opa_property_character(jsonb, text, numeric) 
 -- ============================================================================
 
 -- 2a. Disney DCP Vault 21-tile style-guide index
+-- Service-role loaders write these capture and detail rows directly.
 create table if not exists plm.dcp_tile_style_guide_capture (
   id                     uuid primary key default gen_random_uuid(),
   capture_key            text not null unique,
@@ -371,22 +382,14 @@ create table if not exists plm.dcp_tile_style_guide_capture (
   source_commit_sha      text not null,
   source_manifest_sha256 text not null,
   source_captured_at     timestamptz not null,
-  status                 text not null default 'loading',
-  expected_link_count    integer not null,
-  expected_path_count    integer not null,
-  observed_link_count    integer,
-  observed_path_count    integer,
   created_by             text not null,
   load_started_at        timestamptz not null default clock_timestamp(),
-  load_completed_at      timestamptz,
   constraint dcp_tile_sg_capture_text_ck check (
     btrim(capture_key) <> '' and btrim(source_repository) <> '' and btrim(created_by) <> ''
   ),
   constraint dcp_tile_sg_capture_hash_ck check (
     source_commit_sha ~ '^[0-9a-f]{40}$' and source_manifest_sha256 ~ '^[0-9a-f]{64}$'
-  ),
-  constraint dcp_tile_sg_capture_status_ck check (status in ('loading', 'complete', 'rejected')),
-  constraint dcp_tile_sg_capture_counts_ck check (expected_link_count > 0 and expected_path_count > 0)
+  )
 );
 
 create table if not exists plm.dcp_tile_style_guide_link (
@@ -417,6 +420,7 @@ create index if not exists idx_dcp_tile_sg_link_studio
   on plm.dcp_tile_style_guide_link (capture_id, studio_bucket);
 
 -- 2b. Warner Bros. STARLABS 2.0 2026-11-29 delta
+-- Service-role loaders write these capture and detail rows directly.
 create table if not exists plm.wb_starlabs2_delta_capture (
   id                          uuid primary key default gen_random_uuid(),
   capture_key                 text not null unique,
@@ -424,23 +428,14 @@ create table if not exists plm.wb_starlabs2_delta_capture (
   source_commit_sha           text not null,
   source_manifest_sha256      text not null,
   source_captured_at          timestamptz not null,
-  status                      text not null default 'loading',
-  expected_prop_sg_count      integer not null,
-  expected_prop_char_count    integer not null,
-  expected_sub_prop_count     integer not null,
-  observed_prop_sg_count      integer,
-  observed_prop_char_count    integer,
-  observed_sub_prop_count     integer,
   created_by                  text not null,
   load_started_at             timestamptz not null default clock_timestamp(),
-  load_completed_at           timestamptz,
   constraint wb_sl2_delta_capture_text_ck check (
     btrim(capture_key) <> '' and btrim(source_repository) <> '' and btrim(created_by) <> ''
   ),
   constraint wb_sl2_delta_capture_hash_ck check (
     source_commit_sha ~ '^[0-9a-f]{40}$' and source_manifest_sha256 ~ '^[0-9a-f]{64}$'
-  ),
-  constraint wb_sl2_delta_capture_status_ck check (status in ('loading', 'complete', 'rejected'))
+  )
 );
 
 create table if not exists plm.wb_starlabs2_property_style_guide (
@@ -630,6 +625,7 @@ end;
 $$;
 
 -- 2d. Paramount 2026-11-29 facet & caret-pair delta
+-- Service-role loaders write these capture and detail rows directly.
 create table if not exists plm.pmt_facet_delta_capture (
   id                     uuid primary key default gen_random_uuid(),
   capture_key            text not null unique,
@@ -637,21 +633,14 @@ create table if not exists plm.pmt_facet_delta_capture (
   source_commit_sha      text not null,
   source_manifest_sha256 text not null,
   source_captured_at     timestamptz not null,
-  status                 text not null default 'loading',
-  expected_entity_count  integer not null,
-  expected_pair_count    integer not null,
-  observed_entity_count  integer,
-  observed_pair_count    integer,
   created_by             text not null,
   load_started_at        timestamptz not null default clock_timestamp(),
-  load_completed_at      timestamptz,
   constraint pmt_facet_delta_capture_text_ck check (
     btrim(capture_key) <> '' and btrim(source_repository) <> '' and btrim(created_by) <> ''
   ),
   constraint pmt_facet_delta_capture_hash_ck check (
     source_commit_sha ~ '^[0-9a-f]{40}$' and source_manifest_sha256 ~ '^[0-9a-f]{64}$'
-  ),
-  constraint pmt_facet_delta_capture_status_ck check (status in ('loading', 'complete', 'rejected'))
+  )
 );
 
 create table if not exists plm.pmt_facet_delta_entity (
@@ -780,6 +769,7 @@ as $function$
       on r.entity_schema = 'core'
      and r.entity_table = 'character'
      and r.source_table = 'plm.dcp_character'
+     and r.source_system = dc.source_system
      and r.source_id = dc.source_id
      and r.missing_since is null
 
@@ -794,6 +784,7 @@ as $function$
       on r.entity_schema = 'core'
      and r.entity_table = 'character'
      and r.source_table = 'plm.marvel_dcp_character'
+     and r.source_system = dc.source_system
      and r.source_id = dc.source_id
      and r.missing_since is null
 
@@ -808,6 +799,7 @@ as $function$
       on r.entity_schema = 'core'
      and r.entity_table = 'character'
      and r.source_table = 'plm.lucasfilm_dcp_character'
+     and r.source_system = dc.source_system
      and r.source_id = dc.source_id
      and r.missing_since is null
 
@@ -852,7 +844,8 @@ as $function$
       on r.entity_schema = 'core'
      and r.entity_table = 'character'
      and r.source_table = 'plm.sesame_character'
-     and r.source_id = o.value_key
+     and r.source_system = 'sesame_netx'
+     and r.source_id = o.field_generation || ':' || o.value_key
      and r.missing_since is null
 
     union all

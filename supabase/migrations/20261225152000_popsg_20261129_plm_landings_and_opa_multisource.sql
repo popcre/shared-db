@@ -517,25 +517,23 @@ create table if not exists plm.nbcu_taxonomy_capture (
 );
 
 create table if not exists plm.nbcu_submission_choice (
-  id                uuid primary key default gen_random_uuid(),
   capture_id        uuid not null references plm.nbcu_taxonomy_capture(id) on delete restrict,
   field_kind        text not null,
   choice_value      text not null,
   choice_label      text not null,
   source_row_sha256 text not null,
   imported_at       timestamptz not null default clock_timestamp(),
+  primary key (capture_id, field_kind, choice_value),
   constraint nbcu_sub_choice_kind_ck check (
     field_kind in ('primary_property', 'property', 'property_ip_franchise')
   ),
   constraint nbcu_sub_choice_text_ck check (
     btrim(choice_value) <> '' and btrim(choice_label) <> ''
   ),
-  constraint nbcu_sub_choice_hash_ck check (source_row_sha256 ~ '^[0-9a-f]{64}$'),
-  constraint nbcu_sub_choice_unique unique (capture_id, field_kind, choice_value)
+  constraint nbcu_sub_choice_hash_ck check (source_row_sha256 ~ '^[0-9a-f]{64}$')
 );
 
 create table if not exists plm.nbcu_caf_tag (
-  id                uuid primary key default gen_random_uuid(),
   capture_id        uuid not null references plm.nbcu_taxonomy_capture(id) on delete restrict,
   tag_kind          text not null,
   tag_id            text not null,
@@ -543,10 +541,10 @@ create table if not exists plm.nbcu_caf_tag (
   raw               jsonb not null default '{}'::jsonb,
   source_row_sha256 text not null,
   imported_at       timestamptz not null default clock_timestamp(),
+  primary key (capture_id, tag_kind, tag_id),
   constraint nbcu_caf_tag_kind_ck check (tag_kind in ('character', 'property')),
   constraint nbcu_caf_tag_text_ck check (btrim(tag_id) <> '' and btrim(tag_title) <> ''),
-  constraint nbcu_caf_tag_hash_ck check (source_row_sha256 ~ '^[0-9a-f]{64}$'),
-  constraint nbcu_caf_tag_unique unique (capture_id, tag_kind, tag_id)
+  constraint nbcu_caf_tag_hash_ck check (source_row_sha256 ~ '^[0-9a-f]{64}$')
 );
 
 create or replace function plm.begin_nbcu_taxonomy_capture(
@@ -693,7 +691,7 @@ create table if not exists plm.pmt_facet_delta_pair (
   constraint pmt_facet_delta_pair_unique unique (capture_id, pair_kind, property_source_id, target_source_id)
 );
 
--- RLS & grants across all new plm.* tables
+-- RLS & grants across all new plm.* tables (matching per-licensor house contracts)
 alter table plm.dcp_tile_style_guide_capture enable row level security;
 alter table plm.dcp_tile_style_guide_link enable row level security;
 alter table plm.wb_starlabs2_delta_capture enable row level security;
@@ -713,21 +711,120 @@ revoke all on
   plm.wb_starlabs2_property_character, plm.wb_starlabs2_submission_property,
   plm.nbcu_taxonomy_capture, plm.nbcu_submission_choice, plm.nbcu_caf_tag,
   plm.pmt_facet_delta_capture, plm.pmt_facet_delta_entity, plm.pmt_facet_delta_pair
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 
--- Maintain explicit privileges matching plm_maintain_revokes_and_default_privileges.sql:
--- dcp/wb/pmt allow service_role DML (no truncate/references/trigger/maintain);
--- nbcu is immutable-by-grant (SELECT only on nbcu_taxonomy_capture; SELECT+INSERT on children).
-grant select, insert, update, delete on
+grant select on
   plm.dcp_tile_style_guide_capture, plm.dcp_tile_style_guide_link,
   plm.wb_starlabs2_delta_capture, plm.wb_starlabs2_property_style_guide,
   plm.wb_starlabs2_property_character, plm.wb_starlabs2_submission_property,
+  plm.nbcu_taxonomy_capture, plm.nbcu_submission_choice, plm.nbcu_caf_tag,
+  plm.pmt_facet_delta_capture, plm.pmt_facet_delta_entity, plm.pmt_facet_delta_pair
+  to authenticated;
+
+-- DCP Vault tile index: service_role holds SELECT + INSERT only (matches dcp_vault_landing_contracts)
+grant select, insert on
+  plm.dcp_tile_style_guide_capture, plm.dcp_tile_style_guide_link
+  to service_role;
+
+-- Warner Bros. STARLABS 2.0 delta: service_role holds SELECT only (matches wb_grants_rls_and_dam_order_list_invoker)
+grant select on
+  plm.wb_starlabs2_delta_capture, plm.wb_starlabs2_property_style_guide,
+  plm.wb_starlabs2_property_character, plm.wb_starlabs2_submission_property
+  to service_role;
+
+-- NBCU taxonomy: capture table written only via security definer functions; children SELECT + INSERT
+grant select on plm.nbcu_taxonomy_capture to service_role;
+grant select, insert on plm.nbcu_submission_choice, plm.nbcu_caf_tag to service_role;
+
+-- Paramount facet delta: service_role keeps INSERT/UPDATE/DELETE (matches plm_maintain_revokes_and_default_privileges)
+grant select, insert, update, delete on
   plm.pmt_facet_delta_capture, plm.pmt_facet_delta_entity, plm.pmt_facet_delta_pair
   to service_role;
 
-revoke all on plm.nbcu_taxonomy_capture, plm.nbcu_submission_choice, plm.nbcu_caf_tag from service_role;
-grant select on plm.nbcu_taxonomy_capture to service_role;
-grant select, insert on plm.nbcu_submission_choice, plm.nbcu_caf_tag to service_role;
+-- Per-licensor authenticated SELECT RLS policies matching house predicates
+create policy dcp_tile_style_guide_capture_read on plm.dcp_tile_style_guide_capture
+  for select to authenticated
+  using (
+    app.has_role('administrator')
+    or app.has_app_access('plm')
+    or app.has_any_role(array['sales', 'licensing']::app.app_role[])
+  );
+
+create policy dcp_tile_style_guide_link_read on plm.dcp_tile_style_guide_link
+  for select to authenticated
+  using (
+    app.has_role('administrator')
+    or app.has_app_access('plm')
+    or app.has_any_role(array['sales', 'licensing']::app.app_role[])
+  );
+
+create policy wb_starlabs2_delta_capture_read on plm.wb_starlabs2_delta_capture
+  for select to authenticated
+  using (
+    app.has_role('administrator')
+    or app.has_app_access('plm')
+    or app.has_any_role(array['sales', 'licensing']::app.app_role[])
+  );
+
+create policy wb_starlabs2_property_style_guide_read on plm.wb_starlabs2_property_style_guide
+  for select to authenticated
+  using (
+    app.has_role('administrator')
+    or app.has_app_access('plm')
+    or app.has_any_role(array['sales', 'licensing']::app.app_role[])
+  );
+
+create policy wb_starlabs2_property_character_read on plm.wb_starlabs2_property_character
+  for select to authenticated
+  using (
+    app.has_role('administrator')
+    or app.has_app_access('plm')
+    or app.has_any_role(array['sales', 'licensing']::app.app_role[])
+  );
+
+create policy wb_starlabs2_submission_property_read on plm.wb_starlabs2_submission_property
+  for select to authenticated
+  using (
+    app.has_role('administrator')
+    or app.has_app_access('plm')
+    or app.has_any_role(array['sales', 'licensing']::app.app_role[])
+  );
+
+create policy nbcu_taxonomy_capture_plm_read on plm.nbcu_taxonomy_capture
+  for select to authenticated
+  using (
+    app.has_app_access('plm')
+    or app.has_role('administrator')
+    or app.has_any_role(array['sales', 'licensing']::app.app_role[])
+  );
+
+create policy nbcu_submission_choice_plm_read on plm.nbcu_submission_choice
+  for select to authenticated
+  using (
+    app.has_app_access('plm')
+    or app.has_role('administrator')
+    or app.has_any_role(array['sales', 'licensing']::app.app_role[])
+  );
+
+create policy nbcu_caf_tag_plm_read on plm.nbcu_caf_tag
+  for select to authenticated
+  using (
+    app.has_app_access('plm')
+    or app.has_role('administrator')
+    or app.has_any_role(array['sales', 'licensing']::app.app_role[])
+  );
+
+create policy pmt_facet_delta_capture_read on plm.pmt_facet_delta_capture
+  for select to authenticated
+  using (app.has_any_role(array['administrator', 'sales', 'licensing', 'designer']::app.app_role[]));
+
+create policy pmt_facet_delta_entity_read on plm.pmt_facet_delta_entity
+  for select to authenticated
+  using (app.has_any_role(array['administrator', 'sales', 'licensing', 'designer']::app.app_role[]));
+
+create policy pmt_facet_delta_pair_read on plm.pmt_facet_delta_pair
+  for select to authenticated
+  using (app.has_any_role(array['administrator', 'sales', 'licensing', 'designer']::app.app_role[]));
 
 revoke all on function plm.begin_nbcu_taxonomy_capture(text, text, text, text, timestamptz, integer, integer, text),
   plm.finalize_nbcu_taxonomy_capture(uuid) from public, anon, authenticated;

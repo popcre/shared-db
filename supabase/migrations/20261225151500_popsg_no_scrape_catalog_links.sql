@@ -8,27 +8,9 @@
 -- The private mapping that produced the keys (folder/label -> core.property.code, with a
 -- disposition) is kept outside this public repository.
 --
--- What it writes (all insert-only and idempotent; a rerun inserts nothing):
---  1. core.licensor_alias: PopSG top-level licensor names that resolve to an active MG05
---     licensor and do not already normalize to any licensor name or code. Names that
---     collide with a retired title-case duplicate licensor are left alone (the shadow
---     trigger forbids them, and core.licensor is MG05-owned, so it is not edited here).
---  2. dam.popsg_property_resolution: one ACTIVE decision per mapped PopSG property folder
---     (exact_existing / alias_existing / classics_cp / non_property).
---  3. core.property_alias: cross-app aliases for mapped folder names and portal property
---     labels that do not already normalize to the target's own name or code.
---  4. core.style_guide: one row per PopSG (licensor, property folder, guide folder) and one
---     per landed portal guide (NBCU, Paramount collections, Sesame, Peanuts, WWE, Sega,
---     WildBrain). Code = '<source>:<source key>'.
---  5. core.property_style_guide_source_edge (+ canonical core.property_style_guide for
---     direct portal assertions only): NBCU guide->property metadata and Paramount
---     property->collection pairs are direct; PopSG folder placement, WWE and Sega rules
---     are inferred. core.style_guide.property_id is set when exactly one property holds.
--- Never fuzzy: a label reaches a property only through the keyed map or an exact
--- normalized name equality inside the same licensor.
---
--- Approval: owner ruling 2026-09-28 (AI performs every manual step; never ask a human to
--- approve). Rows name this migration as approver.
+-- Private property keys nominate pending folder decisions only. Effective guide links
+-- use active folder decisions, certified aliases or unique normalized catalog names.
+-- This load inserts guides and evidence and fills missing single-property guide links.
 
 do $catalog$
 declare
@@ -41,74 +23,8 @@ declare
   v_hit    integer;
   v_total  integer;
 begin
-  create temporary table pg_temp.m (scope text, lic text, k text, pcode text, kind text) on commit drop;
+  create temporary table pg_temp.m (scope text, lic text, k text, pcode text, kind text, primary key (scope, lic, k)) on commit drop;
   insert into pg_temp.m values
-    ('nbcu','NB','00958d5de21fa6da79cf9934febce197','KP','link_only'),
-    ('nbcu','NB','0b7f12396539c322f16b7a8e7e275bf6','GD','link_only'),
-    ('nbcu','NB','0d3806df346dd66ee4c1e0f505596c5c','MY','alias'),
-    ('nbcu','NB','0ef2c5a1c3c6a562fff8b354e7d82bc9','JW','alias'),
-    ('nbcu','NB','1ad5d1cd2ef2063600d95d9b66aae505','JD','link_only'),
-    ('nbcu','NB','1c8229c78555d49cb4807decb495233c','DZ','alias'),
-    ('nbcu','NB','1df558d725f24c28c94b3ae59f6b56bd','HN','alias'),
-    ('nbcu','NB','1f89b4b8613f753947c61c423e71623b','FX','alias'),
-    ('nbcu','NB','26cc8f6917cbda7f2ce8ffc49a95347c','G5','link_only'),
-    ('nbcu','NB','2798a82eef45e9a683b5f8a5b7807c3b','BK','alias'),
-    ('nbcu','NB','2973d3f88f8817b6cd91956d903ea661','GD','link_only'),
-    ('nbcu','NB','2e7eeb60474abeeb21a9404abac4118c','TR','alias'),
-    ('nbcu','NB','34f249548429299c896977c657b3f170','BTF','alias'),
-    ('nbcu','NB','3bfcea8f36369c4d87301dc5b1f994e1','TR','exact'),
-    ('nbcu','NB','3ff945bad7703e5af2df3d1991e99abe','JR','alias'),
-    ('nbcu','NB','434b8025b48dd696acf26c36a65ed92b','G5','alias'),
-    ('nbcu','NB','49604949a62191620e919a5219048978','W1','alias'),
-    ('nbcu','NB','522d891c3df8d562904017ca92b4c11b','ET','alias'),
-    ('nbcu','NB','5448b76f577ce7acaf679999a2098f7c','JD','alias'),
-    ('nbcu','NB','5c85ec7f25fec88e91364b33c658dd1a','JD','alias'),
-    ('nbcu','NB','676ef7bd60d6a32f8680e5a66d509bc6','SZ','alias'),
-    ('nbcu','NB','684c58d83c2ca817bfb146354b4b4dd1','MY','exact'),
-    ('nbcu','NB','6b44c519e61dac21728e7099ac7b3182','SH','alias'),
-    ('nbcu','NB','7bc7cbcf0a7107d4937fba0b23255c9d','KP','alias'),
-    ('nbcu','NB','7ebd756353b997322b6c5ca6cf57378b','WA','alias'),
-    ('nbcu','NB','84aa649a8add343e5f8955f9c98083aa','HD','alias'),
-    ('nbcu','NB','85453f556a0006bb56454dfed0498b3c','TR','alias'),
-    ('nbcu','NB','8924ccb2aad825cbb5caca8419448985','SF','exact'),
-    ('nbcu','NB','8ee0f8bba34d7f95774c9b2903201b8e','55','alias'),
-    ('nbcu','NB','8f8105755c523ff7fffe5f8072d123f1','SH','link_only'),
-    ('nbcu','NB','98b446409cad623c262722c412db79eb','HD','exact'),
-    ('nbcu','NB','9e4827df27f244fae2282b4e3f7edb73','MN','alias'),
-    ('nbcu','NB','a18df3b4fd67965e234e5222209fbde5','HG','alias'),
-    ('nbcu','NB','a242a527ccef4de9de55b180583c8d5a','W2','alias'),
-    ('nbcu','NB','ad54757968d248649f7540e5cec95261','CK','alias'),
-    ('nbcu','NB','cd0c982348d4302cb060c6540b1cc574','ET','link_only'),
-    ('nbcu','NB','d6d4749e6704e6bdac252cdb22cf4578','WA','alias'),
-    ('nbcu','NB','e6da3f158435f71f6a588fc0f5b7e1ff','GD','alias'),
-    ('nbcu','NB','e743b502f6a2f623881fa501f80c3545','JR','link_only'),
-    ('nbcu','NB','eee0f69b45e30eab3fb60f7e80854e48','FC','alias'),
-    ('nbcu','NB','f1bd4963303dba03688160069d97e4b9','FF','alias'),
-    ('nbcu','NB','f27286c1133eb7af53b98fc629167c81','MYF','alias'),
-    ('nbcu','NB','f4dc915f821867ab84d842714ed8d329','HDL','exact'),
-    ('nbcu','NB','f767cc5efe4746bbf5b0b8e638f36d81','CG','exact'),
-    ('nbcu','NB','f76816623519d456d9a919c54dca0b5e','HDL','alias'),
-    ('pmt','VM','0762b84a101d41039d7ed215e846fec0','CU','exact'),
-    ('pmt','VM','13488333116a229cd2c2443f0467cf34','AT','alias'),
-    ('pmt','VM','146833a00e5608bff022a7e799fa3242','HDS','exact'),
-    ('pmt','VM','1e1bdf199562d026bbcb8f0ea774e525','YS','exact'),
-    ('pmt','VM','4d5c1ba04a8eef6f406a7ec3a0d4b2c0','ZM','exact'),
-    ('pmt','VM','531fa5ced07c1672e8ba2e84cd457f6b','MGM','exact'),
-    ('pmt','VM','58050379ac2462916eb0904795c844d1','EP','exact'),
-    ('pmt','VM','6d2f0f3f052cad42634d5dd0f253e2b2','GE','alias'),
-    ('pmt','VM','72c6fc1e2cfdc363015b8559fb93e7b3','CHR','exact'),
-    ('pmt','VM','7ae0519218f3f04579f9ddd0d0aeb3fc','NT','alias'),
-    ('pmt','VM','8e659f2f1b7bbd1e08d4c4e18755f2e8','GE1','alias'),
-    ('pmt','VM','8eac394018e96f9e588afcf40193caca','SB','exact'),
-    ('pmt','VM','8eb825a17320cbe489883e79b3a37ba3','TZ3','alias'),
-    ('pmt','VM','946bc1f9ed3410a5205e4029dc0f3a90','90','alias'),
-    ('pmt','VM','a05a1ac226d3e5c4f35a893b11885fe0','TU','exact'),
-    ('pmt','VM','a58b1438bb9398e0e81b44f7ae2cdc6a','GE1','alias'),
-    ('pmt','VM','ae8319e396b1955a95dff67c1964eedb','TNT','alias'),
-    ('pmt','VM','c20835be833e48c0336c20ed7f586dc9','GRE','exact'),
-    ('pmt','VM','c61cab10a34c9ca3633a179edd5b886c','MG1','exact'),
-    ('pmt','VM','e8b37dfdf237ef2c035ecbdfa09fd376','GH','exact'),
-    ('pmt','VM','f662b7143c30a1bdb870515898cde3d4','BH','alias'),
     ('popsg','1P','1bc3342768e86314c072cac04db12b7d',null,'non_property'),
     ('popsg','1P','438b4865738ee013afb26c54a87d573c',null,'non_property'),
     ('popsg','AA','8a7a81b63fa8aa4f002db1dfe4f0d7d3','SSE','exact'),
@@ -309,27 +225,18 @@ begin
 
   -- PopSG licensor names -> licensor.
   create temporary table pg_temp.pl on commit drop as
-  select distinct f.licensor_name, l.id as licensor_id, l.code as lic
+  select distinct f.licensor_name, l.id as licensor_id, l.code as lic,
+         (core.normalize_popsg_property_observation(f.licensor_name) in
+            (core.normalize_popsg_property_observation(l.name), core.normalize_popsg_property_observation(l.code))
+          or exists (select 1 from core.licensor_alias a where a.licensor_id = l.id
+                      and a.approval_status = 'owner_approved'
+                      and a.normalized_alias = core.normalize_popsg_property_observation(f.licensor_name))) as confirmed
     from public.style_guide_files f
     join pg_temp.lm on lm.h = md5(lower(btrim(f.licensor_name)))
     join core.licensor l on l.code = lm.lic and l.status = 'active'
    where f.is_active;
 
-  -- 1. Licensor aliases.
-  insert into core.licensor_alias
-    (licensor_id, alias, approval_status, approved_by, approved_at, approval_evidence, source_system, evidence_notes)
-  select pl.licensor_id, btrim(pl.licensor_name), 'owner_approved', v_actor, now(),
-         v_issue || ' (owner ruling 2026-09-28: AI performs every manual step)', 'popsg_folder',
-         'PopSG top-level styleguides folder name'
-    from pg_temp.pl pl
-   where not exists (select 1 from core.licensor x
-                      where core.normalize_popsg_property_observation(x.name) = core.normalize_popsg_property_observation(pl.licensor_name)
-                         or core.normalize_popsg_property_observation(coalesce(x.code, '')) = core.normalize_popsg_property_observation(pl.licensor_name))
-     and not exists (select 1 from core.licensor_alias a
-                      where a.normalized_alias = core.normalize_popsg_property_observation(pl.licensor_name));
-
-  -- PopSG folder observations (property folders, and guide folders under a non-property
-  -- bucket such as the DC umbrella) keyed for the map.
+  -- PopSG property folder observations keyed for the proposal map.
   create temporary table pg_temp.pf on commit drop as
   select pl.licensor_id, pl.lic, f.property_folder as raw, count(*)::integer as files,
          md5(pl.lic || '|' || core.normalize_popsg_property_observation(f.property_folder)) as k
@@ -339,7 +246,7 @@ begin
      and core.normalize_popsg_property_observation(f.property_folder) <> ''
    group by 1, 2, 3;
 
-  -- 2. Active PopSG folder decisions.
+  -- Pending PopSG folder decisions.
   create temporary table pg_temp.dec on commit drop as
   select distinct on (pf.licensor_id, core.normalize_popsg_property_observation(pf.raw))
          pf.licensor_id, pf.raw, pf.files, mr.property_id,
@@ -347,7 +254,8 @@ begin
                       when 'non_property' then 'non_property' else 'alias_existing' end as disposition
     from pg_temp.pf pf
     join pg_temp.mr mr on mr.scope = 'popsg' and mr.k = pf.k and mr.licensor_id = pf.licensor_id
-   order by pf.licensor_id, core.normalize_popsg_property_observation(pf.raw), pf.files desc;
+   where mr.kind <> 'link_only'
+   order by pf.licensor_id, core.normalize_popsg_property_observation(pf.raw), pf.files desc, pf.raw;
 
   select encode(extensions.digest(coalesce(string_agg(d.licensor_id::text || '|' || d.raw || '|' || d.disposition || '|' || coalesce(d.property_id::text, ''),
                                                       E'\n' order by d.licensor_id, d.raw), ''), 'sha256'), 'hex')
@@ -356,16 +264,16 @@ begin
   insert into dam.popsg_property_resolution
     (licensor_id, raw_observed_value, disposition, property_id, occurrence_count,
      evidence_batch_id, evidence_batch_sha256, review_notes, decision_state,
-     proposed_by, activated_by, activated_at)
+     proposed_by)
   select d.licensor_id, d.raw, d.disposition, case when d.disposition = 'non_property' then null else d.property_id end,
-         d.files, v_batch, v_sha, v_issue || ' folder map (private mapping, keyed by md5)', 'active',
-         v_actor, v_actor, now()
+         d.files, v_batch, v_sha, v_issue || ' folder map (private mapping, keyed by md5)', 'pending',
+         v_actor
     from pg_temp.dec d
    where not exists (select 1 from dam.popsg_property_resolution r
-                      where r.licensor_id = d.licensor_id and r.decision_state = 'active'
+                      where r.licensor_id = d.licensor_id and (r.decision_state = 'active' or r.evidence_batch_id = v_batch)
                         and r.normalized_observed_value = core.normalize_popsg_property_observation(d.raw));
 
-  -- Portal property labels keyed for the map.
+  -- Portal property observations.
   create temporary table pg_temp.portal_label on commit drop as
   select 'nbcu'::text as scope, l.id as licensor_id, 'NB'::text as lic, btrim(n.property_label) as raw
     from plm.nbcu_style_guide_property n join core.licensor l on l.code = 'NB'
@@ -375,66 +283,32 @@ begin
     from plm.pmt_property pp join core.licensor l on l.code = 'VM'
    where nullif(btrim(pp.property_name), '') is not null;
 
-  -- 3. Property aliases (alias kind only), deduplicated per licensor + normalized form.
-  insert into core.property_alias
-    (property_id, licensor_id, alias, source_system, evidence_notes, cross_app_certified, approved_by, approved_at)
-  select distinct on (c.licensor_id, core.normalize_popsg_property_observation(c.raw))
-         c.property_id, c.licensor_id, c.raw, c.source_system,
-         v_issue || ' (owner ruling 2026-09-28: AI performs every manual step)', true, v_actor, now()
-    from (
-      select mr.property_id, mr.licensor_id, pf.raw, 'popsg_folder'::text as source_system, pf.files as w
-        from pg_temp.pf pf join pg_temp.mr mr on mr.scope = 'popsg' and mr.k = pf.k and mr.kind = 'alias'
-      union all
-      select mr.property_id, mr.licensor_id, f.style_guide_folder, 'popsg_folder', 1
-        from public.style_guide_files f
-        join pg_temp.pl pl on pl.licensor_name = f.licensor_name
-        join pg_temp.mr mr on mr.scope = 'popsg' and mr.kind = 'alias' and mr.licensor_id = pl.licensor_id
-         and mr.k = md5(pl.lic || '|' || core.normalize_popsg_property_observation(f.style_guide_folder))
-       where f.is_active and nullif(btrim(f.style_guide_folder), '') is not null
-      union all
-      select mr.property_id, mr.licensor_id, pl2.raw,
-             case pl2.scope when 'nbcu' then 'nbcu_creative_asset_factory' else 'paramount_creative_library' end, 1
-        from pg_temp.portal_label pl2
-        join pg_temp.mr mr on mr.scope = pl2.scope and mr.kind = 'alias'
-         and mr.k = md5(pl2.lic || '|' || core.normalize_popsg_property_observation(pl2.raw))
-    ) c
-    join core.property p on p.id = c.property_id
-   where core.normalize_popsg_property_observation(c.raw) <> ''
-     and core.normalize_popsg_property_observation(c.raw) is distinct from core.normalize_popsg_property_observation(p.name)
-     and core.normalize_popsg_property_observation(c.raw) is distinct from core.normalize_popsg_property_observation(coalesce(p.code, ''))
-     -- never let an alias read as a different property's own name
-     and not exists (select 1 from core.property o
-                      where o.licensor_id = c.licensor_id and o.id <> c.property_id
-                        and core.normalize_popsg_property_observation(o.name) = core.normalize_popsg_property_observation(c.raw))
-     and not exists (select 1 from core.property_alias a
-                      where a.licensor_id = c.licensor_id
-                        and a.normalized_alias = core.normalize_popsg_property_observation(c.raw))
-   order by c.licensor_id, core.normalize_popsg_property_observation(c.raw), c.w desc, c.raw;
-
-  -- Label -> property resolver used for guide links: keyed map, else exact normalized
-  -- name equality with exactly one active property of the same licensor.
+  -- Resolve effective links independently of the private proposal map.
   create temporary table pg_temp.res on commit drop as
   select x.scope, x.licensor_id, x.raw,
-         coalesce(mr.property_id, ex.property_id) as property_id,
-         (mr.kind = 'non_property') as is_bucket
+         case when d.id is not null then d.property_id else ex.property_id end as property_id,
+         (d.disposition = 'non_property') as is_bucket
     from (select 'popsg'::text as scope, licensor_id, lic, raw from pg_temp.pf
           union select 'popsg', pl.licensor_id, pl.lic, f.style_guide_folder
                   from public.style_guide_files f join pg_temp.pl pl on pl.licensor_name = f.licensor_name
                  where f.is_active and nullif(btrim(f.style_guide_folder), '') is not null
           union select scope, licensor_id, lic, raw from pg_temp.portal_label) x
-    left join pg_temp.mr mr
-      on mr.scope = x.scope and mr.licensor_id = x.licensor_id
-     and mr.k = md5(x.lic || '|' || core.normalize_popsg_property_observation(x.raw))
+    left join dam.popsg_property_resolution d on x.scope = 'popsg'
+     and d.licensor_id = x.licensor_id and d.decision_state = 'active'
+     and d.normalized_observed_value = core.normalize_popsg_property_observation(x.raw)
     left join lateral (
       select min(p.id::text)::uuid as property_id from core.property p
        where p.licensor_id = x.licensor_id and p.status = 'active'
-         and core.normalize_popsg_property_observation(p.name) = core.normalize_popsg_property_observation(x.raw)
+         and (core.normalize_popsg_property_observation(p.name) = core.normalize_popsg_property_observation(x.raw)
+              or exists (select 1 from core.property_alias a where a.property_id = p.id
+                          and a.cross_app_certified
+                          and a.normalized_alias = core.normalize_popsg_property_observation(x.raw)))
       having count(*) = 1) ex on true;
   create index on pg_temp.res (scope, licensor_id, raw);
 
   -- 4. Style guides. All candidates first, then names made unique per licensor.
-  create temporary table pg_temp.sg on commit drop (
-    licensor_id uuid, code text, label text, source text, property_id uuid, files integer, meta jsonb);
+  create temporary table pg_temp.sg (
+    licensor_id uuid, code text, label text, source text, property_id uuid, files integer, meta jsonb) on commit drop;
 
   -- 4a. PopSG folder triples.
   insert into pg_temp.sg
@@ -448,7 +322,7 @@ begin
                             'file_count', t.files, 'loaded_by', v_actor, 'issue', v_issue)
     from (select pl.licensor_id, f.licensor_name, f.property_folder, f.style_guide_folder, count(*)::integer as files
             from public.style_guide_files f join pg_temp.pl pl on pl.licensor_name = f.licensor_name
-           where f.is_active and nullif(btrim(f.property_folder), '') is not null
+           where f.is_active and pl.confirmed and nullif(btrim(f.property_folder), '') is not null
              and nullif(btrim(f.style_guide_folder), '') is not null
            group by 1, 2, 3, 4) t
     left join pg_temp.res rp on rp.scope = 'popsg' and rp.licensor_id = t.licensor_id and rp.raw = t.property_folder
@@ -603,6 +477,15 @@ begin
            group by 1 having count(distinct property_id) = 1) s
    where g.id = s.style_guide_id and g.property_id is null;
 
+  -- Exercise the same key expression on a public synthetic fixture at every scale.
+  if md5('QA' || '|' || core.normalize_popsg_property_observation(' DemoFolder_One ')) <> '14327eaec67c41d42422fe32a90157e1' then
+    raise exception '#7216: folder key normalization drifted';
+  end if;
+  if exists (select 1 from pg_temp.sg s where not exists
+             (select 1 from core.style_guide g where g.licensor_id = s.licensor_id and g.code = s.code)) then
+    raise exception '#7216: a source guide is missing';
+  end if;
+
   -- Self-checks. Where the PopSG catalogue is present (production), the keyed map must
   -- actually resolve: this catches any drift between the private key generator and
   -- core.normalize_popsg_property_observation.
@@ -625,13 +508,11 @@ begin
                         and x.is_current and x.evidence_kind = 'direct_source_assertion');
   if v_n <> 0 then raise exception '#7216: % canonical guide links lack direct support', v_n; end if;
 
-  raise notice '#7216 popsg_keys_resolved=%/% style_guides=% edges=% canonical=% property_aliases=% licensor_aliases=% decisions=%',
+  raise notice '#7216 popsg_keys_resolved=%/% style_guides=% edges=% canonical=% decisions=%',
     v_hit, v_total,
     (select count(*) from core.style_guide where metadata ->> 'issue' = v_issue),
     (select count(*) from core.property_style_guide_source_edge where metadata ->> 'issue' = v_issue),
     (select count(*) from core.property_style_guide),
-    (select count(*) from core.property_alias where approved_by = v_actor),
-    (select count(*) from core.licensor_alias where approved_by = v_actor),
     (select count(*) from dam.popsg_property_resolution where evidence_batch_id = v_batch);
 end
 $catalog$;

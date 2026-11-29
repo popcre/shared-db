@@ -13,9 +13,9 @@ declare
     'wb_starlabs2_property_style_guide',
     'wb_starlabs2_property_character',
     'wb_starlabs2_submission_property',
-    'nbcu_taxonomy_capture',
-    'nbcu_submission_choice',
-    'nbcu_caf_tag',
+    'caf_taxonomy_capture',
+    'caf_submission_choice',
+    'caf_tag',
     'pmt_facet_delta_capture',
     'pmt_facet_delta_entity',
     'pmt_facet_delta_pair'
@@ -69,22 +69,30 @@ begin
      or has_table_privilege('service_role', 'plm.wb_starlabs2_property_character', 'UPDATE') then
     raise exception 'service_role must hold SELECT only on plm.wb_starlabs2_*';
   end if;
-  if has_table_privilege('service_role', 'plm.nbcu_taxonomy_capture', 'INSERT') then
-    raise exception 'service_role must not insert directly into plm.nbcu_taxonomy_capture';
+  if has_table_privilege('service_role', 'plm.caf_taxonomy_capture', 'INSERT') then
+    raise exception 'service_role must not insert directly into plm.caf_taxonomy_capture';
   end if;
+  foreach v_t in array array['caf_taxonomy_capture', 'caf_submission_choice', 'caf_tag'] loop
+    if has_table_privilege('service_role', format('plm.%I', v_t), 'UPDATE')
+       or has_table_privilege('service_role', format('plm.%I', v_t), 'DELETE')
+       or has_table_privilege('service_role', format('plm.%I', v_t), 'TRUNCATE')
+       or has_table_privilege('service_role', format('plm.%I', v_t), 'MAINTAIN') then
+      raise exception 'service_role holds mutating/admin privilege on plm.%', v_t;
+    end if;
+  end loop;
 
-  -- NBCU taxonomy capture lifecycle (security definer begin/finalize)
-  v_cid := plm.begin_nbcu_taxonomy_capture(
+  -- NBCU CAF taxonomy capture lifecycle (security definer begin/finalize)
+  v_cid := plm.begin_caf_taxonomy_capture(
     'zztest-nbcu-tax-1', 'u2giants/licensor-source-data', repeat('a', 40), repeat('b', 64),
     '2026-11-29T00:00:00Z'::timestamptz, 1, 1, 'contract-test'
   );
-  insert into plm.nbcu_submission_choice (capture_id, field_kind, choice_value, choice_label, source_row_sha256)
+  insert into plm.caf_submission_choice (capture_id, field_kind, choice_value, choice_label, source_row_sha256)
   values (v_cid, 'primary_property', '999999', 'ZZTest NBCU Prop', repeat('c', 64));
-  insert into plm.nbcu_caf_tag (capture_id, tag_kind, tag_id, tag_title, raw, source_row_sha256)
+  insert into plm.caf_tag (capture_id, tag_kind, tag_id, tag_title, raw, source_row_sha256)
   values (v_cid, 'character', 'caf-tags:character/zz/zztest', 'ZZTest Char', '{}'::jsonb, repeat('d', 64));
-  v_res := plm.finalize_nbcu_taxonomy_capture(v_cid);
+  v_res := plm.finalize_caf_taxonomy_capture(v_cid);
   if v_res ->> 'status' <> 'complete' then
-    raise exception 'finalize_nbcu_taxonomy_capture failed: %', v_res;
+    raise exception 'finalize_caf_taxonomy_capture failed: %', v_res;
   end if;
 
   -- public.popsg_file_scrape_characters remains executable only by service_role

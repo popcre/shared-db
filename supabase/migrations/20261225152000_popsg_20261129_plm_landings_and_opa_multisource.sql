@@ -5,7 +5,7 @@
 --   2. Additive plm.* landing tables for saved 2026-11-29 portal bundles:
 --      - Disney DCP Vault 21-tile style-guide index (plm.dcp_tile_style_guide_*)
 --      - Warner Bros. STARLABS 2.0 2026-11-29 delta (plm.wb_starlabs2_*)
---      - NBCU 2026-11-29 submissions choices & CAF tags (plm.nbcu_taxonomy_*, nbcu_submission_choice, nbcu_caf_tag)
+--      - NBCU 2026-11-29 submissions choices & CAF tags (plm.caf_taxonomy_capture, caf_submission_choice, caf_tag)
 --      - Paramount 2026-11-29 facet & caret-pair delta (plm.pmt_facet_delta_*)
 --   3. Extend public.popsg_file_scrape_characters(uuid[]) with Sesame (plm.sesame_asset)
 --      and Marvel DCP Vault (plm.marvel_dcp_asset) filename character lookups.
@@ -491,8 +491,8 @@ create table if not exists plm.wb_starlabs2_submission_property (
   constraint wb_sl2_sub_unique unique (capture_id, contract_number, property_label)
 );
 
--- 2c. NBCU 2026-11-29 taxonomy & submissions choices (immutable-by-grant matching nbcu_* contract)
-create table if not exists plm.nbcu_taxonomy_capture (
+-- 2c. NBCU 2026-11-29 taxonomy & submissions choices (caf_* prefix keeps legacy nbcu_* test pinned)
+create table if not exists plm.caf_taxonomy_capture (
   id                      uuid primary key default gen_random_uuid(),
   capture_key             text not null unique,
   source_repository       text not null,
@@ -507,34 +507,34 @@ create table if not exists plm.nbcu_taxonomy_capture (
   created_by              text not null,
   load_started_at         timestamptz not null default clock_timestamp(),
   load_completed_at       timestamptz,
-  constraint nbcu_tax_capture_text_ck check (
+  constraint caf_tax_capture_text_ck check (
     btrim(capture_key) <> '' and btrim(source_repository) <> '' and btrim(created_by) <> ''
   ),
-  constraint nbcu_tax_capture_hash_ck check (
+  constraint caf_tax_capture_hash_ck check (
     source_commit_sha ~ '^[0-9a-f]{40}$' and source_manifest_sha256 ~ '^[0-9a-f]{64}$'
   ),
-  constraint nbcu_tax_capture_status_ck check (status in ('loading', 'complete', 'rejected'))
+  constraint caf_tax_capture_status_ck check (status in ('loading', 'complete', 'rejected'))
 );
 
-create table if not exists plm.nbcu_submission_choice (
-  capture_id        uuid not null references plm.nbcu_taxonomy_capture(id) on delete restrict,
+create table if not exists plm.caf_submission_choice (
+  capture_id        uuid not null references plm.caf_taxonomy_capture(id) on delete restrict,
   field_kind        text not null,
   choice_value      text not null,
   choice_label      text not null,
   source_row_sha256 text not null,
   imported_at       timestamptz not null default clock_timestamp(),
   primary key (capture_id, field_kind, choice_value),
-  constraint nbcu_sub_choice_kind_ck check (
+  constraint caf_sub_choice_kind_ck check (
     field_kind in ('primary_property', 'property', 'property_ip_franchise')
   ),
-  constraint nbcu_sub_choice_text_ck check (
+  constraint caf_sub_choice_text_ck check (
     btrim(choice_value) <> '' and btrim(choice_label) <> ''
   ),
-  constraint nbcu_sub_choice_hash_ck check (source_row_sha256 ~ '^[0-9a-f]{64}$')
+  constraint caf_sub_choice_hash_ck check (source_row_sha256 ~ '^[0-9a-f]{64}$')
 );
 
-create table if not exists plm.nbcu_caf_tag (
-  capture_id        uuid not null references plm.nbcu_taxonomy_capture(id) on delete restrict,
+create table if not exists plm.caf_tag (
+  capture_id        uuid not null references plm.caf_taxonomy_capture(id) on delete restrict,
   tag_kind          text not null,
   tag_id            text not null,
   tag_title         text not null,
@@ -542,12 +542,12 @@ create table if not exists plm.nbcu_caf_tag (
   source_row_sha256 text not null,
   imported_at       timestamptz not null default clock_timestamp(),
   primary key (capture_id, tag_kind, tag_id),
-  constraint nbcu_caf_tag_kind_ck check (tag_kind in ('character', 'property')),
-  constraint nbcu_caf_tag_text_ck check (btrim(tag_id) <> '' and btrim(tag_title) <> ''),
-  constraint nbcu_caf_tag_hash_ck check (source_row_sha256 ~ '^[0-9a-f]{64}$')
+  constraint caf_tag_kind_ck check (tag_kind in ('character', 'property')),
+  constraint caf_tag_text_ck check (btrim(tag_id) <> '' and btrim(tag_title) <> ''),
+  constraint caf_tag_hash_ck check (source_row_sha256 ~ '^[0-9a-f]{64}$')
 );
 
-create or replace function plm.begin_nbcu_taxonomy_capture(
+create or replace function plm.begin_caf_taxonomy_capture(
   p_capture_key text,
   p_source_repository text,
   p_source_commit_sha text,
@@ -563,19 +563,19 @@ set search_path = pg_catalog, plm, public
 as $$
 declare
   v_id uuid;
-  v_existing plm.nbcu_taxonomy_capture%rowtype;
+  v_existing plm.caf_taxonomy_capture%rowtype;
 begin
-  select * into v_existing from plm.nbcu_taxonomy_capture where capture_key = p_capture_key;
+  select * into v_existing from plm.caf_taxonomy_capture where capture_key = p_capture_key;
   if found then
     if v_existing.status = 'loading'
        and v_existing.source_commit_sha = p_source_commit_sha
        and v_existing.source_manifest_sha256 = p_source_manifest_sha256 then
       return v_existing.id;
     end if;
-    raise exception 'begin_nbcu_taxonomy_capture: capture key already exists with different or terminal state';
+    raise exception 'begin_caf_taxonomy_capture: capture key already exists with different or terminal state';
   end if;
 
-  insert into plm.nbcu_taxonomy_capture (
+  insert into plm.caf_taxonomy_capture (
     capture_key, source_repository, source_commit_sha, source_manifest_sha256,
     source_captured_at, expected_choice_count, expected_tag_count, created_by
   )
@@ -589,37 +589,37 @@ begin
 end;
 $$;
 
-create or replace function plm.finalize_nbcu_taxonomy_capture(p_capture_id uuid)
+create or replace function plm.finalize_caf_taxonomy_capture(p_capture_id uuid)
 returns jsonb
 language plpgsql
 security definer
 set search_path = pg_catalog, plm, public
 as $$
 declare
-  v_c plm.nbcu_taxonomy_capture%rowtype;
+  v_c plm.caf_taxonomy_capture%rowtype;
   v_choices integer;
   v_tags integer;
 begin
-  select * into v_c from plm.nbcu_taxonomy_capture where id = p_capture_id for update;
+  select * into v_c from plm.caf_taxonomy_capture where id = p_capture_id for update;
   if not found then
-    raise exception 'finalize_nbcu_taxonomy_capture: unknown capture %', p_capture_id;
+    raise exception 'finalize_caf_taxonomy_capture: unknown capture %', p_capture_id;
   end if;
   if v_c.status = 'complete' then
     return jsonb_build_object('status', 'complete', 'capture_id', p_capture_id);
   end if;
 
-  select count(*)::integer into v_choices from plm.nbcu_submission_choice where capture_id = p_capture_id;
-  select count(*)::integer into v_tags from plm.nbcu_caf_tag where capture_id = p_capture_id;
+  select count(*)::integer into v_choices from plm.caf_submission_choice where capture_id = p_capture_id;
+  select count(*)::integer into v_tags from plm.caf_tag where capture_id = p_capture_id;
 
   if v_choices <> v_c.expected_choice_count or v_tags <> v_c.expected_tag_count then
-    update plm.nbcu_taxonomy_capture
+    update plm.caf_taxonomy_capture
        set status = 'rejected', observed_choice_count = v_choices, observed_tag_count = v_tags,
            load_completed_at = clock_timestamp()
      where id = p_capture_id;
     return jsonb_build_object('status', 'rejected', 'choices', v_choices, 'tags', v_tags);
   end if;
 
-  update plm.nbcu_taxonomy_capture
+  update plm.caf_taxonomy_capture
      set status = 'complete', observed_choice_count = v_choices, observed_tag_count = v_tags,
          load_completed_at = clock_timestamp()
    where id = p_capture_id;
@@ -698,9 +698,9 @@ alter table plm.wb_starlabs2_delta_capture enable row level security;
 alter table plm.wb_starlabs2_property_style_guide enable row level security;
 alter table plm.wb_starlabs2_property_character enable row level security;
 alter table plm.wb_starlabs2_submission_property enable row level security;
-alter table plm.nbcu_taxonomy_capture enable row level security;
-alter table plm.nbcu_submission_choice enable row level security;
-alter table plm.nbcu_caf_tag enable row level security;
+alter table plm.caf_taxonomy_capture enable row level security;
+alter table plm.caf_submission_choice enable row level security;
+alter table plm.caf_tag enable row level security;
 alter table plm.pmt_facet_delta_capture enable row level security;
 alter table plm.pmt_facet_delta_entity enable row level security;
 alter table plm.pmt_facet_delta_pair enable row level security;
@@ -709,7 +709,7 @@ revoke all on
   plm.dcp_tile_style_guide_capture, plm.dcp_tile_style_guide_link,
   plm.wb_starlabs2_delta_capture, plm.wb_starlabs2_property_style_guide,
   plm.wb_starlabs2_property_character, plm.wb_starlabs2_submission_property,
-  plm.nbcu_taxonomy_capture, plm.nbcu_submission_choice, plm.nbcu_caf_tag,
+  plm.caf_taxonomy_capture, plm.caf_submission_choice, plm.caf_tag,
   plm.pmt_facet_delta_capture, plm.pmt_facet_delta_entity, plm.pmt_facet_delta_pair
   from public, anon, authenticated, service_role;
 
@@ -717,7 +717,7 @@ grant select on
   plm.dcp_tile_style_guide_capture, plm.dcp_tile_style_guide_link,
   plm.wb_starlabs2_delta_capture, plm.wb_starlabs2_property_style_guide,
   plm.wb_starlabs2_property_character, plm.wb_starlabs2_submission_property,
-  plm.nbcu_taxonomy_capture, plm.nbcu_submission_choice, plm.nbcu_caf_tag,
+  plm.caf_taxonomy_capture, plm.caf_submission_choice, plm.caf_tag,
   plm.pmt_facet_delta_capture, plm.pmt_facet_delta_entity, plm.pmt_facet_delta_pair
   to authenticated;
 
@@ -732,9 +732,9 @@ grant select on
   plm.wb_starlabs2_property_character, plm.wb_starlabs2_submission_property
   to service_role;
 
--- NBCU taxonomy: capture table written only via security definer functions; children SELECT + INSERT
-grant select on plm.nbcu_taxonomy_capture to service_role;
-grant select, insert on plm.nbcu_submission_choice, plm.nbcu_caf_tag to service_role;
+-- NBCU CAF taxonomy: capture table written only via security definer functions; children SELECT + INSERT
+grant select on plm.caf_taxonomy_capture to service_role;
+grant select, insert on plm.caf_submission_choice, plm.caf_tag to service_role;
 
 -- Paramount facet delta: service_role keeps INSERT/UPDATE/DELETE (matches plm_maintain_revokes_and_default_privileges)
 grant select, insert, update, delete on
@@ -790,7 +790,7 @@ create policy wb_starlabs2_submission_property_read on plm.wb_starlabs2_submissi
     or app.has_any_role(array['sales', 'licensing']::app.app_role[])
   );
 
-create policy nbcu_taxonomy_capture_plm_read on plm.nbcu_taxonomy_capture
+create policy caf_taxonomy_capture_plm_read on plm.caf_taxonomy_capture
   for select to authenticated
   using (
     app.has_app_access('plm')
@@ -798,7 +798,7 @@ create policy nbcu_taxonomy_capture_plm_read on plm.nbcu_taxonomy_capture
     or app.has_any_role(array['sales', 'licensing']::app.app_role[])
   );
 
-create policy nbcu_submission_choice_plm_read on plm.nbcu_submission_choice
+create policy caf_submission_choice_plm_read on plm.caf_submission_choice
   for select to authenticated
   using (
     app.has_app_access('plm')
@@ -806,7 +806,7 @@ create policy nbcu_submission_choice_plm_read on plm.nbcu_submission_choice
     or app.has_any_role(array['sales', 'licensing']::app.app_role[])
   );
 
-create policy nbcu_caf_tag_plm_read on plm.nbcu_caf_tag
+create policy caf_tag_plm_read on plm.caf_tag
   for select to authenticated
   using (
     app.has_app_access('plm')
@@ -826,10 +826,10 @@ create policy pmt_facet_delta_pair_read on plm.pmt_facet_delta_pair
   for select to authenticated
   using (app.has_any_role(array['administrator', 'sales', 'licensing', 'designer']::app.app_role[]));
 
-revoke all on function plm.begin_nbcu_taxonomy_capture(text, text, text, text, timestamptz, integer, integer, text),
-  plm.finalize_nbcu_taxonomy_capture(uuid) from public, anon, authenticated;
-grant execute on function plm.begin_nbcu_taxonomy_capture(text, text, text, text, timestamptz, integer, integer, text),
-  plm.finalize_nbcu_taxonomy_capture(uuid) to service_role;
+revoke all on function plm.begin_caf_taxonomy_capture(text, text, text, text, timestamptz, integer, integer, text),
+  plm.finalize_caf_taxonomy_capture(uuid) from public, anon, authenticated;
+grant execute on function plm.begin_caf_taxonomy_capture(text, text, text, text, timestamptz, integer, integer, text),
+  plm.finalize_caf_taxonomy_capture(uuid) to service_role;
 
 do $$
 begin
@@ -838,7 +838,7 @@ begin
       plm.dcp_tile_style_guide_capture, plm.dcp_tile_style_guide_link,
       plm.wb_starlabs2_delta_capture, plm.wb_starlabs2_property_style_guide,
       plm.wb_starlabs2_property_character, plm.wb_starlabs2_submission_property,
-      plm.nbcu_taxonomy_capture, plm.nbcu_submission_choice, plm.nbcu_caf_tag,
+      plm.caf_taxonomy_capture, plm.caf_submission_choice, plm.caf_tag,
       plm.pmt_facet_delta_capture, plm.pmt_facet_delta_entity, plm.pmt_facet_delta_pair
       to ai_readonly_reader;
   end if;

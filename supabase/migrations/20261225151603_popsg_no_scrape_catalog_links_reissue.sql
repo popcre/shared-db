@@ -319,7 +319,8 @@ begin
   -- 1. Licensor aliases.
   insert into core.licensor_alias
     (licensor_id, alias, approval_status, approved_by, approved_at, approval_evidence, source_system, evidence_notes)
-  select pl.licensor_id, btrim(pl.licensor_name), 'owner_approved', v_actor, now(),
+  select distinct on (core.normalize_popsg_property_observation(pl.licensor_name))
+         pl.licensor_id, btrim(pl.licensor_name), 'owner_approved', v_actor, now(),
          v_issue || ' (owner ruling 2026-09-28: AI performs every manual step)', 'popsg_folder',
          'PopSG top-level styleguides folder name'
     from pg_temp.pl pl
@@ -327,7 +328,8 @@ begin
                       where core.normalize_popsg_property_observation(x.name) = core.normalize_popsg_property_observation(pl.licensor_name)
                          or core.normalize_popsg_property_observation(coalesce(x.code, '')) = core.normalize_popsg_property_observation(pl.licensor_name))
      and not exists (select 1 from core.licensor_alias a
-                      where a.normalized_alias = core.normalize_popsg_property_observation(pl.licensor_name));
+                      where a.normalized_alias = core.normalize_popsg_property_observation(pl.licensor_name))
+   order by core.normalize_popsg_property_observation(pl.licensor_name), pl.licensor_name collate "C";
 
   -- PopSG folder observations (property folders, and guide folders under a non-property
   -- bucket such as the DC umbrella) keyed for the map.
@@ -557,7 +559,12 @@ begin
   select distinct g.id, p.id, g.licensor_id, 'wwe', w.guideline_source_id || ':' || w.property_source_id,
          'plm.wwe_style_guide_property_inferred', 'inferred'::core.relationship_evidence_kind, 1, w.confidence
     from plm.wwe_style_guide_property_inferred w
-    join plm.wwe_property wp on wp.property_source_id = w.property_source_id and wp.capture_id = w.capture_id
+    join (
+      select distinct on (p.property_source_id) p.property_source_id, p.property_label
+        from plm.wwe_property p
+        join plm.wwe_submission_capture c on c.id = p.capture_id
+       order by p.property_source_id, c.source_captured_at desc, c.id desc
+    ) wp on wp.property_source_id = w.property_source_id
     join core.licensor l on l.code = 'WW'
     join core.style_guide g on g.licensor_id = l.id and g.code = 'wwe:' || w.guideline_source_id
     join core.property p on p.licensor_id = l.id and p.status = 'active'
@@ -621,7 +628,7 @@ begin
   end if;
 
   select count(*) into v_n from core.property_style_guide g
-   where not exists (select 1 from core.property_style_guide_source_edge x
+   where g.is_current and not exists (select 1 from core.property_style_guide_source_edge x
                       where x.property_id = g.property_id and x.style_guide_id = g.style_guide_id
                         and x.is_current and x.evidence_kind = 'direct_source_assertion');
   if v_n <> 0 then raise exception '#7216: % canonical guide links lack direct support', v_n; end if;

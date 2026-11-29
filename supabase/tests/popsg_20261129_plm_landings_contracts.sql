@@ -36,15 +36,42 @@ begin
     end if;
 
     if has_table_privilege('anon', format('plm.%I', v_t), 'SELECT')
-       or has_table_privilege('authenticated', format('plm.%I', v_t), 'SELECT')
-       or has_table_privilege('public', format('plm.%I', v_t), 'SELECT') then
-      raise exception 'plm.% exposed to anon/authenticated/public', v_t;
+       or has_table_privilege('public', format('plm.%I', v_t), 'SELECT')
+       or has_table_privilege('authenticated', format('plm.%I', v_t), 'INSERT')
+       or has_table_privilege('authenticated', format('plm.%I', v_t), 'UPDATE')
+       or has_table_privilege('authenticated', format('plm.%I', v_t), 'DELETE') then
+      raise exception 'plm.% exposed beyond SELECT-only to anon/public/authenticated', v_t;
+    end if;
+
+    if not has_table_privilege('authenticated', format('plm.%I', v_t), 'SELECT') then
+      raise exception 'authenticated lacks SELECT on plm.%', v_t;
     end if;
 
     if not has_table_privilege('service_role', format('plm.%I', v_t), 'SELECT') then
       raise exception 'service_role lacks SELECT on plm.%', v_t;
     end if;
+
+    if exists (
+      select 1 from pg_policies p
+      where p.schemaname = 'plm' and p.tablename = v_t
+        and (p.qual is null or btrim(lower(p.qual)) in ('true', '(true)'))
+    ) then
+      raise exception 'plm.% has a permissive RLS policy', v_t;
+    end if;
   end loop;
+
+  -- Per-licensor service_role immutability contract check
+  if has_table_privilege('service_role', 'plm.dcp_tile_style_guide_link', 'UPDATE')
+     or has_table_privilege('service_role', 'plm.dcp_tile_style_guide_link', 'DELETE') then
+    raise exception 'service_role must not hold UPDATE/DELETE on plm.dcp_tile_style_guide_link';
+  end if;
+  if has_table_privilege('service_role', 'plm.wb_starlabs2_property_character', 'INSERT')
+     or has_table_privilege('service_role', 'plm.wb_starlabs2_property_character', 'UPDATE') then
+    raise exception 'service_role must hold SELECT only on plm.wb_starlabs2_*';
+  end if;
+  if has_table_privilege('service_role', 'plm.nbcu_taxonomy_capture', 'INSERT') then
+    raise exception 'service_role must not insert directly into plm.nbcu_taxonomy_capture';
+  end if;
 
   -- NBCU taxonomy capture lifecycle (security definer begin/finalize)
   v_cid := plm.begin_nbcu_taxonomy_capture(

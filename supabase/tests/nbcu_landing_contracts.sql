@@ -244,7 +244,7 @@ begin
       join pg_class c on c.oid = con.conrelid
       join pg_namespace n on n.oid = c.relnamespace
      where n.nspname = 'plm' and con.contype = 'p' and c.relname like 'nbcu\_%'
-       and c.relname <> 'nbcu_capture'
+       and c.relname not in ('nbcu_capture', 'nbcu_taxonomy_capture')
        -- #3683: durable cross-capture state is deliberately NOT capture-scoped.
        and c.relname not in ('nbcu_entity_lifecycle', 'nbcu_lifecycle_publication')
   loop
@@ -253,12 +253,13 @@ begin
       raise warning 'FAIL %: primary key starts with %, not capture_id', r.tbl, r.first_col;
     else v_pass := v_pass + 1; end if;
   end loop;
-  -- 15 of the 16 tables must have been examined (nbcu_capture is keyed on its own id).
+  -- 17 tables must have been examined (nbcu_capture and nbcu_taxonomy_capture are keyed on their own id).
   -- A silent zero here would "pass". #757 added plm.nbcu_asset_ip_family;
-  -- #1242 later removed the contract-derived plm.nbcu_right table.
-  if v_pass + v_fail <> 15 then
+  -- #1242 later removed the contract-derived plm.nbcu_right table;
+  -- #7232 added plm.nbcu_submission_choice and plm.nbcu_caf_tag.
+  if v_pass + v_fail <> 17 then
     v_fail := v_fail + 1;
-    raise warning 'FAIL examined % capture-scoped tables, expected 15', v_pass + v_fail;
+    raise warning 'FAIL examined % capture-scoped tables, expected 17', v_pass + v_fail;
   end if;
 
   raise notice '=== C. FK ENDPOINTS ARE CAPTURE-SCOPED ===';
@@ -271,7 +272,7 @@ begin
       join pg_class f on f.oid = con.confrelid
       join pg_namespace n on n.oid = c.relnamespace
      where n.nspname = 'plm' and con.contype = 'f' and c.relname like 'nbcu\_%'
-       and f.relname like 'nbcu\_%' and f.relname <> 'nbcu_capture'
+       and f.relname like 'nbcu\_%' and f.relname not in ('nbcu_capture', 'nbcu_taxonomy_capture')
        and c.relname not in ('nbcu_entity_lifecycle', 'nbcu_lifecycle_publication')
   loop
     if r.first_col <> 'capture_id' or array_length(

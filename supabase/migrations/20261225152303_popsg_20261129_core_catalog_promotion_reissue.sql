@@ -1,10 +1,18 @@
 -- Issue popcre/shared-db#7232 (claim #7260; re-issue of retired 20261225152203):
 -- Promote refreshed 2026-11-29 portal catalog captures (plm.* -> core.*)
--- Fixes production statement timeout on Section 2 via MATERIALIZED Hash Joins
--- and resolves #7252 by omitting derived/co-occurrence canonical edges (PN/SM/SS).
+-- Section 2 materializes reusable inputs after the production timeout. The cause
+-- was not established; PostgreSQL chooses the join strategy.
+-- Resolves #7252 by omitting derived/co-occurrence canonical edges (PN/SM/SS).
 -- Zero licensed entity names; set-based, idempotent, safe on empty ephemeral CI.
 --
+-- Preview follow-up (#7252): audit edges attributed to 20261225152203 and
+-- their canonical relationships for PN/SM/SS. Until reconciled, preview is
+-- unsuitable for validating those relationships. Preserve independently supported
+-- pairs; retire unsupported associations before retiring their source edges.
+--
 -- derived-from: 20261225152000
+
+set local lock_timeout = '2s';
 
 -- ============================================================================
 -- 1. Link active SW / MV / DY core.property rows -> plm.opa_property

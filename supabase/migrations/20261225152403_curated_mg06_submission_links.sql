@@ -1,4 +1,5 @@
 -- Issue popcre/shared-db#2541: link active MG06 properties to exact licensor submission properties.
+-- derived-from: 20261113183820
 --
 -- NO LICENSED VALUES ARE IN THIS FILE.
 -- All submission labels are read inside the database from guarded plm.* capture tables via

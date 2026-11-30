@@ -1,3 +1,4 @@
+-- derived-from: 20261225152608
 -- #7294: Include company-wide OpenRouter provider rules in app runtime config.
 
 create or replace function core.get_app_ai_runtime_config(p_app_slug text)

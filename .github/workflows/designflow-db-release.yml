@@ -39,7 +39,7 @@ jobs:
             sleep 1
           done
           test "$ready" = true
-          DFLOW_RELEASE_CATALOG_TEST_CONTAINER="$container" node --test scripts/lib/designflow-db-release.test.mjs scripts/lib/designflow-db-catalog.test.mjs scripts/designflow-db-release.test.mjs scripts/designflow-contract-sync.test.mjs
+          DFLOW_RELEASE_CATALOG_TEST_CONTAINER="$container" node --test scripts/lib/designflow-db-query-fetch.test.mjs scripts/lib/designflow-db-release.test.mjs scripts/lib/designflow-db-catalog.test.mjs scripts/designflow-db-release.test.mjs scripts/designflow-contract-sync.test.mjs
 
   observe:
     needs: test

@@ -1,4 +1,5 @@
 -- derived-from: none
+-- catalog-verification: no-op data-only insert into an existing edge table; no catalog object changes
 -- Issue popcre/shared-db#7315 (claim), follow-up to #7216 / u2giants/popdam3#1505.
 -- Style guide -> character source edges for portal licensors whose guides (#7216,
 -- migration 20261225151804) and characters (#5079, #7232) already exist.
@@ -22,46 +23,9 @@ declare
   v_n     integer;
   v_src   integer;
 begin
-  create temporary table pg_temp.e (
-    style_guide_id uuid, character_id uuid, licensor_id uuid, source_system text,
-    kind core.relationship_evidence_kind, obs integer, conf numeric, source_evidence text) on commit drop;
-
-  -- Peanuts.
-  insert into pg_temp.e
-  select g.id, c.id, l.id, 'peanuts', 'co_occurrence', count(*)::integer, null, 'plm.peanuts_style_guide_character'
-    from plm.peanuts_style_guide_character x
-    join core.licensor l on l.code = 'PN'
-    join core.style_guide g on g.licensor_id = l.id and g.code = 'peanuts:' || x.style_guide_key
-    join core.character c on c.licensor_id = l.id and c.code = 'peanuts:' || x.character_key
-   group by g.id, c.id, l.id;
-
-  -- Sesame: characters carry no source key, so match the source label to exactly one
-  -- character name inside the licensor.
-  insert into pg_temp.e
-  select g.id, c.id, l.id, 'sesame_netx', 'co_occurrence', count(*)::integer, null, 'plm.sesame_style_guide_character'
-    from plm.sesame_style_guide_character x
-    join core.licensor l on l.code = 'SM'
-    join core.style_guide g on g.licensor_id = l.id and g.code = 'sesame:' || x.guide_value_key
-    join plm.sesame_character sc on sc.capture_id = x.capture_id and sc.value_key = x.character_value_key
-     and sc.field_generation = x.character_field_generation
-    join core.character c on c.licensor_id = l.id and lower(btrim(c.name)) = lower(btrim(sc.value_label))
-   where (select count(*) from core.character c2
-           where c2.licensor_id = l.id and lower(btrim(c2.name)) = lower(btrim(sc.value_label))) = 1
-   group by g.id, c.id, l.id;
-
-  -- WildBrain: guide and character meet on the same asset.
-  insert into pg_temp.e
-  select g.id, c.id, l.id, 'wildbrain_tenovos', 'co_occurrence', count(distinct ag.asset_source_id)::integer, null,
-         'plm.wildbrain_asset_guide+plm.wildbrain_asset_character'
-    from plm.wildbrain_asset_guide ag
-    join plm.wildbrain_asset_character ac on ac.capture_id = ag.capture_id and ac.asset_source_id = ag.asset_source_id
-    join core.licensor l on l.code = 'SS'
-    join core.style_guide g on g.licensor_id = l.id and g.code = 'wildbrain:' || ag.guide_key
-    join core.character c on c.licensor_id = l.id and c.code = 'wildbrain_tenovos:' || ac.character_source_id
-   group by g.id, c.id, l.id;
-
-  -- Sega: evidence sits on a character folder; the guide is its nearest guide-candidate ancestor.
-  insert into pg_temp.e
+  insert into core.style_guide_character_source_edge
+    (style_guide_id, character_id, licensor_id, source_system, source_evidence, evidence_kind,
+     observation_count, confidence, is_current, metadata, created_by, updated_by)
   with recursive up as (
     select x.character_candidate_key k, x.catalog_source_id origin, x.catalog_source_id cur, 0 d,
            x.confidence conf
@@ -77,19 +41,47 @@ begin
       from up
       join core.licensor l on l.code = 'SE'
       join core.style_guide g on g.licensor_id = l.id and g.code = 'sega:' || up.cur
-     order by up.k, up.origin, up.d)
-  select n.gid, c.id, n.lid, 'sega', 'inferred', count(*)::integer,
+     order by up.k, up.origin, up.d),
+  e (style_guide_id, character_id, licensor_id, source_system, kind, obs, conf, source_evidence) as (
+  -- Peanuts.
+  select g.id, c.id, l.id, 'peanuts', 'co_occurrence'::core.relationship_evidence_kind, count(*)::integer, null, 'plm.peanuts_style_guide_character'
+    from plm.peanuts_style_guide_character x
+    join core.licensor l on l.code = 'PN'
+    join core.style_guide g on g.licensor_id = l.id and g.code = 'peanuts:' || x.style_guide_key
+    join core.character c on c.licensor_id = l.id and c.code = 'peanuts:' || x.character_key
+   group by g.id, c.id, l.id
+  union all
+  -- Sesame: label matches exactly one character name inside the licensor.
+  select g.id, c.id, l.id, 'sesame_netx', 'co_occurrence'::core.relationship_evidence_kind, count(*)::integer, null, 'plm.sesame_style_guide_character'
+    from plm.sesame_style_guide_character x
+    join core.licensor l on l.code = 'SM'
+    join core.style_guide g on g.licensor_id = l.id and g.code = 'sesame:' || x.guide_value_key
+    join plm.sesame_character sc on sc.capture_id = x.capture_id and sc.value_key = x.character_value_key
+     and sc.field_generation = x.character_field_generation
+    join core.character c on c.licensor_id = l.id and lower(btrim(c.name)) = lower(btrim(sc.value_label))
+   where (select count(*) from core.character c2
+           where c2.licensor_id = l.id and lower(btrim(c2.name)) = lower(btrim(sc.value_label))) = 1
+   group by g.id, c.id, l.id
+  union all
+  -- WildBrain: guide and character meet on the same asset.
+  select g.id, c.id, l.id, 'wildbrain_tenovos', 'co_occurrence'::core.relationship_evidence_kind, count(distinct ag.asset_source_id)::integer, null,
+         'plm.wildbrain_asset_guide+plm.wildbrain_asset_character'
+    from plm.wildbrain_asset_guide ag
+    join plm.wildbrain_asset_character ac on ac.capture_id = ag.capture_id and ac.asset_source_id = ag.asset_source_id
+    join core.licensor l on l.code = 'SS'
+    join core.style_guide g on g.licensor_id = l.id and g.code = 'wildbrain:' || ag.guide_key
+    join core.character c on c.licensor_id = l.id and c.code = 'wildbrain_tenovos:' || ac.character_source_id
+   group by g.id, c.id, l.id
+  union all
+  -- Sega: nearest guide-candidate ancestor of the evidence folder.
+  select n.gid, c.id, n.lid, 'sega', 'inferred'::core.relationship_evidence_kind, count(*)::integer,
          least(greatest(coalesce(max(n.conf), 0.5), 0), 1), 'plm.sega_character_evidence+plm.sega_catalog'
     from nearest n
     join core.character c on c.licensor_id = n.lid and c.code = 'sega:' || n.k
-   group by n.gid, c.id, n.lid;
-
-  insert into core.style_guide_character_source_edge
-    (style_guide_id, character_id, licensor_id, source_system, source_evidence, evidence_kind,
-     observation_count, confidence, is_current, metadata, created_by, updated_by)
+   group by n.gid, c.id, n.lid)
   select e.style_guide_id, e.character_id, e.licensor_id, e.source_system, e.source_evidence, e.kind,
          e.obs, e.conf, true, jsonb_build_object('loaded_by', v_actor, 'issue', v_issue), v_actor, v_actor
-    from pg_temp.e e
+    from e
    where not exists (select 1 from core.style_guide_character_source_edge x
                       where x.style_guide_id = e.style_guide_id and x.character_id = e.character_id
                         and x.licensor_id = e.licensor_id and x.source_system = e.source_system

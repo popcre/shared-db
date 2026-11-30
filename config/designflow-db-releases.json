@@ -54,7 +54,16 @@
           "allow_deletions": false
         },
         "baseline": null
-      }
+      },
+      "nonclosing_sources": [
+        {
+          "work_issue": 7294,
+          "source_pr": 7299,
+          "migration_hashes": {
+            "20261225152809": "aab68153d8121083c3b44b393145bb0d7b160f9affb3ba42cb997121fe9cef74"
+          }
+        }
+      ]
     },
     {
       "repository": "popcre/designflow-item-master",

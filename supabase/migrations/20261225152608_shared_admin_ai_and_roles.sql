@@ -183,6 +183,7 @@ set search_path = core, pg_catalog
 as $$
 declare
   v_slug text := lower(trim(coalesce(p_app_slug, '')));
+  v_caller_role text := coalesce(nullif(nullif(current_setting('role', true), ''), 'none'), session_user::text);
   v_assignments jsonb;
   v_pool jsonb;
   v_keys jsonb;
@@ -192,8 +193,14 @@ begin
       using errcode = 'invalid_parameter_value';
   end if;
 
-  if current_user = 'designflow_prod_backend_runtime' and v_slug <> 'designflow' then
-    raise exception 'core: runtime role % is not authorized for app_slug %', current_user, v_slug
+  if (v_caller_role = 'designflow_prod_backend_runtime' or session_user::text = 'designflow_prod_backend_runtime')
+     and v_slug <> 'designflow' then
+    raise exception 'core: runtime role % is not authorized for app_slug %', v_caller_role, v_slug
+      using errcode = 'insufficient_privilege';
+  end if;
+
+  if v_caller_role not in ('service_role', 'postgres', 'supabase_admin', 'designflow_prod_backend_runtime') then
+    raise exception 'core: runtime role % is not authorized for app_slug %', v_caller_role, v_slug
       using errcode = 'insufficient_privilege';
   end if;
 

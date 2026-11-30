@@ -171,6 +171,7 @@ declare
   v_cur_lic_id uuid;
   v_cur_lic_code text;
   v_status text;
+  v_target_status text := 'active';
   v_has_ruling boolean;
 begin
   select l.name
@@ -242,7 +243,16 @@ begin
      where id = v_prop_id;
   end if;
 
-  if v_status <> 'active' then
+  if to_regclass('coldlion.merch_group_detail') is not null then
+    select coalesce(case when bool_or(active = 'Y') then 'active' else 'inactive' end, 'active')
+      into v_target_status
+      from coldlion.merch_group_detail
+     where mg_type_code = '06'
+       and division_code in ('CW001', 'SP001')
+       and mg_code = 'SA';
+  end if;
+
+  if v_status <> v_target_status then
     insert into plm.licensing_write_authorization (
       backend_pid, transaction_id, target_table, write_kind, plan_id, plan_hash,
       actor, protected_columns, expires_at
@@ -254,7 +264,7 @@ begin
     );
 
     update core.property
-       set status = 'active'::app.entity_status,
+       set status = v_target_status::app.entity_status,
            updated_at = now()
      where id = v_prop_id;
   end if;
@@ -304,9 +314,9 @@ begin
     select 1
       from core.property
      where id = v_prop_id
-       and (licensor_id is distinct from v_na_id or status::text <> 'active' or coalesce(metadata ? 'owner_ruling', false))
+       and (licensor_id is distinct from v_na_id or status::text <> v_target_status or coalesce(metadata ? 'owner_ruling', false))
   ) then
-    raise exception '#2541 post-condition: SA row % was not reparented and reactivated under NA', v_prop_id;
+    raise exception '#2541 post-condition: SA row % was not reparented under NA with status %', v_prop_id, v_target_status;
   end if;
 
   if exists (select 1 from plm.item where property_id = v_prop_id and licensor_id is distinct from v_na_id)

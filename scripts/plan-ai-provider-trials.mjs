@@ -27,7 +27,10 @@ function listed(registrySlug, tag) {
 }
 
 export function selectProviderTrials({ model, scope, baseline, endpoints, rules, inputTokens, outputTokens, images = 0 }) {
-  if (!modelId.test(model) || !trialScopes.has(scope) || !endpointTag.test(baseline)) throw new Error('Provide an OpenRouter model, task scope and provider baseline');
+  if (typeof model !== 'string' || !modelId.test(model) || !trialScopes.has(scope) ||
+      typeof baseline !== 'string' || !endpointTag.test(baseline)) {
+    throw new Error('Provide an OpenRouter model, task scope and provider baseline');
+  }
   if (!Array.isArray(rules) || !Array.isArray(endpoints)) throw new Error('A loaded policy snapshot and endpoint catalog are required');
   if (![inputTokens, outputTokens, images].every(value => Number.isSafeInteger(value) && value >= 0) || inputTokens + outputTokens <= 0) {
     throw new Error('Use nonnegative integer workload sizes and at least one token');

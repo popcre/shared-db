@@ -6731,6 +6731,16 @@ CATALOG_CONTRACTS["ai_readonly_reader_role_v1"] = (
 )
 
 
+# Issue #7294, migration 20261225152909. Both sandbox rehearsal roles must
+# exist with all seven restricted attributes set by the migration.
+CATALOG_CONTRACTS["designflow_sandbox_provider_registry_roles_v1"] = (
+    "(select count(*) from pg_catalog.pg_roles"
+    " where rolname in ('ai_readonly_reader', 'designflow_prod_backend_runtime')"
+    " and not rolcanlogin and not rolinherit and not rolsuper and not rolcreatedb"
+    " and not rolcreaterole and not rolreplication and not rolbypassrls) = 2"
+)
+
+
 # Claim #7110 (#7041 follow-up, designflow-item-master#194 step 5.1), migration
 # 20261225130904, DesignFlow sandbox only. dflow.item_description_parts.item_fk
 # references plm."itemHeader"(item_id_pk) ON DELETE CASCADE (the table the

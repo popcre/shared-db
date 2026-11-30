@@ -13,6 +13,9 @@ insert into core.style_guide (licensor_id, property_id, name) values
 ('91007314-0000-4000-8000-000000000001', '91007314-0000-4000-8000-000000000002', 'Synthetic local A'),
 ('91007314-0000-4000-8000-000000000001', '91007314-0000-4000-8000-000000000002', 'Synthetic local B');
 
+select set_config('test.paul_frank_character_count', (select count(*) from core.character)::text, true)
+  is not null as character_baseline_recorded;
+
 select set_config('test.paul_frank_payload', $payload$
 {
   "complete": true, "run_key": "synthetic-catalog-7314", "source_version": "synthetic-1",
@@ -139,7 +142,7 @@ begin
          and property_id = '91007314-0000-4000-8000-000000000002' and file_object_id is null) <> 4
      or (select count(*) from dam.style_guide_file where source_system = 'paul_frank_portal'
          and property_id = '91007314-0000-4000-8000-000000000002' and style_guide_id is null) <> 2
-     or exists (select 1 from core.character where property_id = '91007314-0000-4000-8000-000000000002')
+     or (select count(*) from core.character) <> current_setting('test.paul_frank_character_count')::bigint
      or exists (select 1 from core.style_guide_character c join core.style_guide g on g.id = c.style_guide_id
          where g.licensor_id = '91007314-0000-4000-8000-000000000001') then
     raise exception 'Catalog publication violated source counts or preservation';

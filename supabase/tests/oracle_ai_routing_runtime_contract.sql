@@ -13,8 +13,6 @@ values
   ('oracle', 'fixture_7294_inactive', 'example/inactive'),
   ('designflow', 'fixture_7294_other_app', 'example/other');
 
-set local role oracle_ai_routing_runtime;
-
 do $test$
 declare
   routing jsonb := core.get_oracle_ai_routing();
@@ -39,8 +37,6 @@ begin
 end;
 $test$;
 
-reset role;
-
 do $test$
 declare
   runtime constant text := 'oracle_ai_routing_runtime';
@@ -54,7 +50,15 @@ begin
      or exists (
        select 1 from pg_auth_members m join pg_roles r on r.oid in (m.member, m.roleid)
        where r.rolname = runtime
+         -- A managed CREATEROLE account gets ADMIN without SET or INHERIT.
+         and not (
+           m.roleid = r.oid and m.member = 'postgres'::regrole::oid
+           and m.admin_option and not m.inherit_option and not m.set_option
+         )
      )
+     or not has_schema_privilege(runtime, 'core', 'USAGE')
+     or not has_function_privilege(runtime, 'core.get_oracle_ai_routing()', 'EXECUTE')
+     or not has_function_privilege(runtime, reporter, 'EXECUTE')
      or has_function_privilege('anon', 'core.get_oracle_ai_routing()', 'EXECUTE')
      or has_function_privilege('authenticated', reporter, 'EXECUTE')
      or has_function_privilege(runtime, 'core.get_app_ai_runtime_config(text)', 'EXECUTE')

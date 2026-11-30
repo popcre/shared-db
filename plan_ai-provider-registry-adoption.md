@@ -197,8 +197,8 @@ The STATUS table names the committed and deployed work. Do not redo the complete
   reports failures with Oracle attribution.
 - L2: matching semantics are exactly `docs/ai-provider-registry.md` rules 2–4 (task scopes, `*`,
   `family/*` expansion via OpenRouter endpoints, block > prefer > allow, tips of matched rule).
-- L3: fail open: if the app has never loaded rules, call exactly as today; if a refresh fails, keep
-  the last good copy. Never fail a business call because the registry is unreachable.
+- L3: keep the last good copy if a refresh fails. If no valid copy is available,
+  defer OpenRouter calls so the app can enforce provider blocks.
 - L4: a caller's explicit hard pin (`allow_fallbacks:false` with `order`/`only`) is respected;
   registry `ignore` is still added; registry `prefer` does not reorder a hard pin.
   A blocked pinned endpoint is excluded by OpenRouter's `ignore` filter even when it remains
@@ -206,11 +206,12 @@ The STATUS table names the committed and deployed work. Do not redo the complete
   fails without widening the route. [OpenRouter routing controls](https://openrouter.ai/blog/announcements/how-we-rebuilt-provider-routing/).
 - L5: report at least failures via `core.report_ai_provider_observation`, fire-and-forget, never
   awaited on the business path, `reporting_app` = the app slug.
-- L6: DesignFlow's hard-coded allowlist is retired. Its intent ("only measured-good hosts for
-  `z-ai/glm-5.3-flash`", owner 2026-11-28) moves into the registry as `prefer` rows for the four
-  hosts with evidence link `u2giants/popdam3#1493`, and DesignFlow keeps
-  `allow_fallbacks:false` for that model **only when** the registry has ≥1 `prefer` row for it
-  (so behaviour is unchanged: only those hosts). Remove the env override.
+- L6: The owner's 2026-11-30 direction replaces DesignFlow's mandatory host
+  list with the four central preferences backed by
+  `u2giants/popdam3#1493`. Try eligible preferred hosts first and allow
+  fallback to any other eligible host. Registry blocks are mandatory. Retest
+  active blocks about every two months and record evidence before changing
+  a rule. Remove the old environment override.
 - L7: Shared test vectors live in this repo at `docs/ai-provider-registry-test-vectors.json`; every
   app's unit tests load a copy (vendored, with the source commit SHA in a comment) and must pass
   all cases.
@@ -385,7 +386,7 @@ Stop-and-ask: any hit.
   `GATEKEEPER.md`, sandbox → develop → main).
 - No waits/holds >30 minutes in any code (cache TTLs above are fine; they are not holds).
 - Never edit a live server; deploy through each repo's pipeline.
-- Do not widen DesignFlow's host set (L6 ordering: rows before code).
+- DesignFlow prefers the measured hosts and can fall back to any eligible host (L6).
 - Quote human-facing times in EST.
 - Gotcha: OpenRouter returns 404 "No endpoints found…" when `ignore` removes every candidate —
   that is the correct, visible failure; do not retry in a loop.
@@ -420,8 +421,8 @@ table updated with artifacts (commit SHA / CI run / query), handoff closed.
 Risks and rollback:
 - RPC change breaks an app's config parse → apps ignore unknown keys today (verify in step 1 by
   reading each reader); rollback = new migration restoring the previous body.
-- DesignFlow host set widens → prevented by L6 ordering; rollback = revert the PR (old allowlist
-  returns).
+- DesignFlow routing changes → the owner allows fallback outside preferred hosts. Verify a
+  fallback still excludes every matched block.
 - Endpoints API slow → bounded 5 s timeout, 10-min cache, wildcard simply not expanded.
 - Everything blocked for a model → visible OpenRouter 404; fix by editing rules in central admin.
 

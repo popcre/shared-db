@@ -38,8 +38,9 @@ wildcard `sail-research/*`), `task_scope` (`vision_tagging`,
    `provider_rules` array, which includes rules for all models. Item Master
    loads only the five rule fields listed below. Oracle uses its dedicated
    shared routing connection when its scoped role is deployed.
-   If the read fails, keep the last good copy. Delay OpenRouter requests when
-   no valid copy is available, so a provider block cannot be missed.
+   If the read fails, keep the last good copy. If none exists, stop before
+   sending the OpenRouter request and return a retryable error. A successfully
+   loaded empty array is valid and allows requests with no registry rules.
 2. A rule matches a candidate provider when its `task_scope` is `*` or one
    of the task names the call is doing (a structured picture-tagging call is
    doing both `vision_tagging` and `structured_vision_tagging`, so it lists

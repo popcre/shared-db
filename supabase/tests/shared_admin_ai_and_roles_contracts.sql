@@ -197,6 +197,9 @@ begin
     raise exception '(b) popdam keys leaked or missing: %', v_cfg->'keys';
   end if;
 
+  if not pg_has_role(current_user, 'designflow_prod_backend_runtime', 'SET') then
+    execute format('grant designflow_prod_backend_runtime to %I with set true', current_user);
+  end if;
   set local role designflow_prod_backend_runtime;
 
   v_refused := false;
@@ -244,7 +247,8 @@ begin
   -- (c) & (f) test_non_admin_rpc_denied (including core.admin_upsert_ai_provider_rule)
   -- ---------------------------------------------------------------------------
   perform set_config('request.jwt.claim.sub', v_user_auth::text, true);
-  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_user_auth, 'role', 'authenticated')::text, true);
+  set local role authenticated;
 
   foreach v_call in array array[
     'select app.admin_list_users_access()',
@@ -279,9 +283,10 @@ begin
   -- ---------------------------------------------------------------------------
   -- (d) test_last_admin_cannot_lock_out
   -- ---------------------------------------------------------------------------
-  perform set_config('role', 'postgres', true);
+  reset role;
   perform set_config('request.jwt.claim.sub', v_admin_auth::text, true);
-  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_admin_auth, 'role', 'authenticated')::text, true);
+  set local role authenticated;
 
   v_refused := false;
   begin
@@ -450,7 +455,7 @@ begin
     raise exception '(h) app.activity row missing or mismatched for rule_id %', v_rule_id;
   end if;
 
-  perform set_config('role', 'postgres', true);
+  reset role;
 
   raise notice 'shared_admin_ai_and_roles_contracts: PASS';
 end;

@@ -74,13 +74,13 @@ workflow.
 Albert asked for one company-wide allow/block/tips list that all apps obey. The registry was built
 (`popcre/shared-db#7245`/#7246), PopDAM adopted it (`u2giants/popdam3#1541`, PR #1544), and AI
 settings were then centralised into `central_admin`. On 2026-11-30 Albert asked whether the
-central refactor made the apps obey the list: it did not — the central page *edits* the list, but
-only PopDAM's code *reads* it at call time (checked 2026-11-30 9:00 AM EST: no
+central refactor made the apps obey the list. At that point the central page edited the list, and
+only PopDAM read it at call time (checked 2026-11-30 9:00 AM EST: no
 `ai_provider_registry` reference on the default branch of theoracle, popcrm-web, poppim-web,
 designflow-backend/item-master application code).
 
 Adoption issues already open (use them; do not open new ones): `popcre/designflow-backend#677`,
-`u2giants/theoracle#734`. Create one for POP CRM (`u2giants/popcrm-web`) only if none exists.
+`u2giants/theoracle#734`, and `u2giants/popcrm-web#78`.
 
 ### 4. Scope
 
@@ -90,7 +90,7 @@ Oracle, POP CRM worker obeying block/prefer/tips and reporting failures; POP PIM
 **NOT in this plan:**
 - Synology monitor (`u2giants/synology-monitor#47`) and ai-devops (`popcre/ai-devops#2925`) — not
   centrally managed apps; their own issues stay open, separate work.
-- PopDAM already uses soft preferences. Its original startup fallback is historical and must be checked against the revised L3.
+- PopDAM already used soft preferences. Its first-load guard now follows L3 and was verified in production. See step 0b.
 - Central admin UI changes (it already edits rules).
 - Automatic blocking from failure rates (report only; humans/AI decide blocks via evidence).
 - Changing which models any app uses.

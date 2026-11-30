@@ -3950,6 +3950,21 @@ class OrderSheetsIntegrationContractTests(unittest.TestCase):
 
 
 class SandboxTargetCatalogSafetyTests(unittest.TestCase):
+    def test_provider_registry_rehearsal_roles_have_hash_bound_verification(self):
+        version = "20261225152909"
+        migration = REPO / "supabase/migrations/20261225152909_designflow_sandbox_provider_registry_roles.sql"
+        checks = load_behavior_sidecars(REPO, {version: migration}, [version])
+        self.assertEqual([check["id"] for check in checks], ["designflow_sandbox_provider_registry_roles"])
+        sql = build_behavior_sql(checks)
+        self.assertIn("from pg_catalog.pg_roles", sql)
+        self.assertIn("rolname in ('ai_readonly_reader', 'designflow_prod_backend_runtime')", sql)
+        self.assertIn(") = 2", sql)
+        for attribute in (
+            "rolcanlogin", "rolinherit", "rolsuper", "rolcreatedb",
+            "rolcreaterole", "rolreplication", "rolbypassrls",
+        ):
+            self.assertIn(f"not {attribute}", sql)
+
     def test_unknown_ledger_and_preview_foreign_target_stop_before_query(self):
         from production_catalog_verification import verify
         from production_migration_guard import GuardError

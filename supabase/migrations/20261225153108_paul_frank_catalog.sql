@@ -171,7 +171,12 @@ begin
   -- This is a server-issued app_metadata claim on the dedicated import account.
   -- Ordinary application users, including licensing readers, cannot publish.
   if (select auth.uid()) is null or (select auth.role()) is distinct from 'authenticated'
-     or (select auth.jwt()) -> 'app_metadata' -> 'paul_frank_catalog_import' is distinct from 'true'::jsonb then
+     or (select auth.jwt()) -> 'app_metadata' -> 'paul_frank_catalog_import' is distinct from 'true'::jsonb
+     or (select app.has_any_role(enum_range(null::app.app_role)))
+     or exists (
+       select 1 from unnest(enum_range(null::app.app_name)) as product(app_name)
+       where app.has_app_access(product.app_name)
+     ) then
     raise exception 'Paul Frank catalog import is not authorized' using errcode = '42501';
   end if;
 
@@ -190,7 +195,8 @@ begin
      or jsonb_typeof(p_capture -> 'candidates') is distinct from 'array'
      or jsonb_typeof(p_capture -> 'evidence') is distinct from 'array'
      or jsonb_typeof(p_capture -> 'articles') is distinct from 'array'
-     or jsonb_array_length(p_capture -> 'files') = 0 then
+     or jsonb_array_length(p_capture -> 'files') = 0
+     or jsonb_array_length(p_capture -> 'articles') = 0 then
     raise exception 'Paul Frank catalog capture is incomplete';
   end if;
 

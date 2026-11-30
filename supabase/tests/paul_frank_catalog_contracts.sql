@@ -27,11 +27,11 @@ select set_config('test.paul_frank_payload', $payload$
     "filename_groups": 1, "filename_group_files": 2, "filename_guide_pairs": 1,
     "properties": 1, "contracts": 1, "articles": 1},
   "folders": [
+    {"folder_id":"child","parent_folder_id":"bridge","label":"Synthetic Summer","section":"Styles","folder_path":"Root / Styles / Synthetic Spring / Subfolder / Synthetic Summer","is_guide":true},
     {"folder_id":"root","label":"Root","section":"Root","folder_path":"Root","is_guide":false},
     {"folder_id":"styles","parent_folder_id":"root","label":"Styles","section":"Styles","folder_path":"Root / Styles","is_guide":false},
     {"folder_id":"parent","parent_folder_id":"styles","label":"Synthetic Spring","section":"Styles","folder_path":"Root / Styles / Synthetic Spring","is_guide":true},
     {"folder_id":"bridge","parent_folder_id":"parent","label":"Subfolder","section":"Styles","folder_path":"Root / Styles / Synthetic Spring / Subfolder","is_guide":false},
-    {"folder_id":"child","parent_folder_id":"bridge","label":"Synthetic Summer","section":"Styles","folder_path":"Root / Styles / Synthetic Spring / Subfolder / Synthetic Summer","is_guide":true},
     {"folder_id":"characters","parent_folder_id":"root","label":"Characters","section":"Characters","folder_path":"Root / Characters","is_guide":false},
     {"folder_id":"character-index","parent_folder_id":"characters","label":"Index","section":"Characters","folder_path":"Root / Characters / Index","is_guide":false}
   ],
@@ -61,6 +61,12 @@ begin
     raise exception 'Ordinary authenticated role was able to write';
   exception when insufficient_privilege then null;
   end;
+  perform set_config('request.jwt.claims', '{"sub":"91007314-0000-4000-8000-000000000003","role":"authenticated","app_metadata":{"roles":["licensing"],"paul_frank_catalog_import":true}}', true);
+  begin
+    perform api.import_paul_frank_catalog(current_setting('test.paul_frank_payload')::jsonb);
+    raise exception 'A staff account with the importer claim was able to write';
+  exception when insufficient_privilege then null;
+  end;
 end
 $$;
 
@@ -74,12 +80,13 @@ begin
   foreach bad_payload in array array[
     jsonb_set(payload, '{complete}', 'false'),
     jsonb_set(payload, '{expected_counts,files}', '999'),
-    jsonb_set(payload, '{folders,2,parent_folder_id}', '"child"'),
+    jsonb_set(payload, '{folders,3,parent_folder_id}', '"child"'),
     jsonb_set(payload, '{files,0,guide_id}', '"child"'),
     jsonb_set(payload, '{files,1,file_id}', '"001"'),
     jsonb_set(payload, '{files,0,folder_id}', '"missing-folder"'),
     jsonb_set(payload, '{evidence,0,file_id}', '"unseen-file"'),
-    jsonb_set(payload, '{articles,0,contract_source_id}', '"unseen-contract"')
+    jsonb_set(payload, '{articles,0,contract_source_id}', '"unseen-contract"'),
+    jsonb_set(jsonb_set(payload, '{articles}', '[]'), '{expected_counts,articles}', '0')
   ] loop
     begin
       perform api.import_paul_frank_catalog(bad_payload);

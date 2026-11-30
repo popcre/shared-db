@@ -328,6 +328,7 @@ begin
      or (v_obj->>'is_administrator')::boolean is not false then
     raise exception '(e) assign designer role JSONB mismatch: %', v_obj;
   end if;
+  reset role;
   if not exists (
     select 1 from app.activity a
     where a.target_schema = 'app'
@@ -341,12 +342,14 @@ begin
     raise exception '(e) missing app.activity row for designer role assignment';
   end if;
 
+  set local role authenticated;
   v_obj := app.admin_set_user_role(v_user_profile, 'none');
   if v_obj is null
      or v_obj->'roles' <> '[]'::jsonb
      or (v_obj->>'is_administrator')::boolean is not false then
     raise exception '(e) revoke role (none) JSONB mismatch: %', v_obj;
   end if;
+  reset role;
   if not exists (
     select 1 from app.activity a
     where a.target_schema = 'app'
@@ -360,6 +363,7 @@ begin
     raise exception '(e) missing app.activity row for none role revocation';
   end if;
 
+  set local role authenticated;
   v_obj := app.admin_set_user_app_access(v_user_profile, 'oracle'::app.app_name, true);
   v_obj := app.admin_set_user_app_access(v_user_profile, 'sg'::app.app_name, true);
   v_obj := app.admin_set_user_app_access(v_user_profile, 'dflow'::app.app_name, true);
@@ -368,6 +372,7 @@ begin
     raise exception '(e) granted apps JSONB mismatch: %', v_obj;
   end if;
 
+  reset role;
   foreach v_app in array array['oracle', 'sg', 'dflow'] loop
     if not exists (
       select 1 from app.activity a
@@ -383,6 +388,8 @@ begin
       raise exception '(e) missing app.activity row for app access grant %', v_app;
     end if;
   end loop;
+
+  set local role authenticated;
 
   -- ---------------------------------------------------------------------------
   -- (g) Admin calling core.admin_upsert_ai_provider_rule with 'Bad Slug' raises
@@ -428,6 +435,7 @@ begin
     raise exception '(h) admin_upsert_ai_provider_rule returned null';
   end if;
 
+  reset role;
   if not exists (
     select 1 from core.ai_provider_registry r
     where r.id = v_rule_id

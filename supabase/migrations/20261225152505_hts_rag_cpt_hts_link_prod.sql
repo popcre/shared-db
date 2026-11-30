@@ -157,30 +157,40 @@ grant select on hts_rag.cpt_hts_observation, hts_rag.cpt_hts_link
 grant select on hts_rag.cpt_hts_link to designflow_prod_item_master_grants;
 grant usage on schema hts_rag to designflow_prod_item_master_grants;
 
-do $$
-declare t text; r text; env text;
-begin
-  foreach t in array array['cpt_hts_observation','cpt_hts_link'] loop
-    foreach r in array array['designflow_hts_prod_worker','designflow_hts_alsand_worker',
-                             'designflow_hts_prod_runtime','designflow_hts_alsand_runtime'] loop
-      env := case when r like '%alsand%' then 'alsand' else 'production' end;
-      execute format('drop policy if exists %I on hts_rag.%I', r || '_select', t);
-      execute format('create policy %I on hts_rag.%I for select to %I using (environment = %L)',
-        r || '_select', t, r, env);
-      if r like '%worker' then
-        execute format('drop policy if exists %I on hts_rag.%I', r || '_insert', t);
-        execute format('create policy %I on hts_rag.%I for insert to %I with check (environment = %L)',
-          r || '_insert', t, r, env);
-        execute format('drop policy if exists %I on hts_rag.%I', r || '_update', t);
-        execute format('create policy %I on hts_rag.%I for update to %I using (environment = %L) with check (environment = %L)',
-          r || '_update', t, r, env, env);
-      end if;
-    end loop;
-  end loop;
-  drop policy if exists item_master_select on hts_rag.cpt_hts_link;
-  create policy item_master_select on hts_rag.cpt_hts_link
-    for select to designflow_prod_item_master_grants using (environment = 'production');
-end $$;
+drop policy if exists designflow_hts_prod_worker_select on hts_rag.cpt_hts_observation;
+create policy designflow_hts_prod_worker_select on hts_rag.cpt_hts_observation for select to designflow_hts_prod_worker using (environment = 'production');
+drop policy if exists designflow_hts_prod_worker_insert on hts_rag.cpt_hts_observation;
+create policy designflow_hts_prod_worker_insert on hts_rag.cpt_hts_observation for insert to designflow_hts_prod_worker with check (environment = 'production');
+drop policy if exists designflow_hts_prod_worker_update on hts_rag.cpt_hts_observation;
+create policy designflow_hts_prod_worker_update on hts_rag.cpt_hts_observation for update to designflow_hts_prod_worker using (environment = 'production') with check (environment = 'production');
+drop policy if exists designflow_hts_alsand_worker_select on hts_rag.cpt_hts_observation;
+create policy designflow_hts_alsand_worker_select on hts_rag.cpt_hts_observation for select to designflow_hts_alsand_worker using (environment = 'alsand');
+drop policy if exists designflow_hts_alsand_worker_insert on hts_rag.cpt_hts_observation;
+create policy designflow_hts_alsand_worker_insert on hts_rag.cpt_hts_observation for insert to designflow_hts_alsand_worker with check (environment = 'alsand');
+drop policy if exists designflow_hts_alsand_worker_update on hts_rag.cpt_hts_observation;
+create policy designflow_hts_alsand_worker_update on hts_rag.cpt_hts_observation for update to designflow_hts_alsand_worker using (environment = 'alsand') with check (environment = 'alsand');
+drop policy if exists designflow_hts_prod_runtime_select on hts_rag.cpt_hts_observation;
+create policy designflow_hts_prod_runtime_select on hts_rag.cpt_hts_observation for select to designflow_hts_prod_runtime using (environment = 'production');
+drop policy if exists designflow_hts_alsand_runtime_select on hts_rag.cpt_hts_observation;
+create policy designflow_hts_alsand_runtime_select on hts_rag.cpt_hts_observation for select to designflow_hts_alsand_runtime using (environment = 'alsand');
+drop policy if exists designflow_hts_prod_worker_select on hts_rag.cpt_hts_link;
+create policy designflow_hts_prod_worker_select on hts_rag.cpt_hts_link for select to designflow_hts_prod_worker using (environment = 'production');
+drop policy if exists designflow_hts_prod_worker_insert on hts_rag.cpt_hts_link;
+create policy designflow_hts_prod_worker_insert on hts_rag.cpt_hts_link for insert to designflow_hts_prod_worker with check (environment = 'production');
+drop policy if exists designflow_hts_prod_worker_update on hts_rag.cpt_hts_link;
+create policy designflow_hts_prod_worker_update on hts_rag.cpt_hts_link for update to designflow_hts_prod_worker using (environment = 'production') with check (environment = 'production');
+drop policy if exists designflow_hts_alsand_worker_select on hts_rag.cpt_hts_link;
+create policy designflow_hts_alsand_worker_select on hts_rag.cpt_hts_link for select to designflow_hts_alsand_worker using (environment = 'alsand');
+drop policy if exists designflow_hts_alsand_worker_insert on hts_rag.cpt_hts_link;
+create policy designflow_hts_alsand_worker_insert on hts_rag.cpt_hts_link for insert to designflow_hts_alsand_worker with check (environment = 'alsand');
+drop policy if exists designflow_hts_alsand_worker_update on hts_rag.cpt_hts_link;
+create policy designflow_hts_alsand_worker_update on hts_rag.cpt_hts_link for update to designflow_hts_alsand_worker using (environment = 'alsand') with check (environment = 'alsand');
+drop policy if exists designflow_hts_prod_runtime_select on hts_rag.cpt_hts_link;
+create policy designflow_hts_prod_runtime_select on hts_rag.cpt_hts_link for select to designflow_hts_prod_runtime using (environment = 'production');
+drop policy if exists designflow_hts_alsand_runtime_select on hts_rag.cpt_hts_link;
+create policy designflow_hts_alsand_runtime_select on hts_rag.cpt_hts_link for select to designflow_hts_alsand_runtime using (environment = 'alsand');
+drop policy if exists item_master_select on hts_rag.cpt_hts_link;
+create policy item_master_select on hts_rag.cpt_hts_link for select to designflow_prod_item_master_grants using (environment = 'production');
 
 -- Step 3.1 provenance: set only when the item HTS was auto-filled from a link.
 alter table dflow_prod."itemHeader" add column if not exists hts_auto_source text;

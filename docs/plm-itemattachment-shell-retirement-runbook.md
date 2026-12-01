@@ -1,5 +1,5 @@
 ---
-summary: "Production-only operational retirement of the stale empty plm.\"itemAttachment\" shell (#7334, designflow-data-syncing#126): preconditions, guarded SQL, verification, rollback, and standing rules."
+summary: "Production-only retirement of the empty plm.itemAttachment shell (#7334, designflow-data-syncing#126): preconditions, guarded SQL, verification, rollback."
 kind: ops
 status: current
 read-when: executing or reviewing the production plm.itemAttachment empty-shell retirement; authoring any migration that touches plm."itemAttachment"

@@ -20,7 +20,12 @@ This runbook follows the narrow `AGENTS.md` exception established by `#6325` (`d
 
 ## Scope guard — hard requirements
 
-- Target database: **production shared project `qsllyeztdwjgirsysgai` only** (pooler `aws-1-us-east-1.pooler.supabase.com:6543`, user `postgres.qsllyeztdwjgirsysgai`). Verify the `pg_namespace` shape and connection target immediately before executing.
+- Target database: **production shared project `qsllyeztdwjgirsysgai` only**
+  (pooler `aws-1-us-east-1.pooler.supabase.com:6543`, user
+  `postgres.qsllyeztdwjgirsysgai`). Because every Supabase database is named
+  `postgres`, SQL alone cannot distinguish project ref — **visually confirm
+  the pooler host and `postgres.qsllyeztdwjgirsysgai` user before executing,
+  and abort on any mismatch**, then verify the `pg_namespace` shape below.
 - **Never** run this against the preview project (`PREVIEW_PROJECT_REF`) or the DesignFlow non-production project (`xupnyeifmpsacrqahwwm`), where `plm."itemAttachment"` is the live image table.
 - Work issue open (`#7334`) with claim on `table plm.itemattachment`; owner authorization already on record (`popcre/designflow-data-syncing#126` / `plan_stale-itemattachment-shells.md` §8 L4: Albert Hazan 2026-11-12 `"approved"` / `"do it"`, 2026-11-13 `"drop the empty shelf"`, 2026-11-14 `"moot"`).
 - Table-level backup already captured and verified:
@@ -49,11 +54,26 @@ This runbook follows the narrow `AGENTS.md` exception established by `#6325` (`d
    -- expected: 0 rows
 
    select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where p.prosrc ilike '%plm."itemAttachment"%' or p.prosrc ilike '%plm.itemattachment%';
-   -- expected: 0 rows
+    where p.prosrc ilike '%plm."itemAttachment"%'
+       or p.prosrc ilike '%plm.itemattachment%'
+       or p.prosrc ilike '%"itemAttachment"%';
+   -- expected: 0 rows (review any unqualified hit to confirm it targets dflow_prod, not plm)
 
    select schemaname, viewname from pg_views
     where definition ilike '%itemattachment%' and schemaname not in ('pg_catalog','information_schema');
+   -- expected: 0 rows
+
+   select schemaname, matviewname from pg_matviews
+    where definition ilike '%itemattachment%';
+   -- expected: 0 rows
+
+   select pubname, schemaname, tablename from pg_publication_tables
+    where schemaname = 'plm' and tablename = 'itemAttachment';
+   -- expected: 0 rows
+
+   select inhrelid::regclass from pg_inherits
+    where inhparent = 'plm."itemAttachment"'::regclass
+       or inhrelid = 'plm."itemAttachment"'::regclass;
    -- expected: 0 rows
 
    select tgname from pg_trigger where tgrelid = 'plm."itemAttachment"'::regclass and not tgisinternal;
@@ -78,6 +98,11 @@ This runbook follows the narrow `AGENTS.md` exception established by `#6325` (`d
    select grantee, privilege_type from information_schema.role_table_grants
     where table_schema = 'plm' and table_name = 'itemAttachment'
     order by grantee, privilege_type;
+   select grantee, column_name, privilege_type from information_schema.role_column_grants
+    where table_schema = 'plm' and table_name = 'itemAttachment'
+    order by grantee, column_name, privilege_type;
+   select relname, relacl from pg_class
+    where oid in ('plm."itemAttachment"'::regclass, 'plm."itemPackage_item_package_id_seq"'::regclass);
    -- expected: no application runtime role grants (only postgres / ai_readonly_reader)
 
    select jobid, command from cron.job where command ilike '%itemattachment%';
@@ -124,7 +149,12 @@ begin
                    and d.classid = 'pg_rewrite'::regclass)
      or exists (select 1 from pg_depend d
                  where d.refclassid = 'pg_class'::regclass
-                   and d.refobjid = 'plm."itemPackage_item_package_id_seq"'::regclass) then
+                   and d.refobjid = 'plm."itemPackage_item_package_id_seq"'::regclass)
+     or exists (select 1 from pg_trigger where tgrelid = 'plm."itemAttachment"'::regclass and not tgisinternal)
+     or exists (select 1 from pg_policy where polrelid = 'plm."itemAttachment"'::regclass)
+     or exists (select 1 from information_schema.role_table_grants
+                 where table_schema = 'plm' and table_name = 'itemAttachment'
+                   and grantee not in ('postgres', 'ai_readonly_reader')) then
     raise exception 'plm."itemAttachment" has outside dependents - stop';
   end if;
 end
@@ -133,6 +163,8 @@ $$;
 drop table plm."itemAttachment";   -- RESTRICT by default; drops owned sequence + PK + grants
 commit;
 ```
+
+On `lock_timeout` or any error: `ROLLBACK` and abort; do not retry blindly — inspect the lock holder or failing invariant first.
 
 ## Verification (all must hold before closing `#7334` and `#126`)
 
@@ -151,7 +183,7 @@ Restore the empty shell definition (schema-only; never the 20,574 stale rows) fr
 1. `gcloud storage cp gs://designflow-storage/backups/dflow-stale-cleanup-2026-11-12/prod_plm_itemAttachment.dump <local>`
 2. `pg_restore --schema-only --schema=plm --table=itemAttachment -d <prod conn> prod_plm_itemAttachment.dump`
 
-This restores the table shell, PK constraint `"itemPackage_pkey"`, identity sequence `plm."itemPackage_item_package_id_seq"`, and grants.
+This restores the table shell, PK constraint `"itemPackage_pkey"`, and owned sequence `plm."itemPackage_item_package_id_seq"` (the 2026-11-12 dump predates `ai_readonly_reader` and holds no app-role grants; re-grant `SELECT` to `ai_readonly_reader` only if needed).
 
 ## Standing rules after execution (also mirrored in `docs/development.md`)
 

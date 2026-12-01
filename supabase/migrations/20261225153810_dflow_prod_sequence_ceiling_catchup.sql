@@ -21,6 +21,7 @@ begin
   for v in
     select * from (values
       ('dflow_prod."itemDetail_item_pk_seq"',            'dflow_prod."itemDetail"',     'item_pk'),
+      ('plm."itemDetail_item_pk_seq"',                   'plm."itemDetail"',            'item_pk'),
       ('dflow_prod."LicensingTime_id_seq"',              'dflow_prod."LicensingTime"',  'id'),
       ('plm."LicensingTime_id_seq"',                     'plm."LicensingTime"',         'id'),
       ('dflow_prod.sample_carrier_sample_carrier_id_seq', 'dflow_prod.sample_carrier',  'sample_carrier_id')

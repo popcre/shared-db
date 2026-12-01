@@ -1,3 +1,4 @@
+-- derived-from: 20261225154011
 -- popcre/shared-db#7351, review finding #7353 — fix-forward of 20261225154011.
 -- 1. Take pg_advisory_xact_lock(hashtext('BULK_OPERATIONS')) before the state-row
 --    lock, the lock order every other BULK_OPERATIONS writer uses (no deadlock with

@@ -198,6 +198,16 @@ Never "fix" either divergence by re-creating `dflow` on production; the
 divergence is the design. Never demolish `dflow` on the non-production
 targets — the contract suite asserts it.
 
+### Migrations touching `plm."itemAttachment"`: production intentionally has none (issue #7334)
+
+Production intentionally has **no** `plm."itemAttachment"` table once the runbook
+(`docs/plm-itemattachment-shell-retirement-runbook.md`, #7334 / `designflow-data-syncing#126`)
+executes (the live production image table is `dflow_prod."itemAttachment"`). On
+non-production targets (`xupnyeifmpsacrqahwwm`, where `plm."itemAttachment"` is
+the live image list, and CI bootstrap/preview), the table remains present. Any
+migration touching `plm."itemAttachment"` must guard with `to_regclass('plm."itemAttachment"') is not null`
+and never drop it in a migration.
+
 ## Tests and evidence
 
 - Unit/contract tests live beside the code (`scripts/*.test.mjs`,

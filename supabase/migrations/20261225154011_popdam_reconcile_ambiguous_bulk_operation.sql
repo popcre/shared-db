@@ -8,21 +8,17 @@
 -- every clear, so a replay can never double-bill. That protection had no exit:
 -- ai-tag-untagged has been stuck since 2026-10-13.
 --
--- This adds the exit, under proof. An ambiguous job with NO provider_batch_id may
--- be reconciled (external_job removed, operation marked 'failed', receipt kept)
--- only when the stored state_revision matches AND either
---   (a) every items[].asset_id is already public.assets.status = 'tagged' with
---       ai_tagged_at later than the job's prepared_at (the work is done), or
---   (b) ambiguous_since is older than the provider response-retention window.
--- Window: 45 days. Provider-side stored responses/batches are retained at most
--- 30 days by the providers PopDAM has used; 45 days adds a 15-day margin, after
--- which no result can still arrive and nothing can be replayed against it.
--- Nothing is ever replayed or resubmitted here. The full prior external_job is
--- kept inside the receipt, so the action is recoverable.
+-- An idless ai-tag-untagged submission can be retired when the revision matches
+-- and every asset on its pending page was tagged after the ambiguity was recorded.
+-- This proves the page no longer needs tagging. The original run is failed with
+-- its cursor intact, and provider acceptance, billing and remaining pages are
+-- unresolved. Age alone supplies no evidence about the provider.
+-- The worker polls a bound provider ID and its acknowledgement requires the
+-- matching revision and submitting lease. The prior job in the receipt is
+-- audit data. Reconciliation neither applies results nor resubmits work.
 --
 -- Prevention: sweep_ambiguous_bulk_operations() applies the same rule to every
--- qualifying op; pg_cron runs it every 15 minutes, so a job can never stay stuck
--- once its proof exists.
+-- qualifying op every 15 minutes through pg_cron.
 
 create or replace function public._reconcile_ambiguous_bulk_operation_core(
   p_op_key text,
@@ -36,18 +32,14 @@ security definer
 set search_path = public, pg_temp
 as $fn$
 declare
-  c_window constant interval := interval '45 days';
   v_all      jsonb;
   v_op       jsonb;
   v_job      jsonb;
   v_rev      bigint;
   v_prepared timestamptz;
   v_since    timestamptz;
-  v_ids      uuid[];
-  v_n_items  int;
-  v_n_proven int;
-  v_basis    text;
   v_now      timestamptz := now();
+  v_audit_run_id text;
   v_new      jsonb;
   v_msg      text;
 begin
@@ -56,6 +48,8 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'missing_argument');
   end if;
 
+  -- Match the bulk writers' lock order, including when called by the sweep.
+  perform pg_advisory_xact_lock(hashtext('BULK_OPERATIONS'));
   select value into v_all from admin_config where key = 'BULK_OPERATIONS' for update;
   v_op := v_all -> p_op_key;
   if v_op is null or jsonb_typeof(v_op) <> 'object' then
@@ -86,36 +80,33 @@ begin
   exception when others then v_since := null;
   end;
 
-  -- (a) every item proven tagged after preparation
-  if jsonb_typeof(v_job -> 'items') = 'array' and v_prepared is not null then
-    select count(*),
-           array_agg(case when (i ->> 'asset_id') ~* '^[0-9a-f-]{36}$'
-                          then (i ->> 'asset_id')::uuid end)
-      into v_n_items, v_ids
-      from jsonb_array_elements(v_job -> 'items') i;
-    if v_n_items > 0 and array_position(v_ids, null) is null then
-      select count(*) into v_n_proven
-        from public.assets a
-       where a.id = any(v_ids)
-         and a.status = 'tagged'
-         and a.ai_tagged_at > v_prepared;
-      if v_n_proven = (select count(distinct x) from unnest(v_ids) x) then
-        v_basis := 'items_proven_tagged';
-      end if;
-    end if;
-  end if;
-
-  -- (b) provider retention window elapsed
-  if v_basis is null and v_since is not null and v_since < v_now - c_window then
-    v_basis := 'retention_window_elapsed';
-  end if;
-
-  if v_basis is null then
+  -- Other operations can require specific tagging or a different kind of result.
+  if p_op_key <> 'ai-tag-untagged' or v_prepared is null or v_since is null
+     or not isfinite(v_prepared) or v_since < v_prepared or v_since >= v_now
+     or jsonb_typeof(v_job -> 'items') is distinct from 'array' then
     return jsonb_build_object('ok', false, 'reason', 'not_provable',
                               'state_revision', v_rev);
   end if;
 
-  v_msg := format('Ambiguous submission reconciled (%s): %s', v_basis, p_reason);
+  if jsonb_array_length(v_job -> 'items') = 0 or exists (
+    select 1
+      from jsonb_array_elements(v_job -> 'items') i
+      left join public.assets a
+        on a.id = case when pg_input_is_valid(i ->> 'asset_id', 'uuid')
+                       then (i ->> 'asset_id')::uuid end
+       and a.status = 'tagged'
+       and a.ai_tagged_at > v_since
+       and a.ai_tagged_at <= v_now
+     where a.id is null
+  ) then
+    return jsonb_build_object('ok', false, 'reason', 'not_provable',
+                              'state_revision', v_rev);
+  end if;
+
+  v_msg := format('Ambiguous submission retired for run %s: pending page already tagged. %s',
+                  coalesce(v_op ->> 'run_id', '(unknown)'), p_reason);
+  -- Give this audit event its own identity so an existing run outcome stays immutable.
+  v_audit_run_id := 'reconciled_ambiguous:' || gen_random_uuid()::text;
   v_new := (v_op - 'external_job' - 'interruption_reason_code')
            || jsonb_build_object(
                 'status', 'failed',
@@ -124,10 +115,11 @@ begin
                 'updated_at', v_now,
                 'reconciled_ambiguous', jsonb_build_object(
                   'reconciled_at', v_now,
-                  'basis', v_basis,
+                  'basis', 'items_proven_tagged',
                   'reason', p_reason,
                   'actor', p_actor,
-                  'retention_window_days', 45,
+                  'audit_run_id', v_audit_run_id,
+                  'prior_run_id', v_op -> 'run_id',
                   'prior_status', v_op -> 'status',
                   'prior_state_revision', v_rev,
                   'prior_external_job', v_job));
@@ -139,19 +131,20 @@ begin
 
   insert into public.bulk_operation_runs
     (operation, run_id, status, stage, error, reason_code, progress,
-     started_at, ended_at, source_status, succeeded)
+     started_at, ended_at, source_status)
   values
     (p_op_key,
-     coalesce(nullif(btrim(v_op ->> 'run_id'), ''), 'unknown'),
+     v_audit_run_id,
      'failed', 'reconciled_ambiguous', v_msg, 'reconciled_ambiguous',
      case when jsonb_typeof(v_op -> 'progress') = 'object' then v_op -> 'progress'
           else '{}'::jsonb end,
-     least(v_now, coalesce(nullif(v_op ->> 'started_at', '')::timestamptz, v_now)),
-     v_now,
-     nullif(btrim(v_op ->> 'status'), ''),
-     false);
+     v_now, v_now,
+     nullif(btrim(v_op ->> 'status'), ''));
+  if not found then
+    raise exception 'Ambiguous submission reconciliation audit was not written for %', p_op_key;
+  end if;
 
-  return jsonb_build_object('ok', true, 'basis', v_basis,
+  return jsonb_build_object('ok', true, 'basis', 'items_proven_tagged',
                             'state_revision', v_rev + 1, 'status', 'failed');
 end;
 $fn$;

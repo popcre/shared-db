@@ -139,7 +139,7 @@ begin
 
   insert into public.bulk_operation_runs
     (operation, run_id, status, stage, error, reason_code, progress,
-     started_at, ended_at, source_status, succeeded)
+     started_at, ended_at, source_status)
   values
     (p_op_key,
      coalesce(nullif(btrim(v_op ->> 'run_id'), ''), 'unknown'),
@@ -148,8 +148,7 @@ begin
           else '{}'::jsonb end,
      least(v_now, coalesce(nullif(v_op ->> 'started_at', '')::timestamptz, v_now)),
      v_now,
-     nullif(btrim(v_op ->> 'status'), ''),
-     false);
+     nullif(btrim(v_op ->> 'status'), ''));
 
   return jsonb_build_object('ok', true, 'basis', v_basis,
                             'state_revision', v_rev + 1, 'status', 'failed');

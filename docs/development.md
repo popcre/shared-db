@@ -206,7 +206,8 @@ executes (the live production image table is `dflow_prod."itemAttachment"`). On
 non-production targets (`xupnyeifmpsacrqahwwm`, where `plm."itemAttachment"` is
 the live image list, and CI bootstrap/preview), the table remains present. Any
 migration touching `plm."itemAttachment"` must guard with `to_regclass('plm."itemAttachment"') is not null`
-and never drop it in a migration.
+and never drop it in a migration. `types/database.types.ts` retains `plm.itemAttachment`
+(and `dflow.itemAttachment`) from preview/CI type generation; do not treat that as drift.
 
 ## Tests and evidence
 

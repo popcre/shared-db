@@ -5,7 +5,11 @@
 --    group and the tracking runtime can.
 -- C. For a bounded sample of orders, fn(ids) equals the view filtered to ids;
 --    empty and null id sets return nothing.
-begin;
+-- The CI replay can reach 20261225140000 before the view exists (it then skips, and
+-- 20261225141900 creates the function without its revokes), so apply both again
+-- here in order. The CI runner wraps this file in begin/rollback.
+\ir ../migrations/20261225140000_prod_order_sales_order_link_by_ids.sql
+\ir ../migrations/20261225141900_dflow_prod_so_link_indexed_keys.sql
 
 do $$
 declare
@@ -46,5 +50,3 @@ begin
     raise exception 'C2 empty or null ids must return no rows';
   end if;
 end $$;
-
-rollback;

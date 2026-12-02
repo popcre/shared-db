@@ -35,15 +35,17 @@ insert into tqr_allow values
 grant select on tqr_allow to tracking_query_reader;
 
 -- Order independence: a few CI test files run unwrapped and drop/recreate some
--- dflow_prod tables as bare stubs that never saw the migrations' grants. Skip a
--- dflow_prod table only when it carries no tracking_query_reader ACL entry at all
--- (a stub), with a WARNING. plm and coldlion relations are always checked.
+-- dflow_prod tables (cascading to the sales-order link views) as bare stubs that
+-- never saw the migrations' grants. Skip a non-RLS grid relation
+-- only when it carries no tracking_query_reader ACL entry at all
+-- (a stub), with a WARNING. The six RLS tables (plm stage, coldlion history)
+-- are always checked in full.
 do $s$
 declare r record;
 begin
   for r in select rel from tqr_allow
            where to_regclass(rel) is not null
-             and rel like 'dflow_prod.%'
+             and not rls_policy
              and not exists (select 1 from pg_class c cross join lateral aclexplode(c.relacl) a
                              where c.oid = to_regclass(rel)
                                and a.grantee = (select oid from pg_roles where rolname = 'tracking_query_reader')) loop

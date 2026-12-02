@@ -87,6 +87,7 @@ begin
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   cross join unnest(array['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) as p(priv)
   where n.nspname not in ('pg_catalog','information_schema') and n.nspname !~ '^pg_toast'
+      and has_schema_privilege('ai_readonly_reader', n.oid, 'USAGE')
     and c.relkind in ('r','p','v','m','f')
     and has_table_privilege('ai_readonly_reader', c.oid, p.priv)
   limit 1;

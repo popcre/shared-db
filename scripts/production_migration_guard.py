@@ -558,6 +558,9 @@ HARD_BLOCKED = {
     # the create-only split 20261225010406 + 20261225010407, which carries its
     # exact executable SQL and needs no declaration in either walk.
     "20261225010304",
+    # #6472: sandbox catch-up batches 21 and 22 were superseded and must not be replayed.
+    "20261223010000",
+    "20261223020000",
     # 20261225152505 / 20261225152606 (PRs #7273/#7280, popcre/shared-db#7272): parked —
     # the trigger put sandbox half 20261225152504 in PR7273's allowlist (run 46359692892)
     # and 20261225152606 depends on 20261225152505 (run 46363360392). Never applied to
@@ -570,6 +573,8 @@ HARD_BLOCKED = {
 # verifier imports these names from here; pending-status policy must not import
 # that application verifier back into the production guard's execution closure.
 RETIRED_VERSION_REASONS = {
+    "20261223010000": "#6472 sandbox catch-up batch 21 rolled back on the search_dam_documents ACL check (run 44462336157). Superseded by batch 22 (20261223020000), itself retired. Never apply this version",
+    "20261223020000": "#6472 sandbox catch-up batch 22 committed 003329 and 003530 before stopping at the extra search_dam_documents overload (run 44467040950). Batch 23 (20261224000000) picked up the remaining search chain; batch 24 (20261224010000) continued after batch 23 stopped. Never replay batch 22",
     "20261225010304": "PR #6845 (third re-issue hop for api.crm_update_contact): its restores-retired-object declaration names 20261225010104, a stranded dropper the production ledger never held, so the production preflight refused the whole batch (run 44577050283) while the local F5 tree walk demands exactly that declaration — no single file satisfies both. Applied to preview only (run 44574563050). Superseded by the create-only split 20261225010406 + 20261225010407 carrying byte-identical executable SQL. Never apply this version.",
     "20261225010104": "PR #6840 (first re-issue of the contact clear-field shape): its declared derived-from bases (20261223010101, 20261225010001, 20261225010003) are retired strands no ledger outside preview holds, so the automatic production apply refused at the issue #1608 derivation gate (run 44564769286) and the lane's single derivation_override input cannot record all three missing bases. Applied to preview only (rehearsal run 44563812884); never applied to production. Superseded by the create-only split 20261225010406 + 20261225010407 (its exact executable SQL; repointed per review finding #6857). Never apply this version.",
     "20261223010101": "PR #6818 (#6820 claim, popcrm-web #39 contact clear flags): applied to preview by local db push before merge, so no dispatched preview run exists for it and the historical-recovery gate's digest proof can never pass (refused rehearsals runs 44532807597, 44533994147, 44535389768); never applied to production. Its approved 18-argument end state is live via the create-only split 20261225010406 + 20261225010407. Never apply this original.",
@@ -1080,18 +1085,6 @@ FOREIGN_TARGET_MIGRATIONS = {
         "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",
         "issue": "#6472",
         "note": "Sandbox catch-up batch 20: replaces batch 19 and replays sixteen production migrations (hts_rag embeddings and stats, dam text vectors and health, the full search_dam_documents chain, gated style-guide views, word forms, named lookup) with grants to absent production service logins omitted. Source excludes shared preview and production.",
-    },
-    "20261223010000": {
-        "target": "designflow-nonprod",
-        "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",
-        "issue": "#6472",
-        "note": "Sandbox catch-up batch 21: replays the remaining production dam search chain, licensor submission identifiers, style-guide grants and preview side-table count, plus one production index without a migration file; grants to absent production service logins omitted. Source excludes shared preview and production.",
-    },
-    "20261223020000": {
-        "target": "designflow-nonprod",
-        "project": "DesignFlow sandbox xupnyeifmpsacrqahwwm",
-        "issue": "#6472",
-        "note": "Sandbox catch-up batch 22: batch 21 plus production's explicit EXECUTE grants on the 8-argument search_dam_documents first. Source excludes shared preview and production.",
     },
     "20261224000000": {
         "target": "designflow-nonprod",

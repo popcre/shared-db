@@ -14,9 +14,14 @@ name: Merge Queue Gate
 #   2. collision-free migration versions (step 2.7: crossed versions land in
 #      merge order): re-runs the SQL guards, production sidecars, live-proof
 #      probe and the duplicate-version check;
-#   3. the preview hold: when the PRECEDING main commit added migrations, the
-#      group waits until that exact commit carries
-#      `Post-merge preview rehearsal: success`.
+#   3. the preview note: when the PRECEDING main commit added migrations, the
+#      gate reads once whether that exact commit carries
+#      `Post-merge preview rehearsal: success`. Not yet rehearsed is a notice,
+#      not a failure and not a wait (popcre/ai-devops#2367): this gate is
+#      advisory, so its old 25-minute wait held nothing -- 7 of 55 groups
+#      (2026-11-30..12-02) waited it out, went red and merged anyway. The
+#      promotion lane rehearses and applies in merge order on its own. A
+#      rehearsal that FAILED still turns this gate red.
 #
 # Guarded-merge authorization, the queue interlock, claims and leases are retired.
 
@@ -135,7 +140,7 @@ jobs:
           node scripts/check-live-proof-probe.mjs
           node scripts/merge-queue-contract.mjs
 
-      - name: Require the latest preceding migration merge to have completed preview rehearsal
+      - name: Note whether the latest preceding migration merge has completed preview rehearsal
         if: github.event_name == 'merge_group'
         env:
           GH_TOKEN: ${{ steps.read_token.outputs.token || github.token }}
@@ -149,4 +154,14 @@ jobs:
             echo 'This group changes no migration; shared-preview ordering is preserved for the next migration group.'
             exit 0
           fi
-          node scripts/merge-queue-contract.mjs --require-preview-rehearsal --sha "$target" --base-sha "$BASE_SHA"
+          # One read, no wait (PREVIEW_HOLD_MAX_SECONDS=1 ends after the first read).
+          set +e
+          out="$(PREVIEW_HOLD_MAX_SECONDS=1 node scripts/merge-queue-contract.mjs --require-preview-rehearsal --sha "$target" --base-sha "$BASE_SHA" 2>&1)"
+          rc=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$rc" -ne 0 ] && grep -q 'did not complete a successful post-merge preview rehearsal within' <<<"$out"; then
+            echo "::notice title=Preceding migration not rehearsed yet::main $target added a migration that has not finished its post-merge preview rehearsal. Nothing is held: the promotion lane rehearses and applies in merge order."
+            exit 0
+          fi
+          exit "$rc"

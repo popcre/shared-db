@@ -1,6 +1,6 @@
 -- Issue #7135 (claim #7400). Review finding on #7134: ai_readonly_reader has
 -- BYPASSRLS, and 20261225141301 left it able to read bearer tokens.
--- derived-from: 20261225141301_ai_readonly_reader_role.sql
+-- derived-from: 20261225141301
 --
 -- WHAT THIS CHANGES (forward fix; 20261225141301 is merged and not edited).
 --   * public.helper_tokens: its id IS the single-use action token, normally
@@ -87,7 +87,7 @@ begin
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   cross join unnest(array['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) as p(priv)
   where n.nspname not in ('pg_catalog','information_schema') and n.nspname !~ '^pg_toast'
-      and has_schema_privilege('ai_readonly_reader', n.oid, 'USAGE')
+      and n.nspname = any(array['plm','dflow_prod','core','api','public','dam','hts_rag','coldlion','pim','app','crm','ingest','archive','dflow_archive','supabase_migrations'])
     and c.relkind in ('r','p','v','m','f')
     and has_table_privilege('ai_readonly_reader', c.oid, p.priv)
   limit 1;

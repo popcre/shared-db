@@ -41,7 +41,9 @@ jobs:
     runs-on: ubuntu-latest
     # Must exceed the preview hold's own bounded wait (25 minutes by default)
     # so the hold's refusal is reported by the contract, not by a timeout.
-    timeout-minutes: 40
+    # Also covers waiting out a promotion freeze (up to 30 minutes) before
+    # the preview hold (up to 25 minutes).
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
         with:
@@ -100,7 +102,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.queue.outputs.pr }}
-        run: node scripts/manage-migration-coordination.mjs --check-promotion-freeze --pr "$PR_NUMBER"
+        run: node scripts/wait-out-promotion-freeze.mjs -- --check-promotion-freeze --pr "$PR_NUMBER"
 
       # popcre/ai-devops#2172 stage C2: the gate keeps only single-PR identity,
       # ascending migration versions, and the preceding-migration preview hold.

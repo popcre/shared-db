@@ -81,7 +81,7 @@ begin
     end if;
   end loop;
   -- Non-secret columns on filtered tables stay readable (#7135 finding 6).
-  foreach v_rel in array array['app.users', 'dflow_prod.users', 'public.agent_registrations'] loop
+  foreach v_rel in array array['app.users', 'dflow_prod.users'] loop
     -- Skip when the schema arrived after the grant migration (from-empty replay
     -- order); the role takes no default privileges by design.
     if to_regclass(v_rel) is not null

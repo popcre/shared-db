@@ -1,4 +1,4 @@
--- Contract for migration 20261225160100 (#7378, #7380): oracle_directory_reader
+-- Contract for migration 20261225160300 (#7378, #7380): oracle_directory_reader
 -- has exactly one SELECT-only policy on each of the seven order tables, and no
 -- broader policy (no INSERT/UPDATE/DELETE/ALL) anywhere. Rolls back.
 

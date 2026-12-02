@@ -37,7 +37,7 @@ test('any other refusal fails on the first attempt', () => {
 })
 
 test('default budget covers the 30-minute freeze TTL', () => {
-  assert.ok(DEFAULT_WAIT_SECONDS >= 30 * 60)
+  assert.equal(DEFAULT_WAIT_SECONDS, 30 * 60, 'matches the freeze TTL and never exceeds the 30-minute rule')
 })
 
 test('only wraps the freeze check', () => {

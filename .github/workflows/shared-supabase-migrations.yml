@@ -143,7 +143,7 @@ jobs:
     name: SQL migration guards
     runs-on: ubuntu-latest
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
-    # 50 leaves room to wait out a promotion freeze (up to 32 minutes) in merge_group runs.
+    # 50 leaves room to wait out a promotion freeze (up to 30 minutes) in merge_group runs.
     timeout-minutes: 50
     # Job-level permissions REPLACE the workflow-level block: the promotion
     # freeze check below reads the queued PR's file list, so this job must name

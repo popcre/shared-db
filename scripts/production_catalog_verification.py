@@ -774,6 +774,9 @@ API_REALTIME_RELATIONS = tuple("""app.comment app.notification app.activity pim.
 # so the publication assertion covers only the members still published.
 API_REALTIME_TRIMMED_20261111170334 = frozenset("""app.comment app.notification app.activity pim.product pim.stage_history pim.product_submission pim.product_sample pim.revision_request pim.customer_order pim.product_assignee dam.asset dam.style_group""".split())
 API_REALTIME_PUBLISHED_RELATIONS = tuple(name for name in API_REALTIME_RELATIONS if name not in API_REALTIME_TRIMMED_20261111170334)
+# Keep the original policy manifest for comparison with its migration. The
+# live catalog no longer includes the two snapshots dropped by S2 (#6993).
+API_RLS_RETIRED_RELATIONS = frozenset({"dam.erp_item_snapshot", "dam.production_order_snapshot"})
 def _quoted(values: tuple[str, ...]) -> str:
     return ",".join("'" + value.replace("'", "''") + "'" for value in values)
 def _policy_group_contract(tables: tuple[str, ...], policies: tuple[tuple[str,str], ...]) -> str:
@@ -795,8 +798,8 @@ def _explicit_policy_contract() -> str:
     expected_rows="not exists (select 1 from (values %s) expected(relation,policyname,cmd,qual,with_check) where not exists (select 1 from pg_policies p where p.schemaname=split_part(expected.relation,'.',1) and p.tablename=split_part(expected.relation,'.',2) and p.policyname=expected.policyname and upper(p.cmd)=expected.cmd and p.roles=array['authenticated']::name[] and %s=expected.qual and %s=expected.with_check))" % (rows,normalize % 'p.qual',normalize % 'p.with_check')
     return f"({exact_counts} and {expected_rows})"
 API_RLS_REALTIME_CONTRACT = " and ".join([
-    "not exists (select 1 from unnest(array[%s]::text[]) expected(name) left join pg_class c on c.oid=to_regclass(expected.name) where c.oid is null or not c.relrowsecurity)" % _quoted(API_RLS_RELATIONS),
-    *(_policy_group_contract(tables, policies) for tables, policies in API_POLICY_GROUPS),
+    "not exists (select 1 from unnest(array[%s]::text[]) expected(name) left join pg_class c on c.oid=to_regclass(expected.name) where c.oid is null or not c.relrowsecurity)" % _quoted(tuple(name for name in API_RLS_RELATIONS if name not in API_RLS_RETIRED_RELATIONS)),
+    *(_policy_group_contract(tuple(name for name in tables if name not in API_RLS_RETIRED_RELATIONS), policies) for tables, policies in API_POLICY_GROUPS),
     _explicit_policy_contract(),
     "exists (select 1 from pg_publication where pubname='supabase_realtime') and not exists (select 1 from unnest(array[%s]::text[]) expected(name) where not exists (select 1 from pg_publication_tables p where p.pubname='supabase_realtime' and p.schemaname=split_part(expected.name,'.',1) and p.tablename=split_part(expected.name,'.',2)))" % _quoted(API_REALTIME_PUBLISHED_RELATIONS),
 ])

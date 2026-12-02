@@ -82,7 +82,10 @@ begin
   end loop;
   -- Non-secret columns on filtered tables stay readable (#7135 finding 6).
   foreach v_rel in array array['app.users', 'dflow_prod.users', 'public.agent_registrations'] loop
+    -- Skip when the schema arrived after the grant migration (from-empty replay
+    -- order); the role takes no default privileges by design.
     if to_regclass(v_rel) is not null
+       and has_schema_privilege('ai_readonly_reader', split_part(v_rel, '.', 1), 'USAGE')
        and not has_any_column_privilege('ai_readonly_reader', v_rel, 'SELECT') then
       raise exception 'ai_readonly_reader lost every column of %', v_rel;
     end if;

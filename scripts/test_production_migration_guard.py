@@ -371,6 +371,8 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(
             HARD_BLOCKED,
             {
+                "20261223010000",
+                "20261223020000",
                 "20261225090902",
                 "20261225091203",
                 "20261225120402",
@@ -4134,6 +4136,34 @@ class B3TruncateFixCoPresenceTest(unittest.TestCase):
 
 
 class PendingVersionClassifierTest(unittest.TestCase):
+    def test_superseded_dam_search_catchups_are_retired_on_every_target(self) -> None:
+        from sandbox_migration_preflight import Refusal, parse_sandbox_allowlist
+
+        paths = local_migrations(REPO)
+        for version, successor in (
+            ("20261223010000", "20261223020000"),
+            ("20261223020000", "20261224000000"),
+        ):
+            with self.subTest(version=version):
+                self.assertTrue(paths[version].is_file())
+                with self.assertRaisesRegex(Refusal, successor):
+                    parse_sandbox_allowlist(version, paths)
+                for target in sorted(KNOWN_MIGRATION_TARGETS):
+                    with self.subTest(target=target):
+                        row = classify_pending_version(version, set(), REPO, paths, target)
+                        self.assertEqual(row["kind"], "retired")
+                        self.assertIn(successor, row["reason"])
+                        with self.assertRaisesRegex(GuardError, "general production lane blocks"):
+                            parse_allowlist(version, target=target)
+
+        active = "20261224010000"
+        self.assertEqual(parse_sandbox_allowlist(active, paths), [active])
+        self.assertEqual(classify_pending_version(active, set(), REPO, paths)["kind"], "foreign-target")
+        self.assertEqual(
+            classify_pending_version(active, set(), REPO, paths, "designflow-nonprod")["kind"],
+            "genuinely-pending",
+        )
+
     def test_every_registry_flows_through_one_classifier(self) -> None:
         paths = local_migrations(REPO)
         self.assertEqual(classify_pending_version("20260814170749", set(), REPO, paths)["kind"], "retired")

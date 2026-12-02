@@ -1,5 +1,5 @@
 -- popcre/shared-db#7286 (review finding on #7285).
--- derived-from: 20261225152608_shared_admin_ai_and_roles.sql
+-- derived-from: 20261225152608
 -- Claim issue: popcre/shared-db#7406
 --
 -- app.admin_set_user_app_access logged an admin_grant/revoke_app_access audit

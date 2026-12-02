@@ -17,28 +17,46 @@ set lock_timeout = '5s';
 set statement_timeout = '5min';
 
 do $$
-declare
-  t text;
 begin
   if not exists (select 1 from pg_roles where rolname = 'oracle_directory_reader') then
     raise notice 'oracle_directory_reader absent on this target; skipping';
     return;
   end if;
-  foreach t in array array[
-    'coldlion.order_history_line',
-    'coldlion.order_history_pick_ticket_ref',
-    'coldlion.order_history_invoice_ref',
-    'plm.production_order',
-    'plm.production_order_line',
-    'plm.prod_order_milestone_schedule',
-    'plm.licensing_status'
-  ] loop
-    if to_regclass(t) is not null then
-      execute format('drop policy if exists oracle_directory_reader_read on %s', t);
-      execute format(
-        'create policy oracle_directory_reader_read on %s for select to oracle_directory_reader using (true)', t);
-    end if;
-  end loop;
+  if to_regclass('coldlion.order_history_line') is not null then
+    drop policy if exists oracle_directory_reader_read on coldlion.order_history_line;
+    create policy oracle_directory_reader_read on coldlion.order_history_line
+      for select to oracle_directory_reader using (true);
+  end if;
+  if to_regclass('coldlion.order_history_pick_ticket_ref') is not null then
+    drop policy if exists oracle_directory_reader_read on coldlion.order_history_pick_ticket_ref;
+    create policy oracle_directory_reader_read on coldlion.order_history_pick_ticket_ref
+      for select to oracle_directory_reader using (true);
+  end if;
+  if to_regclass('coldlion.order_history_invoice_ref') is not null then
+    drop policy if exists oracle_directory_reader_read on coldlion.order_history_invoice_ref;
+    create policy oracle_directory_reader_read on coldlion.order_history_invoice_ref
+      for select to oracle_directory_reader using (true);
+  end if;
+  if to_regclass('plm.production_order') is not null then
+    drop policy if exists oracle_directory_reader_read on plm.production_order;
+    create policy oracle_directory_reader_read on plm.production_order
+      for select to oracle_directory_reader using (true);
+  end if;
+  if to_regclass('plm.production_order_line') is not null then
+    drop policy if exists oracle_directory_reader_read on plm.production_order_line;
+    create policy oracle_directory_reader_read on plm.production_order_line
+      for select to oracle_directory_reader using (true);
+  end if;
+  if to_regclass('plm.prod_order_milestone_schedule') is not null then
+    drop policy if exists oracle_directory_reader_read on plm.prod_order_milestone_schedule;
+    create policy oracle_directory_reader_read on plm.prod_order_milestone_schedule
+      for select to oracle_directory_reader using (true);
+  end if;
+  if to_regclass('plm.licensing_status') is not null then
+    drop policy if exists oracle_directory_reader_read on plm.licensing_status;
+    create policy oracle_directory_reader_read on plm.licensing_status
+      for select to oracle_directory_reader using (true);
+  end if;
 end $$;
 
 commit;

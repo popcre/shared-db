@@ -20,8 +20,6 @@ set lock_timeout = '5s';
 set statement_timeout = '5min';
 
 do $$
-declare
-  r text;
 begin
   if not exists (select 1 from pg_roles where rolname = 'tracking_query_reader') then
     raise exception 'ABORT #7051: role tracking_query_reader missing';
@@ -34,20 +32,30 @@ begin
     grant select on coldlion.prod_history_line to tracking_query_reader;
   end if;
 
-  foreach r in array array[
-    'coldlion.order_history_line',
-    'coldlion.prod_history_line',
-    'plm.stage',
-    'plm.stage_duration',
-    'plm.prod_stage_progress',
-    'plm.prod_stage_option'
-  ] loop
-    if to_regclass(r) is not null then
-      execute format('drop policy if exists tracking_query_reader_read on %s', r);
-      execute format(
-        'create policy tracking_query_reader_read on %s for select to tracking_query_reader using (true)', r);
-    end if;
-  end loop;
+  if to_regclass('coldlion.order_history_line') is not null then
+    drop policy if exists tracking_query_reader_read on coldlion.order_history_line;
+    create policy tracking_query_reader_read on coldlion.order_history_line for select to tracking_query_reader using (true);
+  end if;
+  if to_regclass('coldlion.prod_history_line') is not null then
+    drop policy if exists tracking_query_reader_read on coldlion.prod_history_line;
+    create policy tracking_query_reader_read on coldlion.prod_history_line for select to tracking_query_reader using (true);
+  end if;
+  if to_regclass('plm.stage') is not null then
+    drop policy if exists tracking_query_reader_read on plm.stage;
+    create policy tracking_query_reader_read on plm.stage for select to tracking_query_reader using (true);
+  end if;
+  if to_regclass('plm.stage_duration') is not null then
+    drop policy if exists tracking_query_reader_read on plm.stage_duration;
+    create policy tracking_query_reader_read on plm.stage_duration for select to tracking_query_reader using (true);
+  end if;
+  if to_regclass('plm.prod_stage_progress') is not null then
+    drop policy if exists tracking_query_reader_read on plm.prod_stage_progress;
+    create policy tracking_query_reader_read on plm.prod_stage_progress for select to tracking_query_reader using (true);
+  end if;
+  if to_regclass('plm.prod_stage_option') is not null then
+    drop policy if exists tracking_query_reader_read on plm.prod_stage_option;
+    create policy tracking_query_reader_read on plm.prod_stage_option for select to tracking_query_reader using (true);
+  end if;
 end $$;
 
 commit;

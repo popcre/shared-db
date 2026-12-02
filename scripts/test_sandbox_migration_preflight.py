@@ -59,6 +59,12 @@ class AllowlistTests(unittest.TestCase):
         with self.assertRaisesRegex(sp.Refusal, "blocked on the sandbox route"):
             sp.parse_sandbox_allowlist("20260905072856", local_migrations(ROOT))
 
+    def test_batch_23_refusal_points_to_batch_24(self) -> None:
+        migrations = sp.local_migrations(ROOT)
+        with self.assertRaisesRegex(sp.Refusal, r"20261224000000 is blocked.*Superseded by batch 24, 20261224010000"):
+            sp.parse_sandbox_allowlist("20261224000000", migrations)
+        self.assertEqual(sp.parse_sandbox_allowlist("20261224010000", migrations), ["20261224010000"])
+
 
 class CustomerDerivationTests(unittest.TestCase):
     def test_proof_is_derived_from_the_historical_customer_statement(self) -> None:
@@ -154,6 +160,25 @@ class CollisionTests(unittest.TestCase):
         path = next((ROOT / "supabase" / "migrations").glob("20260905072856_*.sql"))
         names = sp.created_names(path.read_text(encoding="utf-8"))
         self.assertIn(("relation", "app.user_notification_unread_user_created_idx"), names)
+
+    def test_batch_24_refuses_an_existing_submission_numbers_column(self) -> None:
+        version = "20261224010000"
+        path = sp.local_migrations(ROOT)[version]
+        names = sp.created_names(path.read_text(encoding="utf-8"))
+        column = "plm.licensor_submission_pdf.submission_numbers"
+
+        def catalog(column_exists):
+            def query(_ref, _token, sql):
+                self.assertIn("attname = 'submission_numbers' and not attisdropped", sql)
+                return [
+                    {"kind": kind, "name": name, "present": column_exists and name == column}
+                    for kind, name in names
+                ]
+            return query
+
+        sp.collisions(ROOT, version, sp.SANDBOX_PROJECT_REF, "t", query=catalog(False))
+        with self.assertRaisesRegex(sp.Refusal, rf"column {re.escape(column)}"):
+            sp.collisions(ROOT, version, sp.SANDBOX_PROJECT_REF, "t", query=catalog(True))
 
     def _repo(self, sql: str) -> Path:
         tmp = Path(tempfile.mkdtemp())

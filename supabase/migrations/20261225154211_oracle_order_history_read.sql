@@ -20,8 +20,6 @@ set lock_timeout = '5s';
 set statement_timeout = '5min';
 
 do $$
-declare
-  t text;
 begin
   if not exists (select 1 from pg_roles where rolname = 'oracle_directory_reader') then
     raise notice 'oracle_directory_reader absent on this target; skipping';
@@ -33,19 +31,27 @@ begin
   if exists (select 1 from pg_namespace where nspname = 'plm') then
     grant usage on schema plm to oracle_directory_reader;
   end if;
-  foreach t in array array[
-    'coldlion.order_history_line',
-    'coldlion.order_history_pick_ticket_ref',
-    'coldlion.order_history_invoice_ref',
-    'plm.production_order',
-    'plm.production_order_line',
-    'plm.prod_order_milestone_schedule',
-    'plm.licensing_status'
-  ] loop
-    if to_regclass(t) is not null then
-      execute format('grant select on %s to oracle_directory_reader', t);
-    end if;
-  end loop;
+  if to_regclass('coldlion.order_history_line') is not null then
+    grant select on coldlion.order_history_line to oracle_directory_reader;
+  end if;
+  if to_regclass('coldlion.order_history_pick_ticket_ref') is not null then
+    grant select on coldlion.order_history_pick_ticket_ref to oracle_directory_reader;
+  end if;
+  if to_regclass('coldlion.order_history_invoice_ref') is not null then
+    grant select on coldlion.order_history_invoice_ref to oracle_directory_reader;
+  end if;
+  if to_regclass('plm.production_order') is not null then
+    grant select on plm.production_order to oracle_directory_reader;
+  end if;
+  if to_regclass('plm.production_order_line') is not null then
+    grant select on plm.production_order_line to oracle_directory_reader;
+  end if;
+  if to_regclass('plm.prod_order_milestone_schedule') is not null then
+    grant select on plm.prod_order_milestone_schedule to oracle_directory_reader;
+  end if;
+  if to_regclass('plm.licensing_status') is not null then
+    grant select on plm.licensing_status to oracle_directory_reader;
+  end if;
 end $$;
 
 commit;

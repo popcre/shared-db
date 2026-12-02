@@ -428,6 +428,8 @@ test("a doubly-quarantined order records ONE deterministic reason: claim-failure
 
 test("the write-path object assertion names every table, constraint, index and column the writer rides", () => {
   const assertion = buildWriterObjectAssertionSql();
+  assert.doesNotMatch(assertion, /production_order_snapshot/);
+  assert.doesNotMatch(buildAutoMergeSql({ runId: RUN, write: true }), /production_order_snapshot/);
   for (const name of WRITE_REQUIRED_TABLES) {
     const [schema, table] = name.split(".");
     assert.ok(assertion.includes(`('${schema}', '${table}')`), `missing table ${name}`);

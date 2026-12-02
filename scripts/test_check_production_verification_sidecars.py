@@ -37,6 +37,14 @@ class OfflineSidecarTests(unittest.TestCase):
         self.assertIn("p.roles=array['authenticated']::name[]",API_RLS_REALTIME_CONTRACT)
         self.assertIn("expected_policy.with_check",API_RLS_REALTIME_CONTRACT)
 
+    def test_api_security_contract_excludes_the_two_retired_dam_snapshots(self):
+        import re
+        retirement = next((Path(__file__).parents[1] / 'supabase/migrations').glob('20261225091103*.sql'))
+        dropped = set(re.findall(r'^drop table if exists (dam\.\w+);$', retirement.read_text(), re.M))
+        self.assertEqual(dropped, {'dam.erp_item_snapshot', 'dam.production_order_snapshot'})
+        for name in API_RLS_RELATIONS:
+            self.assertEqual(f"'{name}'" in API_RLS_REALTIME_CONTRACT, name not in dropped, name)
+
     def test_sequence_contract_covers_all_18_migration_targets_and_values(self):
         import re
         sql=next((Path(__file__).parents[1]/"supabase/migrations").glob("20260823233716*.sql")).read_text(encoding="utf-8")

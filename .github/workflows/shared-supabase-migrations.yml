@@ -143,7 +143,8 @@ jobs:
     name: SQL migration guards
     runs-on: ubuntu-latest
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
-    timeout-minutes: 30
+    # 50 leaves room to wait out a promotion freeze (up to 32 minutes) in merge_group runs.
+    timeout-minutes: 50
     # Job-level permissions REPLACE the workflow-level block: the promotion
     # freeze check below reads the queued PR's file list, so this job must name
     # pull-requests: read itself (#5937).
@@ -198,7 +199,7 @@ jobs:
         run: |
           set -euo pipefail
           PR_NUMBER="$(node scripts/merge-queue-contract.mjs --resolve-queue-pr | jq -r .number)"
-          node scripts/manage-migration-coordination.mjs --check-promotion-freeze --pr "$PR_NUMBER"
+          node scripts/wait-out-promotion-freeze.mjs -- --check-promotion-freeze --pr "$PR_NUMBER"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

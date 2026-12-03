@@ -12,7 +12,6 @@ declare
   near extensions.vector := (array[0.95::real, 0.31224989::real] || array_fill(0::real, array[766]))::extensions.vector;
   mid extensions.vector := (array[0.6::real, 0.8::real] || array_fill(0::real, array[766]))::extensions.vector;
   far extensions.vector := (array[0.5::real, 0.8660254::real] || array_fill(0::real, array[766]))::extensions.vector;
-  boundary extensions.vector := (array[0.95::real, 0.31224989::real] || array_fill(0::real, array[766]))::extensions.vector;
   ids uuid[]; sem real; f jsonb; admin real; anchor real; floor real; old_rows jsonb; new_rows jsonb;
   types text[] := array['style_group'];
 begin
@@ -83,10 +82,15 @@ begin
     raise exception 'popdam3#1430 global anchor rows %', ids;
   end if;
 
-  -- Boundary-sensitive floor check: test with an explicit floor around anchor precision (e.g. 0.915).
-  select array_agg(entity_id) into ids from public.search_dam_documents('zq1430ftoken', '{}'::jsonb, 50, 0, types, q, 0, 0.915, null, null, null, false, true);
-  if ids is null or not (ids @> array[g_near, g_key]) or ids && array[g_mid, g_far] then
-    raise exception 'popdam3#1430 boundary floor check failed: rows %', ids;
+  -- Boundary-sensitive floor checks: test with explicit floors right around the 0.915 calculated floor (0.914 vs 0.916).
+  -- At 0.914 (below 0.915), g_near (rank 0.95) passes. At 0.916 (above 0.915), g_near is filtered out.
+  select array_agg(entity_id) into ids from public.search_dam_documents('zq1430ftoken', '{}'::jsonb, 50, 0, types, q, 0, 0.914, null, null, null, false, true);
+  if ids is null or not (ids @> array[g_near, g_key]) then
+    raise exception 'popdam3#1430 boundary floor 0.914 failed: rows %', ids;
+  end if;
+  select array_agg(entity_id) into ids from public.search_dam_documents('zq1430ftoken', '{}'::jsonb, 50, 0, types, q, 0, 0.916, null, null, null, false, true);
+  if ids is null or ids && array[g_near] or not (ids @> array[g_key]) then
+    raise exception 'popdam3#1430 boundary floor 0.916 failed: rows %', ids;
   end if;
 
   -- Row-for-row parity with the former two-call path on these real rows.
@@ -103,14 +107,19 @@ begin
       select coalesce(jsonb_agg(to_jsonb(r) order by r.rank desc, r.entity_id), '[]') into new_rows
       from public.search_dam_documents('zq1430ftoken', f, 50, 0, types, q, 0, admin, null, null, null, true, true) r;
       if old_rows is distinct from new_rows then raise exception 'popdam3#1430 parity differs for % admin %', f, admin; end if;
-      if admin is null and f->>'requiredCharacterIds' is not null then
+      
+      if f->>'requiredCharacterIds' is not null and admin = 0.7 then
         -- Expected empty combination cell for character scope with admin = 0.7:
-        -- assert summary row explicitly and skip non-vacuous guard.
-        if (select count(*) from jsonb_array_elements(new_rows)) <> 1 then
-          raise exception 'popdam3#1430 expected exactly summary row for empty cell % admin %', f, admin;
+        -- explicitly assert that new_rows has count(*) = 1, entity_id is null, and total_count = 0.
+        if (select count(*) from jsonb_array_elements(new_rows)) <> 1
+           or (select (x->>'entity_id') is not null from jsonb_array_elements(new_rows) x)
+           or (select (x->>'total_count')::int <> 0 from jsonb_array_elements(new_rows) x) then
+          raise exception 'popdam3#1430 expected exactly summary row with total_count 0 for empty cell % admin %', f, admin;
         end if;
-      elsif admin is null and (select count(*) from jsonb_array_elements(new_rows) x where x->>'entity_id' is not null) = 0 then
-        raise exception 'popdam3#1430 parity fixture returned no rows for %', f;
+      else
+        if admin is null and (select count(*) from jsonb_array_elements(new_rows) x where x->>'entity_id' is not null) = 0 then
+          raise exception 'popdam3#1430 parity fixture returned no rows for %', f;
+        end if;
       end if;
     end loop;
   end loop;

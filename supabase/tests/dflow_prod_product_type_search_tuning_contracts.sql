@@ -115,6 +115,46 @@ begin
   select count(*) into n from dflow_prod.product_type_search('canvas', null, 'ZZ1', array['approved'], 1);
   if n <> 1 then raise exception 'S11 limit ignored'; end if;
 
+  -- Finding 1 & 2 explicit additional tests:
+  declare
+    v_row record;
+    v_strong record;
+    v_res record;
+  begin
+    select * into v_row from dflow_prod.product_type_search('Printed canvas art', e1, 'ZZ1') where product_type_id = pt_pick;
+    if v_row.vector_rank is distinct from 1 or v_row.fts_rank is not null or v_row.score is null then
+      raise exception 'F1.1 fusion inspection failed: %', v_row;
+    end if;
+
+    select trgm_rank into n from dflow_prod.product_type_search('canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if not found then raise exception 'F1.2 strong match not found'; end if;
+
+    select mg01_id, mg02_id, mg03_id into v_res from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if v_res.mg01_id is null or v_res.mg02_id is null or v_res.mg03_id is null then
+      raise exception 'F2.1 fixed product type missing resolved IDs: %', v_res;
+    end if;
+    select mg01_id, mg02_id, mg03_id into v_res from dflow_prod.product_type_search('Foil canvas wall piece', null, 'ZZ1') where product_type_id = pt_pick;
+    if v_res.mg01_id is null or v_res.mg02_id is null or v_res.mg03_id is not null then
+      raise exception 'F2.2 pick product type must have null mg03_id: %', v_res;
+    end if;
+
+    insert into dflow_prod.product_type_mg (product_type_id, division_code, mg01_code, mg01_category, mg01_name, mg02_code, mg02_category, mg02_name, mg03_mode, mg03_code, mg03_category, mg03_name)
+      values (pt_canvas, null, 'Z', 'Z', 'Z', 'Z', 'Z', 'Z', 'fixed', '00', 'Z', 'Z');
+    select mg01_id into n from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if n is distinct from 9101 then
+      raise exception 'F2.3 division override did not take precedence over null default, got mg01_id = %', n;
+    end if;
+    delete from dflow_prod.product_type_mg where division_code is null and mg01_code = 'Z';
+
+    insert into dflow_prod."merchGroup" (mg_id, mg_code, mg_desc, "mgTypeCode", "divisionCode_fk", is_active, parent_id, "mgCategory")
+      values (9199, 'A2', 'Canvas', '02', 'ZZ1', true, 9100, 'Wall');
+    select count(*) into n from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if n <> 0 then
+      raise exception 'F2.4 ambiguous MG02 did not exclude product type, got count %', n;
+    end if;
+    delete from dflow_prod."merchGroup" where mg_id = 9199;
+  end;
+
   -- E. embellishment phrases
   insert into dflow_prod.embellishment_phrase (phrase, use_count) values ('zz embroidered applique', 3), ('zz glitter edge', 9), ('zz foil accents', 1);
   select e.phrase into r from dflow_prod.embellishment_phrase_search('embroidrd patch', null) e limit 1;

@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:
-      group: ci-red-owner
+      group: ci-red-owner-${{ vars.LANE_EPOCH || '0' }}
       queue: max
     permissions:
       actions: read

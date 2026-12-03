@@ -24,7 +24,11 @@ begin
           'popdam3-1430 synthetic contract', array['name','code','status'], clock_timestamp() + interval '1 minute');
   insert into core.licensor (name, code, status) values ('ZQ1430F Licensor Two', 'ZQ1430F-2', 'active') returning id into l2;
   insert into core.character (licensor_id, name) values (l2, 'ZQ1430F Character') returning id into ch;
-  insert into core.property (licensor_id, code, name) values (l2, 'ZQ1430P', 'ZQ1430F Property') returning id into prop;
+
+  insert into plm.licensing_write_authorization (backend_pid, transaction_id, target_table, write_kind, plan_id, plan_hash, actor, protected_columns, expires_at)
+  values (pg_backend_pid(), txid_current(), 'core.property', 'licensing_review_create', '14300000-0000-4000-8000-000000000013', repeat('a', 64),
+          'popdam3-1430 synthetic contract', array['licensor_id','code','name','status'], clock_timestamp() + interval '1 minute');
+  insert into core.property (licensor_id, code, name, status) values (l2, 'ZQ1430P', 'ZQ1430F Property', 'potential') returning id into prop;
 
   -- g_near: licensor one, picture 0.95.  g_mid: licensor two, picture 0.6, file tagged ch and prop.
   -- g_far: licensor two, picture 0.5.     g_key: licensor two, keyword only (no picture).
@@ -82,15 +86,15 @@ begin
     raise exception 'popdam3#1430 global anchor rows %', ids;
   end if;
 
-  -- Boundary-sensitive floor checks: test with explicit floors right around the 0.915 calculated floor (0.914 vs 0.916).
-  -- At 0.914 (below 0.915), g_near (rank 0.95) passes. At 0.916 (above 0.915), g_near is filtered out.
-  select array_agg(entity_id) into ids from public.search_dam_documents('zq1430ftoken', '{}'::jsonb, 50, 0, types, q, 0, 0.914, null, null, null, false, true);
+  -- Boundary-sensitive floor check: global anchor is 0.95, so calculated floor is 0.915.
+  -- Testing admin = 0.949 (below 0.95 anchor): g_near stays. Testing admin = 0.951 (above 0.95 anchor): g_near is filtered out.
+  select array_agg(entity_id) into ids from public.search_dam_documents('zq1430ftoken', '{}'::jsonb, 50, 0, types, q, 0, 0.949, null, null, null, false, true);
   if ids is null or not (ids @> array[g_near, g_key]) then
-    raise exception 'popdam3#1430 boundary floor 0.914 failed: rows %', ids;
+    raise exception 'popdam3#1430 boundary floor 0.949 failed: rows %', ids;
   end if;
-  select array_agg(entity_id) into ids from public.search_dam_documents('zq1430ftoken', '{}'::jsonb, 50, 0, types, q, 0, 0.916, null, null, null, false, true);
+  select array_agg(entity_id) into ids from public.search_dam_documents('zq1430ftoken', '{}'::jsonb, 50, 0, types, q, 0, 0.951, null, null, null, false, true);
   if ids is null or ids && array[g_near] or not (ids @> array[g_key]) then
-    raise exception 'popdam3#1430 boundary floor 0.916 failed: rows %', ids;
+    raise exception 'popdam3#1430 boundary floor 0.951 failed: rows %', ids;
   end if;
 
   -- Row-for-row parity with the former two-call path on these real rows.

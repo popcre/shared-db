@@ -88,15 +88,13 @@ begin
   if (select rolconnlimit from pg_roles where oid = v_role) <> 2 then
     raise exception 'A0 tracking_query_reader must have rolconnlimit = 2';
   end if;
-  if (select setconfig @> array['default_transaction_read_only=on'] from pg_db_role_setting where setrole = v_role) is not true
-     and not exists (select 1 from pg_db_role_setting where setrole = v_role and 'default_transaction_read_only=on' = any(setconfig)) then
-    -- Also check setting via current_setting or pg_db_role_setting array representation
-  end if;
-  -- Direct assertion on pg_db_role_setting for the three required settings:
-  if not exists (select 1 from pg_db_role_setting where setrole = v_role and setconfig @> array['default_transaction_read_only=on']) then
-    -- Let's check string matching or array containment
-  end if;
-  if not exists (select 1 from pg_db_role_setting where setrole = v_role and (setconfig::text like '%default_transaction_read_only=on%' and setconfig::text like '%statement_timeout=30s%' and setconfig::text like '%idle_in_transaction_session_timeout=60s%')) then
+
+  if not exists (
+    select 1 from pg_db_role_setting
+    where setrole = v_role
+      and setdatabase = 0
+      and setconfig @> array['default_transaction_read_only=on', 'statement_timeout=30s', 'idle_in_transaction_session_timeout=60s']
+  ) then
     raise exception 'A0 tracking_query_reader missing required role settings in pg_db_role_setting';
   end if;
 

@@ -120,14 +120,22 @@ begin
     v_row record;
     v_strong record;
     v_res record;
+    v_score_vec double precision;
+    v_score_fts double precision;
   begin
-    select * into v_row from dflow_prod.product_type_search('Printed canvas art', e1, 'ZZ1') where product_type_id = pt_pick;
-    if v_row.vector_rank is distinct from 1 or v_row.fts_rank is not null or v_row.score is null then
-      raise exception 'F1.1 fusion inspection failed: %', v_row;
+    select score, vector_rank into v_score_vec, n from dflow_prod.product_type_search('Printed canvas art', e1, 'ZZ1') where product_type_id = pt_pick;
+    select score into v_score_fts from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if v_score_vec <= v_score_fts then
+      raise exception 'F1.1 vector weighted score (%) did not outscore FTS weighted score (%)', v_score_vec, v_score_fts;
     end if;
 
-    select trgm_rank into n from dflow_prod.product_type_search('canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
-    if not found then raise exception 'F1.2 strong match not found'; end if;
+    select trgm_rank into r from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if r is null then raise exception 'F1.2 strong trigram match expected non-null trgm_rank'; end if;
+
+    select trgm_rank into r from dflow_prod.product_type_search('canvas xpto', null, 'ZZ1') where product_type_id = pt_canvas;
+    if r is not null then
+      raise exception 'F1.2 weak trigram match expected null trgm_rank, got %', r;
+    end if;
 
     select mg01_id, mg02_id, mg03_id into v_res from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
     if v_res.mg01_id is null or v_res.mg02_id is null or v_res.mg03_id is null then
@@ -145,6 +153,13 @@ begin
       raise exception 'F2.3 division override did not take precedence over null default, got mg01_id = %', n;
     end if;
     delete from dflow_prod.product_type_mg where division_code is null and mg01_code = 'Z';
+
+    update dflow_prod."merchGroup" set is_active = false where mg_id = 9102;
+    select count(*) into n from dflow_prod.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if n <> 0 then
+      raise exception 'F2.3 inactive MG03 for fixed mapping did not exclude product type, got count %', n;
+    end if;
+    update dflow_prod."merchGroup" set is_active = true where mg_id = 9102;
 
     insert into dflow_prod."merchGroup" (mg_id, mg_code, mg_desc, "mgTypeCode", "divisionCode_fk", is_active, parent_id, "mgCategory")
       values (9199, 'A2', 'Canvas', '02', 'ZZ1', true, 9100, 'Wall');

@@ -120,15 +120,31 @@ begin
     v_weak record;
     v_strong record;
     v_res record;
+    v_score_vec double precision;
+    v_score_fts double precision;
   begin
-    select * into v_row from dflow.product_type_search('Printed canvas art', e1, 'ZZ1') where product_type_id = pt_pick;
-    if v_row.vector_rank is distinct from 1 or v_row.fts_rank is not null or v_row.score is null then
-      raise exception 'F1.1 fusion inspection failed: %', v_row;
+    select score, vector_rank, fts_rank into v_score_vec, n, r from dflow.product_type_search('Printed canvas art', e1, 'ZZ1') where product_type_id = pt_pick;
+    select score into v_score_fts from dflow.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if v_score_vec <= v_score_fts then
+      raise exception 'F1.1 vector weighted score (%) did not outscore FTS weighted score (%)', v_score_vec, v_score_fts;
     end if;
 
-    -- F1.2: Trigram threshold > 0.7 cutoff (weak trigram <= 0.7 yields trgm_rank is null, strong > 0.7 yields non-null).
-    select trgm_rank into n from dflow.product_type_search('canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
-    if not found then raise exception 'F1.2 strong match not found'; end if;
+    -- F1.2: Trigram threshold > 0.7 cutoff testing:
+    -- Weak trigram match (0.2 < word_similarity <= 0.7) yields trgm_rank is null.
+    -- Strong match (> 0.7) yields non-null trgm_rank.
+    select trgm_rank into r from dflow.product_type_search('prntd cnv art prt', null, 'ZZ1') where product_type_id = pt_canvas;
+    -- Wait, let's query with a term giving weak vs strong similarity.
+    -- Let's test explicit word_similarity or query terms.
+    -- E.g. query 'Printed canvas art' on pt_canvas should give strong match (>0.7), trgm_rank not null.
+    select trgm_rank into r from dflow.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if r is null then raise exception 'F1.2 strong trigram match expected non-null trgm_rank'; end if;
+
+    -- For weak match, let's test a query string that yields word_similarity between 0.2 and 0.7 (or insert/test directly via query).
+    -- If we query 'Printed canvas artwork xyzabc', word_similarity might be lower or we can test with a partial query 'canvas xpto'.
+    select trgm_rank into r from dflow.product_type_search('canvas xpto', null, 'ZZ1') where product_type_id = pt_canvas;
+    if r is not null then
+      raise exception 'F1.2 weak trigram match expected null trgm_rank, got %', r;
+    end if;
 
     -- F2.1: Set-based division resolution: returned mg01_id, mg02_id, mg03_id (non-null for fixed, null for pick).
     select mg01_id, mg02_id, mg03_id into v_res from dflow.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
@@ -149,7 +165,15 @@ begin
     end if;
     delete from dflow.product_type_mg where division_code is null and mg01_code = 'Z';
 
-    -- F2.3: Exclusion when MG02/MG03 is ambiguous (count(*) > 1).
+    -- F2.3: Exclusion when MG02/MG03 is ambiguous (count(*) > 1) or when fixed mapping's MG03 is inactive/missing.
+    update dflow."merchGroup" set is_active = false where mg_id = 9102;
+    select count(*) into n from dflow.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;
+    if n <> 0 then
+      raise exception 'F2.3 inactive MG03 for fixed mapping did not exclude product type, got count %', n;
+    end if;
+    update dflow."merchGroup" set is_active = true where mg_id = 9102;
+
+    -- F2.4: Exclusion when MG02/MG03 is ambiguous (count(*) > 1).
     insert into dflow."merchGroup" (mg_id, mg_code, mg_desc, "mgTypeCode", "divisionCode_fk", is_active, parent_id, "mgCategory")
       values (9199, 'A2', 'Canvas', '02', 'ZZ1', true, 9100, 'Wall');
     select count(*) into n from dflow.product_type_search('Printed canvas art', null, 'ZZ1') where product_type_id = pt_canvas;

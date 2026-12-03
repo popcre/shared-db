@@ -64,9 +64,11 @@ begin
   if current_setting('app.dam_search_anchor') <> '' then raise exception 'popdam3#1430 style-group search called the anchor function'; end if;
 
   -- Property-scoped anchor coverage under p_compute_anchor => true
-  f := jsonb_build_object('requiredPropertyIds', jsonb_build_array(prop));
+  f := jsonb_build_object('semanticPropertyIds', jsonb_build_array(prop));
   select array_agg(entity_id) into ids from public.search_dam_documents('zq1430ftoken', f, 50, 0, types, q, 0, null, null, null, null, false, true);
-  if ids is distinct from array[g_mid] then raise exception 'popdam3#1430 property-scoped anchor rows %', ids; end if;
+  if ids is null or not (ids @> array[g_mid, g_key]) or ids && array[g_far, g_near] then
+    raise exception 'popdam3#1430 property-scoped anchor rows %', ids;
+  end if;
 
   -- The admin floor still wins when it is higher (0.7 > 0.565): g_mid goes.
   f := jsonb_build_object('semanticLicensorIds', jsonb_build_array(l2));
@@ -100,7 +102,7 @@ begin
   -- Row-for-row parity with the former two-call path on these real rows.
   foreach f in array array['{}'::jsonb, jsonb_build_object('semanticLicensorIds', jsonb_build_array(l2)),
                            jsonb_build_object('requiredCharacterIds', jsonb_build_array(ch)),
-                           jsonb_build_object('requiredPropertyIds', jsonb_build_array(prop)),
+                           jsonb_build_object('semanticPropertyIds', jsonb_build_array(prop)),
                            jsonb_build_object('semanticLicensorIds', jsonb_build_array(l1, l2))] loop
     foreach admin in array array[null::real, 0.55::real, 0.7::real] loop
       anchor := public.dam_search_semantic_anchor_named(q, types, f);

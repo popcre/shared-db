@@ -65,7 +65,6 @@ create table core.customer (id uuid primary key);
 create table public.style_tracker_rows (id uuid primary key, sku text);
 create table plm.style_tracker_item_bridge (style_tracker_row_id uuid, tracker_type text, plm_item_id uuid);
 create schema if not exists dam;
-create table dam.production_order_snapshot (id uuid primary key default gen_random_uuid(), production_order_line_id uuid);
 create table coldlion.order_history_line (id uuid primary key default gen_random_uuid(), sales_order_no bigint not null,
   sales_order_line_no integer not null, prod_reference_no text, fetched_at timestamptz not null, created_at timestamptz not null default now());
 create function dam.orderlist_product_facts(uuid, text) returns table (facts jsonb) language sql as $$select '{}'::jsonb$$;

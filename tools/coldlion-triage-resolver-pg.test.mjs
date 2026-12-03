@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 
 const container = process.env.COLDLION_WRITER_TEST_CONTAINER;
 const DB = "coldlion_triage_test";
-const MIGRATION = new URL("../supabase/migrations/20261029093309_coldlion_triage_link_without_customer.sql", import.meta.url);
+const MIGRATION = new URL("../supabase/migrations/20261225091103_drop_popdam_prod_order_copy_and_dam_snapshots.sql", import.meta.url);
 
 function psql(sql, db = DB) {
   const r = spawnSync("docker", ["exec", "-i", container, "psql", "-U", "postgres", "-d", db,
@@ -21,12 +21,14 @@ function psql(sql, db = DB) {
 
 const resolverSql = () => {
   const src = readFileSync(MIGRATION, "utf8");
-  return src.slice(src.indexOf("create or replace function public.resolve_coldlion_triage"), src.lastIndexOf("\ncommit;"));
+  const definition = src.match(/^CREATE OR REPLACE FUNCTION public\.resolve_coldlion_triage\([\s\S]*?\bAS (\$\w*\$)[\s\S]*?^\1;/im);
+  assert.ok(definition, "migration must define public.resolve_coldlion_triage");
+  return definition[0];
 };
 
 const ACTOR = "00000000-0000-0000-0000-00000000a11c";
 const SCHEMA = `
-create schema plm; create schema dam; create schema auth; create schema coldlion;
+create schema plm; create schema auth; create schema coldlion;
 create table coldlion.order_history_line (id uuid primary key default gen_random_uuid(), sales_order_no bigint not null,
   sales_order_line_no integer not null, prod_reference_no text, fetched_at timestamptz not null, created_at timestamptz not null default now());
 create table auth.actor (id uuid);
@@ -37,7 +39,6 @@ create table plm.production_order_line (id uuid primary key default gen_random_u
   sku text, customer_po_number text, quantity_ordered numeric, metadata jsonb not null default '{}', voided_at timestamptz, updated_at timestamptz default now());
 create table plm.production_order_line_source_ref (id uuid primary key default gen_random_uuid(),
   production_order_line_id uuid references plm.production_order_line (id) on delete cascade, source_system text, source_id text, is_primary boolean default true);
-create table dam.production_order_snapshot (id uuid primary key default gen_random_uuid(), production_order_line_id uuid);
 insert into auth.actor values ('${ACTOR}');
 insert into plm.production_order (id, production_order_number, company_id, metadata) values
   ('00000000-0000-0000-0000-0000000000d1', 'D3708', '00000000-0000-0000-0000-0000000000c1', '{}'),
@@ -80,7 +81,6 @@ insert into plm.production_order_line_source_ref (production_order_line_id, sour
   ('00000000-0000-0000-0000-000000000033', 'coldlion', 'coldlion:so:7000001:line:3:component:1');
 insert into coldlion.order_history_line (sales_order_no, sales_order_line_no, prod_reference_no, fetched_at) values
   (1, 3, 'D3708', now() - interval '1 day'), (1, 3, 'D3526', now()), (1, 4, 'D2616', now()), (1, 5, 'D9999', now());
-insert into dam.production_order_snapshot (production_order_line_id) values ('00000000-0000-0000-0000-000000000031');
 `;
 
 const L = (n) => `00000000-0000-0000-0000-0000000000${n}`;
@@ -116,14 +116,13 @@ test("Import PO: take ColdLion moves the line to that order only for the same cu
   refused(15, "keep_google_import_po", null, /no longer needs a decision/);
 });
 
-test("unmatched ColdLion line: link moves refs and snapshots onto the Google line; keep separate leaves it", { skip: !container }, () => {
+test("unmatched ColdLion line: link moves refs onto the Google line; keep separate leaves it", { skip: !container }, () => {
   refused(31, "link_google_line", 11, /cannot take a ColdLion line/);
   refused(31, "link_google_line", 32, /cannot take a ColdLion line/);
   refused(31, "link_google_line", 22, /different customer/);
   assert.equal(resolve(31, "link_google_line", 21), "Linked to the Google line.");
   assert.equal(psql(`select count(*) from plm.production_order_line where id='${L(31)}'`), "0");
   assert.equal(psql(`select string_agg(source_system, ',' order by source_system) from plm.production_order_line_source_ref where production_order_line_id='${L(21)}'`), "coldlion,google_order_list");
-  assert.equal(psql(`select count(*) from dam.production_order_snapshot where production_order_line_id='${L(21)}'`), "1");
   assert.equal(psql(`select quantity_ordered || '|' || (metadata #>> '{coldlion_values,quantity_ordered}') || '|' || (metadata #>> '{coldlion_linked_from,sku}') from plm.production_order_line where id='${L(21)}'`), "144|144|LINKME");
   refused(11, "keep_separate", null, /no longer needs a decision/);
   assert.equal(resolve(32, "keep_separate"), "Kept as its own ColdLion row.");

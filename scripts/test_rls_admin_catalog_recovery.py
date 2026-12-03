@@ -17,11 +17,30 @@ MIGRATION = ROOT / 'supabase/migrations/20261021190604_public_admin_rls_initplan
 CONTRACT = CATALOG_CONTRACTS['rls_public_admin_install_v1']
 
 
+def pre_retirement_contract():
+    """Remove the #6993 composition to compare with the sealed prior probe."""
+    return re.sub(
+        r'WITH retired_order_copy_tables AS \([\s\S]*?\), original_expected_policies AS',
+        'WITH original_expected_policies AS',
+        CONTRACT,
+        count=1,
+    ).replace(
+        "\n where not (e.schemaname='public' and e.tablename in (select name from retired_order_copy_tables))", "",
+    ).replace(
+        "\n where not (schema_name='public' and table_name in (select name from retired_order_copy_tables))", "",
+    ).replace(
+        "select (select count(*) from live_policies)=(select count(*) from expected_policies)\n"
+        " and (select count(*) from expected_policies)=72 - case when exists(select 1 from retired_order_copy_tables) then 7 else 0 end\n"
+        " and not exists(",
+        "select (select count(*) from live_policies)=72 and\n (select count(*) from expected_policies)=72 and not exists(",
+    ).replace("=39 - (select count(*) from retired_order_copy_tables)", "=39")
+
+
 class AdminCatalogRecoveryTests(unittest.TestCase):
     def test_complete_original_snapshot_and_all_existing_checks_are_preserved(self):
         # Remove ONLY the narrowly inserted composition CTE; everything else
         # must equal the original immutable installed-catalog probe byte for byte.
-        normalized = re.sub(r"'((?:''|[^'])*)'::jsonb", lambda m: '$baseline$' + m[1].replace("''", "'") + '$baseline$::jsonb' if m[1].startswith('[{') else m[0], CONTRACT)
+        normalized = re.sub(r"'((?:''|[^'])*)'::jsonb", lambda m: '$baseline$' + m[1].replace("''", "'") + '$baseline$::jsonb' if m[1].startswith('[{') else m[0], pre_retirement_contract())
         start = normalized.index('), expected_policies AS (')
         end = normalized.index('), expected_tables AS (', start)
         restored = (normalized[:start] + normalized[end:]).strip().replace(
@@ -49,6 +68,16 @@ class AdminCatalogRecoveryTests(unittest.TestCase):
         for table, policy in [('app_access', 'Users read own app_access'), ('profiles', 'Users read own profile'), ('profiles', 'Users update own profile')]:
             self.assertIn('ALTER POLICY "' + policy + '" ON "public"."' + table + '"\n  USING (' + expression + ');', successor)
         self.assertIn('e.with_check,e.oid from original_expected_policies e', composition)
+
+    def test_retirement_composes_only_when_the_reissued_migration_is_applied(self):
+        retirement = CONTRACT.split('), original_expected_policies AS (', 1)[0]
+        self.assertIn("where version='20261225091103'", retirement)
+        retired = set(re.findall(r"\('(prod_order_[a-z_]+)'\)", retirement))
+        migration = next((ROOT / "supabase/migrations").glob("20261225091103_*.sql"))
+        self.assertEqual(retired, set(re.findall(r"(?m)^drop table if exists public\.(\w+);$", migration.read_text())))
+        snapshots = [json.loads(x.replace("''", "'")) for x in re.findall(r"jsonb_to_recordset\('(\[.*?\])'::jsonb", CONTRACT)]
+        self.assertEqual(sum(row["schemaname"] == "public" and row["tablename"] in retired for row in snapshots[0]), 7)
+        self.assertEqual(sum(row["schema_name"] == "public" and row["table_name"] in retired for row in snapshots[1]), 3)
 
     def synthetic_sidecar(self, root):
         folder = root / 'scripts/production-verification-sidecars'
@@ -97,7 +126,7 @@ class AdminCatalogRecoveryTests(unittest.TestCase):
     def test_native_producer_probe_is_exact_existing_canonical_and_migration_unchanged(self):
         self.assertEqual(hashlib.sha256(MIGRATION.read_bytes()).hexdigest(), '436f304ae74922d3543f7da2f9b1127abf5e4050ab267314636bb5bdd9220300')
         probe = (ROOT / '.github/live-proofs/4427.sql').read_bytes()
-        self.assertEqual(probe, CONTRACT.strip().encode())
+        self.assertEqual(probe, pre_retirement_contract().strip().encode())
         self.assertEqual(hashlib.sha256(probe).hexdigest(), '99648c0a01fcba2001490a5f29e08f7a160e2fdc5fa31e593cdefa65accfe118')
         self.assertIn("version='20261023122936'", probe.decode())
 

@@ -3,7 +3,8 @@
 -- Never execute against production. Shared-preview execution requires separate admission.
 -- No triggers, grants, helpers, RLS flags, policies or features are disabled.
 -- Tested command fixtures: assets INSERT/UPDATE/SELECT; admin_config ALL; profiles SELECT.
--- Other36 tables add108 actual command probes; strict positive controls may expose baseline errors.
+-- Other33 tables add99 actual command probes; strict positive controls may expose baseline errors.
+-- Migration 20261225091103 retired three copy tables from the original matrix.
 -- Source is not evidence of passed DML, performance, preview or live acceptance.
 begin;
 set local statement_timeout = '20s';
@@ -42,9 +43,6 @@ insert into rls4427_manifest values
 ('public','licensors','Admin write licensors','*','has_role(auth.uid(), ''admin''::app_role)',NULL),
 ('public','pdf_text_samples','admin full access pdf_text_samples','*','has_role(auth.uid(), ''admin''::app_role)',NULL),
 ('public','processing_queue','Admin manage processing_queue','*','has_role(auth.uid(), ''admin''::app_role)',NULL),
-('public','prod_order_headers_current','Admins manage prod_order_headers_current','*','has_role(auth.uid(), ''admin''::app_role)','has_role(auth.uid(), ''admin''::app_role)'),
-('public','prod_order_headers_raw','Admins manage prod_order_headers_raw','*','has_role(auth.uid(), ''admin''::app_role)','has_role(auth.uid(), ''admin''::app_role)'),
-('public','prod_order_sync_runs','Admins manage prod_order_sync_runs','*','has_role(auth.uid(), ''admin''::app_role)','has_role(auth.uid(), ''admin''::app_role)'),
 ('public','product_categories','Admin write product_categories','*','has_role(auth.uid(), ''admin''::app_role)',NULL),
 ('public','product_category_predictions','Admin manage product_category_predictions','*','has_role(auth.uid(), ''admin''::app_role)',NULL),
 ('public','product_subtypes','Admin write product_subtypes','*','has_role(auth.uid(), ''admin''::app_role)',NULL),
@@ -66,7 +64,7 @@ select distinct c.oid, n.nspname, c.relname
 from rls4427_manifest m join pg_namespace n on n.nspname=m.schema_name
 join pg_class c on c.relnamespace=n.oid and c.relname=m.table_name;
 
--- Preserve every overlapping policy, not only the 46 optimized expressions.
+-- Preserve every overlapping policy, not only the 43 manifest policies.
 create temp table rls4427_candidate_policies on commit drop as
 select p.*, pg_get_expr(p.polqual,p.polrelid) as qual_text,
  pg_get_expr(p.polwithcheck,p.polrelid) as check_text
@@ -92,15 +90,15 @@ select jsonb_build_object(
 do $qualification$
 declare v_n integer;
 begin
- if (select count(*) from rls4427_manifest)<>46 or
-    (select count(*) from rls4427_relations)<>39 then
-  raise exception '4427 manifest lost exact 46-policy/39-table coverage';
+ if (select count(*) from rls4427_manifest)<>43 or
+    (select count(*) from rls4427_relations)<>36 then
+  raise exception '4427 manifest lost exact 43-policy/36-table coverage';
  end if;
  select count(*) into v_n from rls4427_manifest m join pg_namespace n
  on n.nspname=m.schema_name join pg_class c on c.relnamespace=n.oid and c.relname=m.table_name
  join pg_policy p on p.polrelid=c.oid and p.polname=m.policy_name;
- if v_n<>46 then raise exception '4427 exact policy identity missing'; end if;
- if (select count(*) from rls4427_candidate_policies)<>72 then
+ if v_n<>43 then raise exception '4427 exact policy identity missing'; end if;
+ if (select count(*) from rls4427_candidate_policies)<>65 then
   raise exception '4427 applicable policy union drift; require refreshed reviewed manifest';
  end if;
  if exists(select 1 from rls4427_manifest m join pg_namespace n on n.nspname=m.schema_name
@@ -200,9 +198,6 @@ INSERT INTO public.hygiene_findings (id,relative_path,filename,check_type) VALUE
 INSERT INTO public.invitations (id,email) VALUES ('44273600-0000-4000-8000-000000000016'::uuid,'zz-rls4427-public-invitations-seed@fixture.invalid');
 INSERT INTO public.pdf_text_samples (id,filename,relative_path,extraction_method) VALUES ('44273600-0000-4000-8000-000000000018'::uuid,'zz-rls4427-public-pdf_text_samples-seed','zz-rls4427-public-pdf_text_samples-seed','synthetic');
 INSERT INTO public.processing_queue (id,asset_id,job_type) VALUES ('44273600-0000-4000-8000-000000000019'::uuid,'44270000-0000-4000-8000-000000000001'::uuid,'synthetic-no-worker');
-INSERT INTO public.prod_order_headers_current (id,external_id,prod_order_number,style_number) VALUES ('44273600-0000-4000-8000-000000000020'::uuid,'zz-rls4427-public-prod_order_headers_current-seed','zz-rls4427-public-prod_order_headers_current-seed','zz-rls4427-public-prod_order_headers_current-seed');
-INSERT INTO public.prod_order_headers_raw (id,external_id,raw_payload) VALUES ('44273600-0000-4000-8000-000000000021'::uuid,'zz-rls4427-public-prod_order_headers_raw-seed','{}'::jsonb);
-INSERT INTO public.prod_order_sync_runs (id) VALUES ('44273600-0000-4000-8000-000000000022'::uuid);
 INSERT INTO public.product_category_predictions (id,external_id,predicted_category,confidence) VALUES ('44273600-0000-4000-8000-000000000024'::uuid,'zz-rls4427-public-product_category_predictions-seed','synthetic',0.5);
 INSERT INTO public.render_queue (status,id,asset_id) VALUES ('completed','44273600-0000-4000-8000-000000000028'::uuid,'44270000-0000-4000-8000-000000000001'::uuid);
 INSERT INTO public.style_group_tags (id,style_group_id,tag,category) VALUES ('44273600-0000-4000-8000-000000000029'::uuid,'44273600-0000-4000-8000-000000000030'::uuid,'zz-rls4427-public-style_group_tags-seed','other');
@@ -396,15 +391,6 @@ insert into rls4427_cases(name,statement_text) values('dml36:public.pdf_text_sam
 insert into rls4427_cases(name,statement_text) values('dml36:public.processing_queue:insert', $case36$with changed as (INSERT INTO public.processing_queue (id,asset_id,job_type) VALUES ('44273601-0000-4000-8000-000000000019'::uuid,'44270000-0000-4000-8000-000000000001'::uuid,'synthetic-no-worker') RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
 insert into rls4427_cases(name,statement_text) values('dml36:public.processing_queue:update', $case36$with changed as (UPDATE public.processing_queue SET error_message='changed-synthetic' WHERE id='44273600-0000-4000-8000-000000000019'::uuid RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
 insert into rls4427_cases(name,statement_text) values('dml36:public.processing_queue:delete', $case36$with changed as (DELETE FROM public.processing_queue WHERE id='44273600-0000-4000-8000-000000000019'::uuid RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
-insert into rls4427_cases(name,statement_text) values('dml36:public.prod_order_headers_current:insert', $case36$with changed as (INSERT INTO public.prod_order_headers_current (id,external_id,prod_order_number,style_number) VALUES ('44273601-0000-4000-8000-000000000020'::uuid,'zz-rls4427-public-prod_order_headers_current-insert','zz-rls4427-public-prod_order_headers_current-insert','zz-rls4427-public-prod_order_headers_current-insert') RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
-insert into rls4427_cases(name,statement_text) values('dml36:public.prod_order_headers_current:update', $case36$with changed as (UPDATE public.prod_order_headers_current SET customer_name='changed-synthetic' WHERE id='44273600-0000-4000-8000-000000000020'::uuid RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
-insert into rls4427_cases(name,statement_text) values('dml36:public.prod_order_headers_current:delete', $case36$with changed as (DELETE FROM public.prod_order_headers_current WHERE id='44273600-0000-4000-8000-000000000020'::uuid RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
-insert into rls4427_cases(name,statement_text) values('dml36:public.prod_order_headers_raw:insert', $case36$with changed as (INSERT INTO public.prod_order_headers_raw (id,external_id,raw_payload) VALUES ('44273601-0000-4000-8000-000000000021'::uuid,'zz-rls4427-public-prod_order_headers_raw-insert','{}'::jsonb) RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
-insert into rls4427_cases(name,statement_text) values('dml36:public.prod_order_headers_raw:update', $case36$with changed as (UPDATE public.prod_order_headers_raw SET raw_payload='{"changed":true}'::jsonb WHERE id='44273600-0000-4000-8000-000000000021'::uuid RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
-insert into rls4427_cases(name,statement_text) values('dml36:public.prod_order_headers_raw:delete', $case36$with changed as (DELETE FROM public.prod_order_headers_raw WHERE id='44273600-0000-4000-8000-000000000021'::uuid RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
-insert into rls4427_cases(name,statement_text) values('dml36:public.prod_order_sync_runs:insert', $case36$with changed as (INSERT INTO public.prod_order_sync_runs (id) VALUES ('44273601-0000-4000-8000-000000000022'::uuid) RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
-insert into rls4427_cases(name,statement_text) values('dml36:public.prod_order_sync_runs:update', $case36$with changed as (UPDATE public.prod_order_sync_runs SET total_fetched=17 WHERE id='44273600-0000-4000-8000-000000000022'::uuid RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
-insert into rls4427_cases(name,statement_text) values('dml36:public.prod_order_sync_runs:delete', $case36$with changed as (DELETE FROM public.prod_order_sync_runs WHERE id='44273600-0000-4000-8000-000000000022'::uuid RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
 insert into rls4427_cases(name,statement_text) values('dml36:public.product_categories:insert', $case36$with changed as (INSERT INTO public.product_categories (id,name) VALUES ('44273601-0000-4000-8000-000000000023'::uuid,'zz-rls4427-public-product_categories-insert') RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
 insert into rls4427_cases(name,statement_text) values('dml36:public.product_categories:update', $case36$with changed as (UPDATE public.product_categories SET name='changed-synthetic' WHERE id='44273600-0000-4000-8000-000000000023'::uuid RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
 insert into rls4427_cases(name,statement_text) values('dml36:public.product_categories:delete', $case36$with changed as (DELETE FROM public.product_categories WHERE id='44273600-0000-4000-8000-000000000023'::uuid RETURNING id) select jsonb_build_object('count',count(*)) from changed$case36$);
@@ -701,7 +687,8 @@ begin
   from pg_type t where t.oid='public.app_role'::regtype)) into v_now;
  select snapshot into v_before from rls4427_catalog_before;
  if v_now is distinct from v_before then raise exception '4427 helper/ACL/owner/RLS/type metadata changed'; end if;
- raise notice '4427 command fixtures passed:2124 before/after outcomes; 39 tables/72 policy identities. This is local proof, not preview, performance or live acceptance.';
+ raise notice '4427 command fixtures passed: % before/after outcomes; 36 tables/65 policy identities. This is local proof, not preview, performance or live acceptance.',
+  (select count(*) from rls4427_results);
 end $catalog$;
 
 -- Sanitized results contain only counts, synthetic labels, boolean controls and SQLSTATE.
@@ -714,7 +701,7 @@ rollback;
 -- PRODUCTION IS FORBIDDEN. Never use write EXPLAIN ANALYZE against production.
 -- Root must review/source-seal this code and independently qualify the actual target.
 -- Run psql -qAt -v ON_ERROR_STOP=1 --no-psqlrc -f <file> > <private-raw-evidence.json>.
--- This covers admin_config INSERT/UPDATE/DELETE performance only, not all46 policies.
+-- This covers admin_config INSERT/UPDATE/DELETE performance only, not the full policy set.
 -- One warmup per variant, then10 alternating paired samples per size/command.
 -- Every DML EXPLAIN executes as authenticated nonowner/nonbypass and is rolled back.
 -- All public role/fixture/policy changes are additionally contained by outer ROLLBACK.

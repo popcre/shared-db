@@ -32,6 +32,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
           repository: popcre/ai-devops
           path: toolkit
           persist-credentials: false
@@ -46,11 +49,8 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          # Job name -> safe slug. The aggregate job only repeats other
-          # jobs' failures, so it gets no issue of its own.
-          results="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | select(.name | test("aggregate"; "i") | not) | "\(.name)=\(.conclusion)"' |
-            sed -E 's/^([^=]*)=/\L\1=/; :a; s/^([^=]*)[^a-z0-9_=-]+/\1-/; ta; s/^-+//; s/-+=/=/' | tr '\n' ' ')"
+          # Job name -> safe slug; aggregate jobs are skipped.
+          results="$(node scripts/ci-red-job-results.mjs "$GITHUB_REPOSITORY" "$RUN_ID")"
           pr="$(printf '%s' "$HEAD_BRANCH" | sed -n 's|.*/pr-\([0-9][0-9]*\)-.*|\1|p')"
           bash toolkit/tools/ci/report-scheduled-failure.sh \
             --run-url "$RUN_URL" --repo "$GITHUB_REPOSITORY" \

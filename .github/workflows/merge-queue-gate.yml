@@ -44,10 +44,8 @@ jobs:
   verify:
     name: Merge queue gate
     runs-on: ubuntu-latest
-    # Must exceed the preview hold's own bounded wait (25 minutes by default)
-    # so the hold's refusal is reported by the contract, not by a timeout.
-    # Also covers waiting out a promotion freeze (up to 30 minutes) before
-    # the preview hold (up to 25 minutes).
+    # Covers waiting out a promotion freeze (up to 30 minutes) before
+    # the single-read preview check.
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4

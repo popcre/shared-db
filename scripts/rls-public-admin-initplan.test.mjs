@@ -90,7 +90,7 @@ test('retained historical runtime evidence matches its archived SQL and complete
 // 2026-10-26: the batched binding is parameterized over every retained batch.
 // batched-20261025 ran the source now archived at batched-20261025/source-runtime-test.sql
 // (its live file changed with PR #4863's malformed-subject two-legal-outcomes compare);
-// batched-20261026 binds the live source from the green run of that exact change.
+// batched-20261026 binds the source archived before the #6993 table retirement.
 const resolveRuntimeSourceHead = (evidence, summary, correction, hashes) => {
   if (!correction) {
     assert.match(evidence.tested_head, /^[a-f0-9]{40}$/)
@@ -221,7 +221,7 @@ test('retained batched 20261025 runtime evidence binds its archived source and c
   })
 })
 
-test('current batched 20261026 runtime evidence binds the complete current source and plan matrix', () => {
+test('retained batched 20261026 runtime evidence binds its archived source and complete plan matrix', () => {
   verifyBatchedRuntimeEvidence({
     dir: 'batched-20261026',
     ciRunId: 40430518093,
@@ -231,8 +231,20 @@ test('current batched 20261026 runtime evidence binds the complete current sourc
     artifactDigest: 'sha256:85753968d8d79ea0e11c88fc6559ddedb4f348590f6f2211730f44a38feafa4a',
     rawLogSha256: '3be1539ab04fa246a622c36a778ea3402c98c276fb6da40d4a23490420aa2db3',
     runAttempt: 2,
-    testPath: null,
+    testPath: 'archived',
   })
+})
+
+test('the current runtime matrix keeps all policies and DML fixtures on surviving tables', () => {
+  const retired = new Set(['prod_order_headers_current', 'prod_order_headers_raw', 'prod_order_sync_runs'])
+  const base = new URL('../docs/verification/rls-initplan/4427/batched-20261026/source-runtime-test.sql', import.meta.url)
+  const active = new URL('../supabase/tests/rls_public_admin_initplan_contracts.sql', import.meta.url)
+  const fixtures = source => source.split('\n').filter(line =>
+    /^\('[^']+','[^']+','[^']+','[arwd*]'|^INSERT INTO |^insert into rls4427_cases.*'dml36:/.test(line))
+  const historical = fixtures(readFileSync(base, 'utf8'))
+  const surviving = historical.filter(line => ![...retired].some(table => line.includes(table)))
+  assert.equal(historical.length - surviving.length, 15)
+  assert.deepEqual(fixtures(readFileSync(active, 'utf8')), surviving)
 })
 
 test('automatic live probe binds the complete installed catalog without authorizing closure', () => {

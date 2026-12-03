@@ -1,11 +1,12 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 
 from scripts.check_production_verification_sidecars import check
-from scripts.production_catalog_verification import GuardError, dynamic_execution_marker_lines, DFLOW_BASELINE_INDEXES, DFLOW_BASELINE_RELATIONS, DFLOW_BASELINE_FOREIGN_KEYS, API_RLS_RELATIONS, API_REALTIME_RELATIONS, API_POLICY_GROUPS, DFLOW_SEQUENCE_TARGETS, DFLOW_SEQUENCE_CEILINGS_CONTRACT, API_RLS_REALTIME_CONTRACT, _validate_marker_reviews
+from scripts.production_catalog_verification import GuardError, dynamic_execution_marker_lines, DFLOW_BASELINE_INDEXES, DFLOW_BASELINE_RELATIONS, DFLOW_BASELINE_FOREIGN_KEYS, API_RLS_RELATIONS, API_REALTIME_RELATIONS, API_POLICY_GROUPS, DFLOW_SEQUENCE_TARGETS, DFLOW_SEQUENCE_CEILINGS_CONTRACT, API_RLS_REALTIME_CONTRACT, CATALOG_CONTRACTS, catalog_contract_objects, load_behavior_sidecars, _validate_marker_reviews
 
 
 class OfflineSidecarTests(unittest.TestCase):
@@ -25,10 +26,10 @@ class OfflineSidecarTests(unittest.TestCase):
         self.assertEqual(set(DFLOW_BASELINE_FOREIGN_KEYS),foreign_keys)
 
     def test_api_security_contract_covers_the_migration_rls_policy_and_realtime_sets(self):
-        import re
         sql=next((Path(__file__).parents[1]/"supabase/migrations").glob("20260621151155*.sql")).read_text(encoding="utf-8")
         rls_block=sql[sql.index("foreach t in array array["):sql.index("create policy profile_select")]
-        self.assertEqual(set(API_RLS_RELATIONS),set(re.findall(r"'([^']+)'::regclass",rls_block)))
+        retired = {"dam.erp_item_snapshot", "dam.production_order_snapshot"}
+        self.assertEqual(set(API_RLS_RELATIONS), set(re.findall(r"'([^']+)'::regclass", rls_block)) - retired)
         realtime=sql[sql.index("foreach table_name in array array["):sql.index("comment on view api.pm_product_board")]
         names={value for value in re.findall(r"'([^']+)'",realtime) if re.fullmatch(r"[a-z_]+\.[a-z_]+",value)}
         self.assertEqual(set(API_REALTIME_RELATIONS),names)
@@ -36,6 +37,22 @@ class OfflineSidecarTests(unittest.TestCase):
         self.assertEqual(covered,set(API_RLS_RELATIONS)-{"app.profile","app.notification"})
         self.assertIn("p.roles=array['authenticated']::name[]",API_RLS_REALTIME_CONTRACT)
         self.assertIn("expected_policy.with_check",API_RLS_REALTIME_CONTRACT)
+
+    def test_popdam_order_copy_retirement_proves_all_drops_and_both_routines(self):
+        repo = Path(__file__).resolve().parents[1]
+        version = "20261225091103"
+        migration = next((repo / "supabase/migrations").glob(f"{version}_*.sql"))
+        checks = load_behavior_sidecars(repo, {version: migration}, [version])
+        retired = set(re.findall(r"(?m)^drop table if exists ([\w.]+);$", migration.read_text()))
+        self.assertEqual(len(retired), 5)
+        self.assertEqual({row["object"] for row in checks if row["kind"] == "catalog_absence"}, retired)
+        contract, = (CATALOG_CONTRACTS[row["contract"]] for row in checks if row["kind"] == "catalog_contract")
+        self.assertEqual(catalog_contract_objects(contract), {
+            "routine:public.clear_dam_buy_sheet_import(uuid,boolean)",
+            "routine:public.resolve_coldlion_triage(uuid,text,uuid)",
+        })
+        self.assertIn("strpos(lower(prosrc), 'production_order_snapshot') = 0", contract)
+        self.assertEqual(check(repo, [version])["status"], "OK")
 
     def test_sequence_contract_covers_all_18_migration_targets_and_values(self):
         import re

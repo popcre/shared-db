@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261225091103",
+  "migration_sha256": "b8e9406f99c891c1c4109b00e733a217cf5a2a4edca612fdb3248a17d4809829",
+  "checks": [
+    {
+      "id": "retire_public_prod_order_headers_raw",
+      "kind": "catalog_absence",
+      "object": "public.prod_order_headers_raw",
+      "expected_count": 1
+    },
+    {
+      "id": "retire_public_prod_order_headers_current",
+      "kind": "catalog_absence",
+      "object": "public.prod_order_headers_current",
+      "expected_count": 1
+    },
+    {
+      "id": "retire_public_prod_order_sync_runs",
+      "kind": "catalog_absence",
+      "object": "public.prod_order_sync_runs",
+      "expected_count": 1
+    },
+    {
+      "id": "retire_dam_production_order_snapshot",
+      "kind": "catalog_absence",
+      "object": "dam.production_order_snapshot",
+      "expected_count": 1
+    },
+    {
+      "id": "retire_dam_erp_item_snapshot",
+      "kind": "catalog_absence",
+      "object": "dam.erp_item_snapshot",
+      "expected_count": 1
+    },
+    {
+      "id": "popdam_order_copy_routines_detached",
+      "kind": "catalog_contract",
+      "contract": "popdam_order_copy_retirement_v1",
+      "expected_count": 1
+    }
+  ]
+}

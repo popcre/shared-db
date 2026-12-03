@@ -701,11 +701,12 @@ def initial_monitor_credentials_apply(env: dict[str, str], version: str, name: s
                 cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('monitor-provider-reporting-v1',0))")
                 cursor.execute(
                     "SELECT rolname, rolcanlogin, rolpassword IS NOT NULL, "
-                    "rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls "
-                    "FROM pg_authid WHERE rolname = ANY(%s) ORDER BY rolname", (list(passwords),),
+                    "rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls, "
+                    "EXISTS (SELECT FROM pg_auth_members WHERE member = roles.oid) "
+                    "FROM pg_authid AS roles WHERE rolname = ANY(%s) ORDER BY rolname", (list(passwords),),
                 )
-                if cursor.fetchall() != [(role, False, False, False) for role in passwords]:
-                    raise Refusal("both pre-existing Monitor roles must be dormant and passwordless")
+                if cursor.fetchall() != [(role, False, False, False, False) for role in passwords]:
+                    raise Refusal("both pre-existing Monitor roles must be dormant and passwordless with no role memberships")
                 cursor.execute(raw, prepare=False)
                 cursor.execute("SELECT set_config('app.monitor_routing_verifier', %s, true), "
                                "set_config('app.monitor_reporter_verifier', %s, true)",
@@ -719,6 +720,8 @@ def initial_monitor_credentials_apply(env: dict[str, str], version: str, name: s
                     EXCEPTION WHEN OTHERS THEN
                       RAISE EXCEPTION 'initial Monitor credential issuance failed';
                     END $credential$;""")
+                cursor.execute("SELECT set_config('app.monitor_routing_verifier', '', true), "
+                               "set_config('app.monitor_reporter_verifier', '', true)")
                 cursor.execute(
                     "SELECT rolname, rolcanlogin, coalesce(rolpassword = CASE rolname "
                     "WHEN 'ai_devops_provider_reporter' THEN %s "

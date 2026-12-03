@@ -47,6 +47,12 @@ class AtomicMigrationPostgresTests(unittest.TestCase):
 
         try:
             self.psql("".join("create role " + role + " nologin noinherit;" for role in roles))
+            self.psql("grant pg_read_all_data to monitor_ai_routing_runtime;")
+            with self.assertRaisesRegex(atomic.Refusal, "with no role memberships"):
+                atomic.initial_monitor_credentials_apply(env, version, name, raw, statements)
+            self.assertEqual(self.psql(role_check).stdout.strip(), dormant)
+            self.assertEqual(self.psql(ledger_check).stdout.strip(), "0")
+            self.psql("revoke pg_read_all_data from monitor_ai_routing_runtime;")
             for role in roles:
                 # Remove either role after LOGIN and before its PASSWORD. The
                 # second removal fails after the first PASSWORD was issued.

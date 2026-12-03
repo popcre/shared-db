@@ -111,7 +111,7 @@ sign-ins together using separate, protected preview and production
 credentials. The executor sends SCRAM verifiers to PostgreSQL, checks the
 stored verifiers inside the transaction, and verifies both sign-ins before
 it emits the apply receipt. It refuses either role with an existing login,
-password or broader role attributes. Store the production credentials only
-in Monitor's protected server configuration and deployment credential
-stores. Both roles are trusted in-house service identities under the
+password, role membership or broader role attributes. Store the production
+credentials only in Monitor's protected server configuration and deployment
+credential stores. Both roles are trusted in-house service identities under the
 [direct-login rule](security/pg-net-direct-login-rule.md).

@@ -162,7 +162,7 @@ end
 $c0$;
 
 do $c$
-declare r record; v_n bigint; v_ok boolean;
+declare r record; v_n bigint; v_ok boolean; v_col text;
 begin
   begin
     set local role tracking_query_reader;
@@ -197,7 +197,10 @@ begin
     -- Finding 4: Add UPDATE probe matching header claim.
     v_ok := false;
     begin
-      execute format('update %s set row_security = false where false', r.rel);
+      select attname into v_col from pg_attribute
+      where attrelid = r.rel::regclass and attnum > 0 and not attisdropped
+      order by attnum limit 1;
+      execute format('update %s set %I = %I where false', r.rel, v_col, v_col);
     exception when insufficient_privilege or wrong_object_type or object_not_in_prerequisite_state or feature_not_supported or syntax_error then
       v_ok := true;
     end;

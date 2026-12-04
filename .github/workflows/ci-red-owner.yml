@@ -1,0 +1,58 @@
+name: CI red owner
+
+# Gives every red advisory check in the merge queue or on main an owner
+# (popcre/ai-devops#2367 Phase 1). It reuses the ai-devops per-test reporter:
+# one `ci-red` issue per failing job, updated on repeats, closed after three
+# later green runs. Capacity failures open nothing. Advisory: blocks nothing.
+# Never uses `review-finding` (that label holds production here).
+
+on:
+  workflow_run:
+    workflows: [Tools Offline Tests, PR Guards, Shared Supabase Migrations, Merge Queue Gate]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: >-
+      github.event.workflow_run.event == 'merge_group' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: ci-red-owner-${{ vars.LANE_EPOCH || '0' }}
+      queue: max
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: popcre/ai-devops
+          path: toolkit
+          persist-credentials: false
+      - name: Open, update or close ci-red issues per failing job
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          # Job name -> safe slug; aggregate jobs are skipped.
+          results="$(node scripts/ci-red-job-results.mjs "$GITHUB_REPOSITORY" "$RUN_ID")"
+          pr="$(printf '%s' "$HEAD_BRANCH" | sed -n 's|.*/pr-\([0-9][0-9]*\)-.*|\1|p')"
+          bash toolkit/tools/ci/report-scheduled-failure.sh \
+            --run-url "$RUN_URL" --repo "$GITHUB_REPOSITORY" \
+            --results "$results" --per-test --event "$EVENT" \
+            --pr-number "$pr" --head-sha "$HEAD_SHA"

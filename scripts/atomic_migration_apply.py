@@ -68,6 +68,17 @@ LIBPQ_ENV_KEYS = frozenset({
     "PGSSLNEGOTIATION", "PGREQUIREAUTH", "PGCLIENTENCODING", "PGKRBSRVNAME",
     "PGREALM", "PGGSSLIB",
 })
+PROTECTED_PARAMETER_LOGGING_SQL = (
+    "SELECT (current_setting('log_parameter_max_length') = '0' OR ("
+    "current_setting('log_statement') IN ('none','ddl') "
+    "AND current_setting('log_min_duration_statement') = '-1' "
+    "AND current_setting('log_min_duration_sample') = '-1' "
+    "AND current_setting('log_transaction_sample_rate') = '0')) "
+    "AND current_setting('log_parameter_max_length_on_error') = '0' "
+    "AND coalesce(current_setting('pgaudit.log',true),'none') IN ('','none') "
+    "AND coalesce(current_setting('pgaudit.log_parameter',true),'off') = 'off' "
+    "AND coalesce(current_setting('pgaudit.role',true),'') = ''"
+)
 
 
 class Refusal(RuntimeError):
@@ -625,9 +636,7 @@ def licensor_catalog_apply(env: dict[str, str], version: str, name: str, raw: st
                 cursor.execute("SET LOCAL statement_timeout = '30s'")
                 cursor.execute("SET LOCAL transaction_timeout = '90s'")
                 # A licensed value must never appear in query text or parameter logs.
-                cursor.execute("SET LOCAL log_parameter_max_length = 0")
-                cursor.execute("SET LOCAL log_parameter_max_length_on_error = 0")
-                cursor.execute("SELECT coalesce(current_setting('pgaudit.log_parameter', true), 'off') = 'off'")
+                cursor.execute(PROTECTED_PARAMETER_LOGGING_SQL)
                 if cursor.fetchone() != (True,):
                     raise Refusal("database logging does not satisfy protected catalog transport")
                 cursor.execute(raw, prepare=False)
@@ -659,15 +668,7 @@ def initial_credential_apply(env: dict[str, str], version: str, name: str, raw: 
                 cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('designflow_hts_evaluation_reader',0))")
                 # Do not weaken logging. Refuse configurations that could log bind
                 # values, and never send a password in SQL text, files or argv.
-                cursor.execute("SELECT (current_setting('log_parameter_max_length') = '0' OR ("
-                    "current_setting('log_statement') IN ('none','ddl') "
-                    "AND current_setting('log_min_duration_statement') = '-1' "
-                    "AND current_setting('log_min_duration_sample') = '-1' "
-                    "AND current_setting('log_transaction_sample_rate') = '0')) "
-                    "AND current_setting('log_parameter_max_length_on_error') = '0' "
-                    "AND coalesce(current_setting('pgaudit.log',true),'none') IN ('','none') "
-                    "AND coalesce(current_setting('pgaudit.log_parameter',true),'off') = 'off' "
-                    "AND coalesce(current_setting('pgaudit.role',true),'') = ''")
+                cursor.execute(PROTECTED_PARAMETER_LOGGING_SQL)
                 if cursor.fetchone() != (True,):
                     raise Refusal("database logging does not satisfy protected credential transport")
                 cursor.execute("SELECT rolpassword IS NOT NULL FROM pg_authid WHERE rolname=%s", (HTS_CREDENTIAL_ROLE,))

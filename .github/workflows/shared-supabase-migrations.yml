@@ -941,7 +941,7 @@ jobs:
           TIMEOUT_ARGS=()
           if [ "$LARGE_TABLE_BUDGET" != "0" ]; then TIMEOUT_ARGS=(--statement-timeout-ms "$LARGE_TABLE_BUDGET"); fi
           if [ -n "$ATOMIC_VERSION" ]; then
-            if [[ "$ATOMIC_VERSION" = "20261105121341" || "$ATOMIC_VERSION" = "20261225161011" ]]; then
+            if [[ "$ATOMIC_VERSION" = "20261105121341" || "$ATOMIC_VERSION" = "20261225162112" ]]; then
               python -m pip install 'psycopg[binary]==3.2.13'
             fi
             psql --version
@@ -2342,7 +2342,7 @@ jobs:
           TIMEOUT_ARGS=()
           if [ "$LARGE_TABLE_BUDGET" != "0" ]; then TIMEOUT_ARGS=(--statement-timeout-ms "$LARGE_TABLE_BUDGET"); fi
           if [ -n "$ATOMIC_VERSION" ]; then
-            if [[ "$ATOMIC_VERSION" = "20261105121341" || "$ATOMIC_VERSION" = "20261225161011" ]]; then
+            if [[ "$ATOMIC_VERSION" = "20261105121341" || "$ATOMIC_VERSION" = "20261225162112" ]]; then
               python -m pip install 'psycopg[binary]==3.2.13'
             fi
             psql --version

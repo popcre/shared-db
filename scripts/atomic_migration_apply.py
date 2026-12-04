@@ -18,6 +18,11 @@ import sys
 import tempfile
 from urllib.parse import parse_qsl, unquote, urlparse
 
+from licensor_catalog_delta_packet import (
+    CATALOG_DELTA_VERSION, EXPECTED_CAPTURES, EXPECTED_COUNT, PacketError,
+    apply_observations, load_packet,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "config" / "atomic-migration-allowlist.json"
 # One reviewed curated source packet. No caller-selected table, mode or budget.
@@ -607,6 +612,39 @@ def credential_connection(env: dict[str, str], *, reader: bool = False, monitor_
         os.environ.update(saved)
 
 
+def licensor_catalog_apply(env: dict[str, str], version: str, name: str, raw: str,
+                           statements: list[str]) -> None:
+    """Commit the pinned packet, catalog change, and ledger row together."""
+    if version != CATALOG_DELTA_VERSION:
+        raise Refusal("private catalog packet is outside its fixed migration version")
+    try:
+        payloads = load_packet(env.get("LICENSOR_CATALOG_SOURCE_TOKEN", ""))
+        with credential_connection(env) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SET LOCAL lock_timeout = '5s'")
+                cursor.execute("SET LOCAL statement_timeout = '30s'")
+                cursor.execute("SET LOCAL transaction_timeout = '90s'")
+                # A licensed value must never appear in query text or parameter logs.
+                cursor.execute("SET LOCAL log_parameter_max_length = 0")
+                cursor.execute("SET LOCAL log_parameter_max_length_on_error = 0")
+                cursor.execute("SELECT coalesce(current_setting('pgaudit.log_parameter', true), 'off') = 'off'")
+                if cursor.fetchone() != (True,):
+                    raise Refusal("database logging does not satisfy protected catalog transport")
+                cursor.execute(raw, prepare=False)
+                apply_observations(cursor, payloads)
+                cursor.execute(
+                    "INSERT INTO supabase_migrations.schema_migrations(version,statements,name) VALUES (%s,%s,%s)",
+                    (version, statements, name),
+                )
+    except PacketError as exc:
+        raise Refusal(str(exc)) from None
+    except Refusal:
+        raise
+    except Exception:
+        # Driver diagnostics may contain protected parameters and must stay out of CI.
+        raise Refusal("private catalog apply failed; data, DDL, and ledger rolled back together") from None
+
+
 def initial_credential_apply(env: dict[str, str], version: str, name: str, raw: str,
                              statements: list[str]) -> None:
     """Initial password, approved DDL and ledger commit together; never rotate."""
@@ -810,6 +848,15 @@ def main() -> int:
         if args.mode == "check":
             return 0
         for version, path, name, raw, statements in candidates:
+            if version == CATALOG_DELTA_VERSION:
+                licensor_catalog_apply(env, version, name, raw, statements)
+                verify = psql(url, env, "select count(*)||'|'||coalesce(max(cardinality(statements)),-1)||'|'||"
+                    "coalesce(max(name),'') from supabase_migrations.schema_migrations where version='" + version + "';\n")
+                if verify != f"1|{len(statements)}|{name}":
+                    raise Refusal("private catalog committed but ledger verification failed")
+                print(f"ATOMIC APPLY OK: target={args.target} version={version} ledger_row=1 statements={len(statements)}"
+                      f" captures={EXPECTED_CAPTURES} observations={EXPECTED_COUNT}")
+                continue
             if version == MONITOR_CREDENTIAL_VERSION:
                 initial_monitor_credentials_apply(env, version, name, raw, statements)
                 verify = psql(url, env, "select count(*)||'|'||coalesce(max(cardinality(statements)),-1)||'|'||"

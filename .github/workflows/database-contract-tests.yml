@@ -364,7 +364,7 @@ jobs:
           ATOMIC_MIGRATION_POSTGRES_TEST: "1"
         run: |
           python -m pip install 'psycopg[binary]==3.2.13'
-          MONITOR_CREDENTIAL_MIGRATION_FILE="$RUNNER_TEMP/migrations/20261225161011_monitor_provider_reporting_signins.sql" \
+          MONITOR_CREDENTIAL_MIGRATION_FILE="$RUNNER_TEMP/migrations/20261225162112_monitor_provider_reporting_signins.sql" \
             python scripts/test_atomic_migration_apply_postgres.py
 
       - name: Prove private HTS evaluator initial issuance and read-only boundaries

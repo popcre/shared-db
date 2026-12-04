@@ -4,17 +4,18 @@ from __future__ import annotations
 from hashlib import sha256
 import json
 
-from licensor_catalog_delta_packet import FILE_NAME, HASH, PacketError, read_private_file
+from licensor_catalog_delta_packet import (
+    FILE_NAME, HASH, PacketError, assert_no_contact_values, read_private_file,
+)
 
-PACKAGE_COMMIT = "6294663e8a3389d86855fbb9a065a6b905a09c97"
-PACKAGE_DIR = "outputs/catalog-delta-2026-12-04-extended-ingestion"
-MANIFEST_SHA256 = "d1c3a2605da0ea7bdd50bb0e6424b53ae34648fb8a6a0c4a5b4299d6d5a63f11"
+PACKAGE_COMMIT = "a49ee5afc70cad67c7fe8b406f1435a87883ae3d"
+PACKAGE_DIR = "outputs/catalog-delta-2026-12-04-extended-release"
+MANIFEST_SHA256 = "0ada280e5c6239c36c3198114d36af0cd13550e78561eaf780997fbc588198a1"
 SOURCE_REPO = "u2giants/licensor-source-data"
 SOURCE_ACTOR = "shared-db automatic catalog promotion"
-CATALOG_DELTA_EXTENDED_VERSION = "20261225163003"
 EXPECTED_FILES = 14
 EXPECTED_EVIDENCE_COUNT = 34265
-EXPECTED_TYPED_COUNT = 16376
+EXPECTED_TYPED_COUNT = 16375
 MAX_PACKAGE_BYTES = 24 * 1024 * 1024
 WARNER_FIELDS = {
     "property_style_guides": (
@@ -303,6 +304,7 @@ def read_extended_release(token: str) -> dict:
         if packets.keys() & current.keys():
             raise PacketError("Extended catalog package has repeated payload names")
         packets.update(current)
+    assert_no_contact_values([source for source, _ in packets.values()])
     return packets
 
 

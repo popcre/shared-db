@@ -908,7 +908,7 @@ jobs:
       - name: Bounded apply
         if: inputs.mode == 'apply' && (inputs.historical_preview_source_pr == '' && inputs.historical_preview_source_pr_map == '')
         env:
-          LICENSOR_CATALOG_SOURCE_TOKEN: ${{ (contains(inputs.preview_allowlist, '20261225163001') || contains(inputs.preview_allowlist, '20261225163003')) && secrets.SYNC_TOKEN || '' }}
+          LICENSOR_CATALOG_SOURCE_TOKEN: ${{ contains(inputs.preview_allowlist, '20261225163101') && secrets.SYNC_TOKEN || '' }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PREVIEW }}
           DESIGNFLOW_HTS_EVALUATION_PASSWORD: ${{ secrets.DESIGNFLOW_HTS_EVALUATION_PASSWORD_PREVIEW }}
           MONITOR_AI_ROUTING_PASSWORD: ${{ secrets.MONITOR_AI_ROUTING_PASSWORD_PREVIEW }}
@@ -944,7 +944,7 @@ jobs:
           TIMEOUT_ARGS=()
           if [ "$LARGE_TABLE_BUDGET" != "0" ]; then TIMEOUT_ARGS=(--statement-timeout-ms "$LARGE_TABLE_BUDGET"); fi
           if [ -n "$ATOMIC_VERSION" ]; then
-            if [[ "$ATOMIC_VERSION" = "20261105121341" || "$ATOMIC_VERSION" = "20261225162112" || "$ATOMIC_VERSION" = "20261225163001" || "$ATOMIC_VERSION" = "20261225163003" ]]; then
+            if [[ "$ATOMIC_VERSION" = "20261105121341" || "$ATOMIC_VERSION" = "20261225162112" || "$ATOMIC_VERSION" = "20261225163101" ]]; then
               python -m pip install 'psycopg[binary]==3.2.13'
             fi
             psql --version
@@ -2299,7 +2299,7 @@ jobs:
       - name: Fresh dry-run, then apply
         id: apply
         env:
-          LICENSOR_CATALOG_SOURCE_TOKEN: ${{ (contains(inputs.production_allowlist, '20261225163001') || contains(inputs.production_allowlist, '20261225163003')) && secrets.SYNC_TOKEN || '' }}
+          LICENSOR_CATALOG_SOURCE_TOKEN: ${{ contains(inputs.production_allowlist, '20261225163101') && secrets.SYNC_TOKEN || '' }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PRODUCTION }}
           DESIGNFLOW_HTS_EVALUATION_PASSWORD: ${{ secrets.DESIGNFLOW_HTS_EVALUATION_PASSWORD_PRODUCTION }}
@@ -2346,7 +2346,7 @@ jobs:
           TIMEOUT_ARGS=()
           if [ "$LARGE_TABLE_BUDGET" != "0" ]; then TIMEOUT_ARGS=(--statement-timeout-ms "$LARGE_TABLE_BUDGET"); fi
           if [ -n "$ATOMIC_VERSION" ]; then
-            if [[ "$ATOMIC_VERSION" = "20261105121341" || "$ATOMIC_VERSION" = "20261225162112" || "$ATOMIC_VERSION" = "20261225163001" || "$ATOMIC_VERSION" = "20261225163003" ]]; then
+            if [[ "$ATOMIC_VERSION" = "20261105121341" || "$ATOMIC_VERSION" = "20261225162112" || "$ATOMIC_VERSION" = "20261225163101" ]]; then
               python -m pip install 'psycopg[binary]==3.2.13'
             fi
             psql --version

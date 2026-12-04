@@ -28,22 +28,27 @@ class NoRedirect(HTTPRedirectHandler):
         raise PacketError("Private catalog file fetch redirected")
 
 
-def read_private_file(name: str, token: str) -> bytes:
+def read_private_file(name: str, token: str, *, directory: str = PACKAGE_DIR,
+                      revision: str = PACKAGE_COMMIT, size_limit: int = MAX_FILE_BYTES) -> bytes:
     if not token:
         raise PacketError("Private catalog source credential is unavailable")
     if not FILE_NAME.fullmatch(name):
         raise PacketError("Private catalog file name is invalid")
-    path = quote(f"{PACKAGE_DIR}/{name}", safe="/")
+    if (not re.fullmatch(r"outputs/[A-Za-z0-9_-]+", directory)
+            or not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or not 0 < size_limit <= 8 * 1024 * 1024):
+        raise PacketError("Private catalog source pin or file size is invalid")
+    path = quote(f"{directory}/{name}", safe="/")
     request = Request(
-        f"https://api.github.com/repos/u2giants/licensor-source-data/contents/{path}?ref={PACKAGE_COMMIT}",
+        f"https://api.github.com/repos/u2giants/licensor-source-data/contents/{path}?ref={revision}",
         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.raw+json"},
     )
     try:
         with build_opener(NoRedirect()).open(request, timeout=15) as response:
-            raw = response.read(MAX_FILE_BYTES + 1)
+            raw = response.read(size_limit + 1)
     except (URLError, TimeoutError):
         raise PacketError("Private catalog file fetch failed") from None
-    if len(raw) > MAX_FILE_BYTES:
+    if len(raw) > size_limit:
         raise PacketError("Private catalog file exceeded its size bound")
     return raw
 

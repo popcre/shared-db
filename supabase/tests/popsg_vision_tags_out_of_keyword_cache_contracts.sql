@@ -17,6 +17,7 @@ declare
   v_last uuid;
   v_fc integer;
   v_dc integer;
+  v_tid tid;
 begin
   insert into public.style_guide_tags (tag, normalized_tag, display_name, facet)
     values ('zz1430 example hero', 'zz1430 example hero', 'zz1430 example hero', 'other') returning id into v_tag_ai;
@@ -41,8 +42,9 @@ begin
     raise exception 'null limit was accepted';
   exception when sqlstate '22023' then null;
   end;
-  -- Give the file a search document whose stored text lexemes must survive,
-  -- and whose old vector carries the vision tag at weight C.
+  -- A replacement extraction has the same length as the stale indexed word.
+  insert into public.style_guide_pdf_text (style_guide_file_id, content_identity, status, extracted_text)
+    values (v_file, 'contract', 'extracted', 'zzkeeptext');
   insert into public.style_guide_search_documents
     (style_guide_file_id, root_label, licensor_name, property_folder, style_guide_folder,
      style_guide_name, directory_path, relative_path, filename, file_extension,
@@ -51,8 +53,8 @@ begin
   select f.id, f.root_label, f.licensor_name, f.property_folder, f.style_guide_folder,
      f.style_guide_folder, f.directory_path, f.relative_path, f.filename, f.file_extension,
      array['zz1430 example hero'], f.size_bytes, f.modified_at, f.thumbnail_url, true,
-     null, 0, 'stale', 'stale',
-     setweight(to_tsvector('simple', 'zz1430 example hero'), 'C') || setweight(to_tsvector('simple', 'zzkeeptext'), 'D')
+     null, length('zzlosttext'), 'stale', 'stale',
+     setweight(to_tsvector('simple', 'zz1430 example hero'), 'C') || setweight(to_tsvector('simple', 'zzlosttext'), 'D')
     from public.style_guide_files f where f.id = v_file;
   -- Restore a stale vision tag in the file cache so the batch must repair it too.
   update public.style_guide_files
@@ -63,6 +65,25 @@ begin
     from public.popsg_rebuild_vision_tag_cache_batch('14300000-0000-4000-8000-000000000000', 1) b;
   if v_last is distinct from v_file or v_fc is distinct from 1 or v_dc is distinct from 1 then
     raise exception 'batch page wrong: last %, files %, documents %', v_last, v_fc, v_dc;
+  end if;
+  if (select search_vector @@ to_tsquery('simple', 'zzkeeptext:D & !zzlosttext')
+        from public.style_guide_search_documents where style_guide_file_id = v_file) is not true then
+    raise exception 'same-length replacement text was not indexed';
+  end if;
+  select ctid into strict v_tid from public.style_guide_search_documents where style_guide_file_id = v_file;
+  select b.files_changed, b.documents_changed into strict v_fc, v_dc
+    from public.popsg_rebuild_vision_tag_cache_batch('14300000-0000-4000-8000-000000000000', 1) b;
+  if v_fc is distinct from 0 or v_dc is distinct from 0 or
+     (select ctid from public.style_guide_search_documents where style_guide_file_id = v_file) is distinct from v_tid then
+    raise exception 'repeat batch rewrote an unchanged document';
+  end if;
+  delete from public.style_guide_pdf_text where style_guide_file_id = v_file;
+  update public.style_guide_search_documents set tag_names = '{}', pdf_text_length = 0
+    where style_guide_file_id = v_file;
+  perform public.popsg_rebuild_vision_tag_cache_batch('14300000-0000-4000-8000-000000000000', 1);
+  if (select ts_filter(search_vector, '{D}') from public.style_guide_search_documents
+        where style_guide_file_id = v_file) is distinct from ''::tsvector then
+    raise exception 'missing PDF text left stale document keywords';
   end if;
   -- The rebuilt document keeps the canonical content fingerprint.
   if exists (select 1 from public.style_guide_search_documents d
@@ -83,18 +104,20 @@ begin
     raise exception 'zero limit was accepted';
   exception when sqlstate '22023' then null;
   end;
+  insert into public.style_guide_pdf_text (style_guide_file_id, content_identity, status, extracted_text)
+    values (v_file, 'contract', 'extracted', 'zzkeeptext');
   -- The cron walk does the same for a document left stale (#1430 Step: finish without the worker).
   update public.style_guide_search_documents
      set tag_names = array['zz1430 example hero'],
-         search_vector = setweight(to_tsvector('simple', 'zz1430 example hero'), 'C') || setweight(to_tsvector('simple', 'zzkeeptext'), 'D')
+         search_vector = setweight(to_tsvector('simple', 'zz1430 example hero'), 'C') || setweight(to_tsvector('simple', 'zzlosttext'), 'D')
    where style_guide_file_id = v_file;
-  update public.admin_config set value = jsonb_build_object('after', null, 'done', false) where key = 'POPSG_STALE_TAG_REBUILD';
+  update public.admin_config set value = jsonb_build_object('after', '14300000-0000-4000-8000-000000000000', 'done', false) where key = 'POPSG_STALE_TAG_REBUILD';
   perform public.popsg_stale_tag_rebuild_job();
   if (select search_vector from public.style_guide_search_documents where style_guide_file_id = v_file) @@ to_tsquery('simple', 'hero') then
     raise exception 'vision tag still in the rebuilt search vector';
   end if;
-  if not (select search_vector from public.style_guide_search_documents where style_guide_file_id = v_file) @@ to_tsquery('simple', 'zzkeeptext') then
-    raise exception 'stored document-text lexemes were lost';
+  if not (select search_vector from public.style_guide_search_documents where style_guide_file_id = v_file) @@ to_tsquery('simple', 'zzkeeptext:D & !zzlosttext') then
+    raise exception 'length mismatch did not refresh document keywords';
   end if;
 end
 $t$;

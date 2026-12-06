@@ -752,13 +752,18 @@ def initial_monitor_credentials_apply(env: dict[str, str], version: str, name: s
                 cursor.execute("SET LOCAL lock_timeout = '5s'")
                 cursor.execute("SET LOCAL statement_timeout = '30s'")
                 cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('monitor-provider-reporting-v1',0))")
+                cursor.execute(PROTECTED_PARAMETER_LOGGING_SQL)
+                if cursor.fetchone() != (True,):
+                    raise Refusal("database logging does not satisfy protected credential transport")
                 cursor.execute(
                     "SELECT rolname, rolcanlogin, rolpassword IS NOT NULL, "
                     "rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls, "
-                    "EXISTS (SELECT FROM pg_auth_members WHERE member = roles.oid) "
+                    "EXISTS (SELECT FROM pg_auth_members WHERE member = roles.oid OR roleid = roles.oid), "
+                    "rolconnlimit, rolvaliduntil, "
+                    "EXISTS (SELECT FROM pg_db_role_setting WHERE setrole = roles.oid) "
                     "FROM pg_authid AS roles WHERE rolname = ANY(%s) ORDER BY rolname", (list(passwords),),
                 )
-                if cursor.fetchall() != [(role, False, False, False, False) for role in passwords]:
+                if cursor.fetchall() != [(role, False, False, False, False, 5, None, False) for role in sorted(passwords)]:
                     raise Refusal("both pre-existing Monitor roles must be dormant and passwordless with no role memberships")
                 cursor.execute(raw, prepare=False)
                 cursor.execute("SELECT set_config('app.monitor_routing_verifier', %s, true), "
@@ -782,7 +787,7 @@ def initial_monitor_credentials_apply(env: dict[str, str], version: str, name: s
                     "FROM pg_authid WHERE rolname = ANY(%s) ORDER BY rolname",
                     (verifiers["ai_devops_provider_reporter"], verifiers["monitor_ai_routing_runtime"], list(passwords)),
                 )
-                if cursor.fetchall() != [(role, True, True) for role in passwords]:
+                if cursor.fetchall() != [(role, True, True) for role in sorted(passwords)]:
                     raise Refusal("both initial Monitor logins and SCRAM credentials must exist before commit")
                 cursor.execute("INSERT INTO supabase_migrations.schema_migrations(version,statements,name) VALUES (%s,%s,%s)",
                                (version, statements, name))

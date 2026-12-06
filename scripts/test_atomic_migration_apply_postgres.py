@@ -23,7 +23,7 @@ class AtomicMigrationPostgresTests(unittest.TestCase):
     def test_monitor_credential_activation_is_atomic_and_never_rotates(self):
         import psycopg
 
-        roles = list(atomic.MONITOR_CREDENTIAL_ENV)
+        roles = sorted(atomic.MONITOR_CREDENTIAL_ENV)
         version = atomic.MONITOR_CREDENTIAL_VERSION
         migration = Path(__file__).resolve().parents[1] / "supabase/migrations" / (
             version + "_monitor_provider_reporting_signins.sql"
@@ -46,7 +46,7 @@ class AtomicMigrationPostgresTests(unittest.TestCase):
         active = "\n".join(role + "|1|1" for role in roles)
 
         try:
-            self.psql("".join("create role " + role + " nologin noinherit;" for role in roles))
+            self.psql("".join("create role " + role + " nologin noinherit connection limit 5;" for role in roles))
             self.psql("grant pg_read_all_data to monitor_ai_routing_runtime;")
             with self.assertRaisesRegex(atomic.Refusal, "with no role memberships"):
                 atomic.initial_monitor_credentials_apply(env, version, name, raw, statements)

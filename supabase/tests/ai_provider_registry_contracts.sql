@@ -63,6 +63,21 @@ begin
                    and e ? 'price_checked_at' and (e ->> 'price_prompt')::numeric = 0.0000001) then
     raise exception 'FAIL: oracle routing lacks validated price fields';
   end if;
+  perform core.record_ai_provider_prices('zztest/model',
+    '{"zzcheap/fp8":{"prompt":null,"completion":"unknown"},"zzhost":{"prompt":0,"completion":1}}');
+  select * into strict r from core.ai_provider_registry where id = v_id;
+  if r.price_prompt is not null or r.price_completion is not null or r.price_checked_at is distinct from now() then
+    raise exception 'FAIL: unusable prices carried into the fresh snapshot';
+  end if;
+  select * into strict r from core.ai_provider_registry where model_id = 'zztest/model' and provider_slug = 'zzhost';
+  if r.price_prompt is distinct from 0 or r.price_completion is distinct from 1 then
+    raise exception 'FAIL: valid prices missing from replacement snapshot';
+  end if;
+  perform core.record_ai_provider_prices('zztest/model', '{}');
+  select * into strict r from core.ai_provider_registry where model_id = 'zztest/model' and provider_slug = 'zzhost';
+  if r.price_prompt is not null or r.price_completion is not null then
+    raise exception 'FAIL: omitted endpoint retained a price';
+  end if;
   begin
     perform core.record_ai_provider_prices('zztest/model', '[]'::jsonb);
     raise exception 'FAIL: non-object prices accepted';

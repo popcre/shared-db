@@ -4,7 +4,7 @@ name: ai-review
 # One rotating reviewer, runs once per PR, never blocks merge. A REJECT or
 # REVISE opens a `review-finding` issue; an open one holds the change out of
 # production (scripts/review_finding_hold.py). The reviewer runs on this repo's
-# edge-dev3 runners, which hold the provider keys locally.
+# edge-dev4 runners, which hold the provider keys locally.
 
 on:
   pull_request:

@@ -22,14 +22,17 @@ begin
   insert into plm.production_order (production_order_number) values ('ZZ9001') returning id into v_exact;
   insert into plm.production_order (production_order_number) values ('D99001') returning id into v_prefix;
 
+  insert into coldlion.sync_run (id, endpoint, requested_by)
+  values (v_run, '/zztest/prod-history', 'zztest #4710 contract');
+
   insert into coldlion.prod_history_line
     (company_code, prod_order_no, prod_line_seq, requested_stage_code, stage_code,
      source_observed_at, line_source_hash, run_id, fetched_at, prod_reference_no)
   values
-    ('ZZTEST', 990001, 1, 'P', 'P', now(), 'zz1', v_run, now(), ' zz9001 '),
-    ('ZZTEST', 990002, 1, 'P', 'P', now(), 'zz2', v_run, now(), 'D99001COS'),
-    ('ZZTEST', 990003, 1, 'P', 'P', now(), 'zz3', v_run, now(), 'D990011'),
-    ('ZZTEST', 990004, 1, 'P', 'P', now(), 'zz4', v_run, now(), '');
+    ('ZZTEST', 990001, 1, 'ISS', 'ISS', now(), repeat('a', 64), v_run, now(), ' zz9001 '),
+    ('ZZTEST', 990002, 1, 'ISS', 'ISS', now(), repeat('b', 64), v_run, now(), 'D99001COS'),
+    ('ZZTEST', 990003, 1, 'ISS', 'ISS', now(), repeat('c', 64), v_run, now(), 'D990011'),
+    ('ZZTEST', 990004, 1, 'ISS', 'ISS', now(), repeat('d', 64), v_run, now(), '');
 
   select string_agg(coldlion_prod_order_no || ':' || match_method || ':' || production_order_id::text, ','
                     order by coldlion_prod_order_no)

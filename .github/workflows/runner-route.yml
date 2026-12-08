@@ -1,4 +1,4 @@
-# Reusable router: picks the self-hosted edge-dev3-linux runner
+# Reusable router: picks the self-hosted edge-dev4-linux runner
 # ([self-hosted, Linux, X64, shared-db-linux]) when its heartbeat proves it is
 # online and idle, otherwise the caller's existing hosted label. Fork pull
 # requests never route to self-hosted. Logic and tests: scripts/ci/runner-route.mjs.

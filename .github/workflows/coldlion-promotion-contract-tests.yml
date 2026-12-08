@@ -58,7 +58,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
-  # Runner router (edge-dev3-linux self-hosted when online and idle, else the
+  # Runner router (edge-dev4-linux self-hosted when online and idle, else the
   # hosted label below). A failed router never skips a check: callers run on
   # !cancelled() and keep the literal hosted fallback. See runner-route.yml.
   route:

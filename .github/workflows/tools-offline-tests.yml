@@ -61,7 +61,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
-  # Runner router (edge-dev3-linux self-hosted when online and idle, else the
+  # Runner router (edge-dev4-linux self-hosted when online and idle, else the
   # hosted label below). A failed router never skips a check: callers run on
   # !cancelled() and keep the literal hosted fallback. See runner-route.yml.
   route:
@@ -362,7 +362,7 @@ jobs:
       - name: Run the self-hosted runner router tests
         # Named explicitly: scripts/*.test.mjs has no glob. Proves every state
         # other than a fresh online+idle heartbeat on a same-repo event falls
-        # back to the hosted label (no merge depends on edge-dev3-linux).
+        # back to the hosted label (no merge depends on edge-dev4-linux).
         run: node --test scripts/ci/runner-route.test.mjs
 
       - name: Refuse to run with any production authorization present

@@ -12,6 +12,14 @@
 --   3. Each row runs in its own savepoint. An error on one row returns outcome 'failed' with the
 --      message in the new trailing error_message column; that row's writes roll back and every
 --      other row in the call still transfers. Existing columns and their order are unchanged.
+--   4. Performance: dflow_prod."itemHeader" has only the PARTIAL unique index
+--      itemheader_item_num_id_uq (item_num_id) WHERE nullif(btrim(item_num_id::text), '') IS NOT NULL.
+--      Lookups that did not state that predicate fell back to a sequential scan per row
+--      (get_style_tracker_item_depth: ~8 s for 1,000 rows in production). Every itemHeader
+--      item-number lookup in both functions now carries the predicate verbatim, and the read
+--      function's per-row count is dropped because nonblank item numbers are unique.
+--      Read-only production EXPLAIN ANALYZE, 1,000 License.Style rows (2026-12-08): 65,704 ms
+--      before, 80 ms after (index scan on itemheader_item_num_id_uq), same 915 rows.
 -- The new result column changes the return type, so the function is dropped and recreated
 -- with the same grants. All other behavior is unchanged from 20261225163500.
 
@@ -95,7 +103,9 @@ begin
         exit row_work;
       end if;
 
-      select count(*) into v_matches from dflow_prod."itemHeader" h where h.item_num_id = v_item_number;
+      select count(*) into v_matches from dflow_prod."itemHeader" h
+      where h.item_num_id = v_item_number
+        and nullif(btrim(h.item_num_id::text), '') is not null;
       if v_matches <> 1 then
         outcome := case when v_matches = 0 then 'item_not_found' else 'item_ambiguous' end;
         exit row_work;
@@ -105,6 +115,7 @@ begin
         into v_item_pk, v_current, v_old
       from dflow_prod."itemHeader" h
       where h.item_num_id = v_item_number
+        and nullif(btrim(h.item_num_id::text), '') is not null
       for update of h;
       item_id_pk := v_item_pk;
       designflow_depth := v_current;
@@ -147,3 +158,28 @@ comment on function public.transfer_style_tracker_staged_depth(uuid[]) is
 
 revoke all on function public.transfer_style_tracker_staged_depth(uuid[]) from public, anon;
 grant execute on function public.transfer_style_tracker_staged_depth(uuid[]) to authenticated, service_role;
+
+-- Read side: same contract and signature; the item lookup now uses the partial unique index.
+create or replace function public.get_style_tracker_item_depth(p_row_ids uuid[])
+returns table (tracker_row_id uuid, item_id_pk integer, designflow_depth text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select b.style_tracker_row_id, h.item_id_pk, h.item_depth_size
+  from plm.style_tracker_item_bridge b
+  join plm.item i on i.id = b.plm_item_id
+  join dflow_prod."itemHeader" h
+    on h.item_num_id = i.item_number
+   and nullif(btrim(h.item_num_id::text), '') is not null
+  where b.style_tracker_row_id = any (coalesce(p_row_ids, '{}'::uuid[]))
+    and auth.uid() is not null
+    and cardinality(p_row_ids) <= 5000;
+$$;
+
+comment on function public.get_style_tracker_item_depth(uuid[]) is
+  'u2giants/popdam3#1273: current DesignFlow item Depth text for linked Master Data rows (nonblank item number, unique by itemheader_item_num_id_uq). Signed-in read.';
+
+revoke all on function public.get_style_tracker_item_depth(uuid[]) from public, anon;
+grant execute on function public.get_style_tracker_item_depth(uuid[]) to authenticated, service_role;

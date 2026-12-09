@@ -52,7 +52,9 @@ jobs:
           # Job name -> safe slug; aggregate jobs are skipped.
           results="$(node scripts/ci-red-job-results.mjs "$GITHUB_REPOSITORY" "$RUN_ID")"
           pr="$(printf '%s' "$HEAD_BRANCH" | sed -n 's|.*/pr-\([0-9][0-9]*\)-.*|\1|p')"
+          # A push to main has no PR: key the issue on its title (--no-pr).
+          if [ -n "$pr" ]; then source=(--pr-number "$pr" --head-sha "$HEAD_SHA"); else source=(--no-pr); fi
           bash toolkit/tools/ci/report-scheduled-failure.sh \
             --run-url "$RUN_URL" --repo "$GITHUB_REPOSITORY" \
             --results "$results" --per-test --event "$EVENT" \
-            --pr-number "$pr" --head-sha "$HEAD_SHA"
+            "${source[@]}"

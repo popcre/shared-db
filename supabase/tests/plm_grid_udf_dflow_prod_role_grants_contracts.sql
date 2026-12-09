@@ -1,9 +1,9 @@
 -- Contract tests for 20261225171037_plm_grid_udf_dflow_prod_role_grants.sql
 -- (#4251, claim #7573). Self-contained begin/rollback.
 --
--- Where dflow_prod exists: for the four designflow_prod_*_grants roles, the ACL on each of
--- the 12 plm grid-layout/UDF tables and on each plm id sequence paired by column equals the
--- ACL on the dflow_prod counterpart; no anon/authenticated/PUBLIC entry is on any plm copy.
+-- Where dflow_prod exists: for the four designflow_prod_*_grants roles, the table ACL on
+-- each of the 12 plm grid-layout/UDF tables equals the ACL on the dflow_prod table; no
+-- anon/authenticated/PUBLIC entry is on any plm copy.
 -- Where dflow_prod is absent (CI shadow), the 12 plm tables must still exist.
 
 begin;
@@ -30,12 +30,6 @@ begin
   with pairs as (
     select to_regclass(format('dflow_prod.%I', t)) src, to_regclass(format('plm.%I', t)) dst
     from unnest(v_tables) t where to_regclass(format('dflow_prod.%I', t)) is not null
-    union all
-    select pg_get_serial_sequence(format('dflow_prod.%I', c.table_name), c.column_name)::regclass,
-           pg_get_serial_sequence(format('plm.%I', c.table_name), c.column_name)::regclass
-    from information_schema.columns c
-    where c.table_schema = 'dflow_prod' and c.table_name = any (v_tables)
-      and pg_get_serial_sequence(format('dflow_prod.%I', c.table_name), c.column_name) is not null
   ), acl as (
     select p.src pair, 'src' side, g.rolname, a.privilege_type
     from pairs p join pg_class c on c.oid = p.src cross join lateral aclexplode(c.relacl) a

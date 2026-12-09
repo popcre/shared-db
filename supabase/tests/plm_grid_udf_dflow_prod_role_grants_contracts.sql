@@ -1,4 +1,4 @@
--- Contract tests for 20261209155720_plm_grid_udf_dflow_prod_role_grants.sql
+-- Contract tests for 20261225171037_plm_grid_udf_dflow_prod_role_grants.sql
 -- (#4251, claim #7573). Self-contained begin/rollback.
 --
 -- Where dflow_prod exists: for the four designflow_prod_*_grants roles, the ACL on each of

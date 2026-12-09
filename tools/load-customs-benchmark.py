@@ -144,6 +144,7 @@ class ObjectStore:
             private_verified=True,structured_content=structured)
 
 def run(args):
+    args.intelligence_dir=getattr(args,'intelligence_dir','intelligence_20261101')
     ident,manifest,files,data,rows=inventory(args.root,args.master,args.intelligence_dir)
     store=ObjectStore()
     def preserve_file(record):

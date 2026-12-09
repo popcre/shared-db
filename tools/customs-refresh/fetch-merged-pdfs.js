@@ -3,9 +3,9 @@
 // Folder: Inbox/Shipping/Customs. Files: PDF attachments whose name contains "Merged"
 // (C-Air "INVOICE Bxxxxxxxx ... - Merged.PDF"). Nothing else in the mailbox is read.
 // Usage: node fetch-merged-pdfs.js <outdir> [skip-invoices.json]
-// Env: PEM = op://vibe_coding/Azure CLI mailbox read — Albert/Certificate PEM including private key
+// Env: MAILBOX = Albert's mailbox address (see the 1Password item notes); PEM = op://vibe_coding/Azure CLI mailbox read — Albert/Certificate PEM including private key
 const crypto=require('crypto'),fs=require('fs'),path=require('path');
-const T='1caeb1c0-a087-4cb9-b046-a5e22404f971',C='07b6902d-741a-4897-9dc1-4f685faa550f',U='albert@popcre.com';
+const T='1caeb1c0-a087-4cb9-b046-a5e22404f971',C='07b6902d-741a-4897-9dc1-4f685faa550f',U=process.env.MAILBOX;
 const pem=process.env.PEM;const key=crypto.createPrivateKey(pem);
 const cert=pem.match(/-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----/)[1].replace(/\s/g,'');
 const x5t=crypto.createHash('sha1').update(Buffer.from(cert,'base64')).digest('base64url');

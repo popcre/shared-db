@@ -35,7 +35,7 @@ for txt in sorted(ex):
         else:unmatched.append(dict(row,status='Unmatched source style'))
     coverage.append(dict(packet=meta['invoice'],source=meta['name'],source_sha256=h,entry=v.get('entry_number'),summary_date=v.get('summary_date'),received=meta['received'][:10],
                          linked_lines=kept,status='Packet coverage',note='' if kept else 'No style rows in packet (freight bill and entry summary only)'))
-data=dict(summary=dict(master_sha256=hashlib.sha256(open(master_path,'rb').read()).hexdigest(),built=day,source='albert@popcre.com Inbox/Shipping/Customs, attachments named *Merged*.pdf',
+data=dict(summary=dict(master_sha256=hashlib.sha256(open(master_path,'rb').read()).hexdigest(),built=day,source='Albert's mailbox Inbox/Shipping/Customs, attachments named *Merged*.pdf',
                        packets=len({c['packet'] for c in coverage}),files=len(coverage)),matches=matches,suggestions=[],code_checks=[],unmatched=unmatched,coverage=coverage,anomalies=anomalies)
 json.dump(data,open(f'{root}/intelligence_{day}/intelligence.json','w'),indent=1)
 print({k:len(v) for k,v in data.items() if isinstance(v,list)})

@@ -122,7 +122,7 @@ tune on held-out items.
 
 Owner direction (Albert Hazan, 2026-12-09): the source is the PDF attachments whose
 name contains "Merged", and only in Outlook folder Inbox › Shipping › Customs of
-albert@popcre.com. These are C-Air packets named
+Albert's mailbox. These are C-Air packets named
 `C-AIR INTERNATIONAL, INC. - ... - INVOICE B######## COHHAZNYC (dd-Mon-yy) - Merged.PDF`.
 Some packets carry only the freight bill and CBP 7501 entry summary (codes, no styles);
 those are kept as coverage rows and cannot link to items.
@@ -133,7 +133,7 @@ private scratch folder, never in the repository; customs content stays private.
 1. **Find what is new.** List invoice numbers already loaded
    (`original_record->>'source'` in `plm.customs_benchmark_observation`, read with the
    `designflow_hts_evaluation_reader` login) into `skip.json`.
-2. **Fetch.** `node fetch-merged-pdfs.js <dir> skip.json` with env `PEM` from 1Password
+2. **Fetch.** `node fetch-merged-pdfs.js <dir> skip.json` with env `MAILBOX` (Albert's address) and `PEM` from 1Password
    item "Azure CLI mailbox read — Albert" (read-only Graph app, certificate login).
 3. **Text.** `pdftotext -layout` each PDF into a `.txt` beside it.
 4. **Read.** `node extract-lines.js <dir> extracted.json` (env `OPENAI_API_KEY`) pulls the

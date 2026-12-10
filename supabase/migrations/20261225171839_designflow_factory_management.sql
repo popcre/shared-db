@@ -40,7 +40,7 @@ alter table plm.factory_compliance_document enable row level security;
 
 -- Backend-only projection. The owner resolves protected shared business rows;
 -- the staff API enforces the individual application role. No browser role can read it.
-create view api.designflow_factory_directory
+create view plm.designflow_factory_directory
   with (security_invoker = false, security_barrier = true) as
 select f.id,
        f.code,
@@ -88,7 +88,7 @@ left join lateral (
 ) relationships on true;
 
 -- Show recorded dates as recorded. The API does not infer performance from missing dates.
-create function api.designflow_factory_order_history(p_factory_id uuid)
+create function plm.designflow_factory_order_history(p_factory_id uuid)
 returns table (
   order_number text,
   order_date date,
@@ -117,15 +117,15 @@ as $function$
   limit 50
 $function$;
 
-revoke all on api.designflow_factory_directory from public, anon, authenticated;
-revoke all on function api.designflow_factory_order_history(uuid) from public, anon, authenticated;
+revoke all on plm.designflow_factory_directory from public, anon, authenticated;
+revoke all on function plm.designflow_factory_order_history(uuid) from public, anon, authenticated;
 revoke all on plm.factory_management_profile, plm.factory_compliance_document from public, anon, authenticated;
 
 do $grants$
 begin
   if exists (select 1 from pg_roles where rolname = 'designflow_prod_backend_grants') then
-    grant select on api.designflow_factory_directory to designflow_prod_backend_grants;
-    grant execute on function api.designflow_factory_order_history(uuid) to designflow_prod_backend_grants;
+    grant select on plm.designflow_factory_directory to designflow_prod_backend_grants;
+    grant execute on function plm.designflow_factory_order_history(uuid) to designflow_prod_backend_grants;
     grant select, insert, update on plm.factory_management_profile, plm.factory_compliance_document
       to designflow_prod_backend_grants;
     create policy factory_management_backend_read on plm.factory_management_profile

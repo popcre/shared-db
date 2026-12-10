@@ -7,11 +7,11 @@ declare
   category uuid;
   actual record;
 begin
-  if has_table_privilege('anon', 'api.designflow_factory_directory', 'select')
-    or has_table_privilege('authenticated', 'api.designflow_factory_directory', 'select')
+  if has_table_privilege('anon', 'plm.designflow_factory_directory', 'select')
+    or has_table_privilege('authenticated', 'plm.designflow_factory_directory', 'select')
     or has_table_privilege('authenticated', 'plm.factory_management_profile', 'select')
     or has_table_privilege('authenticated', 'plm.factory_compliance_document', 'select')
-    or has_function_privilege('authenticated', 'api.designflow_factory_order_history(uuid)', 'execute')
+    or has_function_privilege('authenticated', 'plm.designflow_factory_order_history(uuid)', 'execute')
   then
     raise exception 'Factory management data must be restricted to the backend role';
   end if;
@@ -25,7 +25,7 @@ begin
     values (trader, 'Local company test name', 120, 'month');
   insert into plm.factory_compliance_document (factory_id, kind, title, issued_on, expires_on)
     values (trader, 'certificate', 'Example certificate', current_date, current_date + 20);
-  select * into strict actual from api.designflow_factory_directory where id = trader;
+  select * into strict actual from plm.designflow_factory_directory where id = trader;
   if actual.party_type is distinct from 'trading_company'
     or actual.local_name is distinct from 'Local company test name'
     or actual.product_categories is distinct from array['Test category 7607']
@@ -33,12 +33,12 @@ begin
     or actual.related_companies->0->>'relationship' is distinct from 'production_site'
   then raise exception 'Incorrect canonical directory projection'; end if;
 
-  select * into strict actual from api.designflow_factory_directory where id = site;
+  select * into strict actual from plm.designflow_factory_directory where id = site;
   if actual.related_companies->0->>'id' is distinct from trader::text
     or actual.related_companies->0->>'relationship' is distinct from 'trading_company'
   then raise exception 'Missing reverse trading company relationship'; end if;
 
-  if exists (select 1 from api.designflow_factory_order_history(trader))
+  if exists (select 1 from plm.designflow_factory_order_history(trader))
   then raise exception 'An unmapped test vendor must not show order history'; end if;
 end;
 $test$;

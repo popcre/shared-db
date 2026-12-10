@@ -40,6 +40,29 @@ begin
 
   if exists (select 1 from plm.designflow_factory_order_history(trader))
   then raise exception 'An unmapped test vendor must not show order history'; end if;
+
+  insert into core.factory_source_ref (factory_id, source_system, source_table, source_id, source_code)
+    values (trader, 'coldlion', 'Vendor', 'test-7609', 'T7609');
+  insert into plm."ProdOrderHeader" (id, "prodOrderNo", "vendorCode") overriding system value
+    values (-7609, 'T7609-SANDBOX', 'T7609');
+  insert into dflow_prod."ProdOrderHeader"
+    (id, "prodOrderNo", "vendorCode", "prodOrderDate", "origShipDate", actual_etd) overriding system value
+    values
+      (-7609, 'T7609-PROD', 'T7609', '2026-01-07', 'bad date', '2026-02-01'),
+      (-7610, 'T7609-OLD', 'T7609', '', '2026-02-01', 'bad date');
+
+  select * into strict actual from plm.designflow_factory_order_history(trader) where order_number = 'T7609-PROD';
+  if actual.order_date is distinct from date '2026-01-07' or actual.planned_ship_date is not null
+    or actual.actual_ship_date is distinct from date '2026-02-01'
+  then raise exception 'Production order history must preserve valid dates and tolerate malformed dates'; end if;
+
+  select * into strict actual from plm.designflow_factory_order_history(trader) where order_number = 'T7609-OLD';
+  if actual.order_date is not null or actual.planned_ship_date is distinct from date '2026-02-01'
+    or actual.actual_ship_date is not null
+  then raise exception 'Production order history must retain orders with blank or malformed dates'; end if;
+
+  if exists (select 1 from plm.designflow_factory_order_history(trader) where order_number = 'T7609-SANDBOX')
+  then raise exception 'Production order history must exclude the sandbox order source'; end if;
 end;
 $test$;
 

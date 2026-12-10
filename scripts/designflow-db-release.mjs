@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { selectCurrentLivePackageFiles, CURRENT_LIVE_KIND, CURRENT_LIVE_TRUSTED_PATHS, assertCurrentLiveProducer, validateCurrentLiveBinding, proveCurrentLiveAssignedSource, authenticatedArtifact404, currentLiveArtifactMetadata, openCurrentLivePackage, retainedCurrentLivePackage, assertEquivalentRetainedCurrentLiveReceipt, CURRENT_LIVE_RECEIPT_PREFIX } from './lib/production-catalog-recovery.mjs';
 import { readMetadataZip } from './lib/current-live-attestation.mjs';
@@ -18,6 +18,7 @@ import { selectArtifactFiles } from './lib/lanes/review-leases.mjs';
 import { fileMatchesLedgerStatements } from './check-applied-migration-edit.mjs';
 import { runGitHubCommand } from './lib/github-transport.mjs';
 import { createTreeReader } from './lib/github-tree.mjs';
+import { isForeignToProduction } from './lib/production-migration-targets.mjs';
 
 import { proposeTrain, trainRecordRef, assertDispatchMatchesTrain } from './db-flow/migration-train.mjs';
 import { fetchReadOnlyQuery } from './lib/designflow-db-query-fetch.mjs';
@@ -229,21 +230,6 @@ function proveNonclosingSource(requirement, binding, pr, changedFiles, files, gi
   return work.number;
 }
 
-let foreignProductionVersions;
-function productionSourceFiles(files) {
-  // Use the same checked-in target registry as the production migration lane.
-  // An unregistered file stays required, regardless of its name or comments.
-  foreignProductionVersions ??= new Set(JSON.parse(execFileSync('python', [
-    '-c',
-    'import json,sys;sys.path.insert(0,sys.argv[1]);from production_migration_guard import FOREIGN_TARGET_MIGRATIONS,foreign_target_entry;print(json.dumps([v for v in FOREIGN_TARGET_MIGRATIONS if foreign_target_entry(v,"production")]))',
-    fileURLToPath(new URL('.', import.meta.url)),
-  ], { encoding: 'utf8', timeout: 10_000 })));
-  return files.filter(file => {
-    const version = /^supabase\/migrations\/(\d{14})_/.exec(file.path)?.[1];
-    return !foreignProductionVersions.has(version);
-  });
-}
-
 export function sourceFacts(requirement, sourceIo = { api, pages, content, githubIo }, binding = null) {
   const { api, pages, content, githubIo } = sourceIo;
   const pr = api(`repos/${CANONICAL}/pulls/${requirement.source_pr}`);
@@ -271,7 +257,7 @@ export function sourceFacts(requirement, sourceIo = { api, pages, content, githu
   return { repository: pr.base.repo.full_name, base_branch: pr.base.ref, merged: pr.merged === true,
     source_pr: pr.number, work_issue: issue, head_sha40: pr.head.sha,
     merge_sha40: pr.merge_commit_sha, merge_in_main: ['ahead', 'identical'].includes(comparison.status) && comparison.behind_by === 0,
-    files: productionSourceFiles(files) };
+    files: files.filter(file => !isForeignToProduction(file.path)) };
 }
 
 export function verifyApplyReceipt(requirement, facts, receipt, ledger, batchProof = null) {

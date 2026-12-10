@@ -1,5 +1,12 @@
 begin;
 
+-- CI replays both variants. Install each migration without its transaction
+-- wrapper so the function replacements and fixtures roll back together.
+\set production_history `sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/20261225171940_designflow_factory_order_history.sql`
+\set sandbox_history `sed -e '/^begin;$/d' -e '/^commit;$/d' supabase/migrations/20261225171941_sandbox_catchup_factory_order_history.sql`
+
+select :'production_history' \gexec
+
 do $test$
 declare
   site uuid;
@@ -43,8 +50,9 @@ begin
 
   insert into core.factory_source_ref (factory_id, source_system, source_table, source_id, source_code)
     values (trader, 'coldlion', 'Vendor', 'test-7609', 'T7609');
-  insert into plm."ProdOrderHeader" (id, "prodOrderNo", "vendorCode") overriding system value
-    values (-7609, 'T7609-SANDBOX', 'T7609');
+  insert into plm."ProdOrderHeader"
+    (id, "prodOrderNo", "vendorCode", "prodOrderDate", "origShipDate", actual_etd) overriding system value
+    values (-7609, 'T7609-SANDBOX', 'T7609', '', '2026-02-01', 'bad date');
   insert into dflow_prod."ProdOrderHeader"
     (id, "prodOrderNo", "vendorCode", "prodOrderDate", "origShipDate", actual_etd) overriding system value
     values
@@ -63,6 +71,23 @@ begin
 
   if exists (select 1 from plm.designflow_factory_order_history(trader) where order_number = 'T7609-SANDBOX')
   then raise exception 'Production order history must exclude the sandbox order source'; end if;
+end;
+$test$;
+
+select :'sandbox_history' \gexec
+
+do $test$
+declare
+  trader uuid;
+  actual record;
+begin
+  select id into strict trader from core.factory where code = 'T7607T';
+  select * into strict actual from plm.designflow_factory_order_history(trader);
+  if actual.order_number is distinct from 'T7609-SANDBOX'
+    or actual.order_date is not null
+    or actual.planned_ship_date is distinct from date '2026-02-01'
+    or actual.actual_ship_date is not null
+  then raise exception 'Sandbox order history must use sandbox orders and tolerate blank or malformed dates'; end if;
 end;
 $test$;
 

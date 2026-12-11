@@ -21,7 +21,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants as fsConstants, appendFileSync, closeSync, existsSync, fstatSync, openSync, readFileSync, renameSync, writeFileSync, lstatSync, realpathSync, readdirSync } from 'node:fs'
 import { readZipEntries } from './lib/zip-entries.mjs'
 import { acceptedApplyArtifactNames, compareAncestry } from './lib/production-apply-artifact-name.mjs'
-import { isForeignToProduction } from './lib/production-migration-targets.mjs'
+import { isForeignToMigrationTarget } from './lib/production-migration-targets.mjs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { gatherOpenPrObjects, normalizeObject, parseClaimBlock } from './check-dispatch-collision.mjs'
@@ -1267,7 +1267,7 @@ export const githubIo = {
     if(!files.get('production-apply.txt')?.trim())return false
     try{JSON.parse(files.get('production-catalog-verification.json'));JSON.parse(files.get('migration-content-manifest.json'))}catch{return false}
     const versions=this.getPrFiles(Number(evidence.merge_pr))
-      .filter(file=>!isForeignToProduction(file?.filename))
+      .filter(file=>!isForeignToMigrationTarget(file?.filename,'production'))
       .map(file=>/^supabase\/migrations\/(\d{14})_[^/]+\.sql$/.exec(String(file?.filename??''))?.[1]).filter(Boolean)
     return versions.length>0&&versions.every((version)=>files.get('production-ledger-after.txt').includes(version)&&files.get('migration-content-manifest.json').includes(version))
   },

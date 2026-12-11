@@ -18,7 +18,7 @@ import { selectArtifactFiles } from './lib/lanes/review-leases.mjs';
 import { fileMatchesLedgerStatements } from './check-applied-migration-edit.mjs';
 import { runGitHubCommand } from './lib/github-transport.mjs';
 import { createTreeReader } from './lib/github-tree.mjs';
-import { isForeignToProduction } from './lib/production-migration-targets.mjs';
+import { isForeignToMigrationTarget } from './lib/production-migration-targets.mjs';
 
 import { proposeTrain, trainRecordRef, assertDispatchMatchesTrain } from './db-flow/migration-train.mjs';
 import { fetchReadOnlyQuery } from './lib/designflow-db-query-fetch.mjs';
@@ -257,7 +257,7 @@ export function sourceFacts(requirement, sourceIo = { api, pages, content, githu
   return { repository: pr.base.repo.full_name, base_branch: pr.base.ref, merged: pr.merged === true,
     source_pr: pr.number, work_issue: issue, head_sha40: pr.head.sha,
     merge_sha40: pr.merge_commit_sha, merge_in_main: ['ahead', 'identical'].includes(comparison.status) && comparison.behind_by === 0,
-    files: files.filter(file => !isForeignToProduction(file.path)) };
+    files: files.filter(file => !isForeignToMigrationTarget(file.path, 'production')) };
 }
 
 export function verifyApplyReceipt(requirement, facts, receipt, ledger, batchProof = null) {

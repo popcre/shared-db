@@ -36,6 +36,7 @@ Read the summary; open a document only when it matches your task.
 | [docs/decisions/2026-11-15-dflow-snapshot-demolition-runbook-not-migration.md](decisions/2026-11-15-dflow-snapshot-demolition-runbook-not-migration.md) | current | Production-only retirement of the stale dflow seed schema is executed via merged runbook, not a migration (#6325). | retiring environment-scoped schemas or touching dflow.* objects in migrations |
 | [docs/decisions/2026-11-16-coldlion-mg-groups-division-specific.md](decisions/2026-11-16-coldlion-mg-groups-division-specific.md) | current | ColdLion MG groups are division-specific; MG05=Licensor and MG06=Property apply only in CW001 and SP001. | querying or syncing ColdLion MG05/MG06 merchandise groups |
 | [docs/decisions/2026-11-16-mickey-minnie-property-codes.md](decisions/2026-11-16-mickey-minnie-property-codes.md) | current | Mickey/Minnie codes: MM=Mickey alone, ME=Minnie alone, MMF=Mickey Group->Standard Characters; X-Men follows scrape. | classifying Mickey Mouse, Minnie Mouse, Mickey Group, or X-Men properties |
+| [evals/bakeoffs/2026-10-14-luna-high-vs-extra-high-review-recovery.md](../evals/bakeoffs/2026-10-14-luna-high-vs-extra-high-review-recovery.md) | current | Uncontrolled Luna High vs Extra High comparison during #4297 review recovery, 2026-10-14. High is the default for bounded mechanical work. | choosing a reasoning-effort level for bounded mechanical shared-db work |
 
 ## living
 

@@ -35,8 +35,6 @@ on:
     # Every 10 minutes, offset off the crowded :00/:10 boundaries.
     - cron: '4-54/10 * * * *'
   workflow_dispatch:
-  pull_request:
-  merge_group:
 
 # actions: write is required only to POST the workflow dispatch; everything
 # else stays read-only.
@@ -50,30 +48,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  guard:
-    name: Workflow YAML guard
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Refuse conflict markers and unparseable workflow YAML
-        run: |
-          set -euo pipefail
-          node scripts/check-workflow-yaml.mjs
-
-      - name: Prove both guards' decision logic offline
-        run: |
-          set -euo pipefail
-          node --test scripts/check-workflow-yaml.test.mjs scripts/db-flow/lane-watchdog.test.mjs
+  # The workflow YAML guard job (pull request / merge group) moved to
+  # tools-offline-tests.yml as `workflow-yaml-guard` (#7597).
 
   watchdog:
     name: Lane watchdog
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

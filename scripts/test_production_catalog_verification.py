@@ -1837,7 +1837,7 @@ class BehavioralSidecarTests(unittest.TestCase):
         self.assertIn("O''Reilly", sql)
         self.assertNotIn("do $$", sql.lower())
 
-    def test_role_table_grants_check_reads_effective_privilege(self):
+    def test_role_table_grants_check_cannot_count_public_select_as_reader_grant(self):
         # #7602: the real view hid present grants from the verifier role.
         def change(sidecar):
             sidecar["checks"][0].update({
@@ -1845,7 +1845,7 @@ class BehavioralSidecarTests(unittest.TestCase):
                 "filters": [
                     {"column": "grantee", "type": "text", "equals": "oracle_directory_reader"},
                     {"column": "table_schema", "type": "text", "equals": "plm"},
-                    {"column": "table_name", "type": "text", "equals": "licensingMilestone"},
+                    {"column": "table_name", "type": "text", "equals": "item"},
                     {"column": "privilege_type", "type": "text", "equals": "SELECT"},
                 ],
             })
@@ -1853,8 +1853,33 @@ class BehavioralSidecarTests(unittest.TestCase):
         with temp:
             sql = build_behavior_sql(self.load(root, migration))
         self.assertNotIn("from information_schema.role_table_grants", sql)
-        self.assertIn("pg_catalog.has_table_privilege(r.oid, c.oid, p.privilege_type)", sql)
-        self.assertIn("table_name = 'licensingMilestone'::text", sql)
+        # A PUBLIC-only SELECT has grantee OID 0, which cannot join to the
+        # named reader (or any other row in pg_roles).
+        self.assertIn("join pg_catalog.pg_roles r on r.oid = acl.grantee", sql)
+        self.assertNotIn("has_table_privilege", sql)
+        self.assertIn("grantee = 'oracle_directory_reader'::text", sql)
+        self.assertIn("table_name = 'item'::text", sql)
+
+    def test_role_table_grants_unfiltered_check_includes_maintain(self):
+        def change(sidecar):
+            sidecar["checks"][0].update({
+                "id": "reader_no_helper_tokens",
+                "relation": "information_schema.role_table_grants",
+                "filters": [
+                    {"column": "grantee", "type": "text", "equals": "ai_readonly_reader"},
+                    {"column": "table_schema", "type": "text", "equals": "public"},
+                    {"column": "table_name", "type": "text", "equals": "helper_tokens"},
+                ],
+                "expected_count": 0,
+            })
+        temp, root, migration = self.fixture(change)
+        with temp:
+            sql = build_behavior_sql(self.load(root, migration))
+        # Every privilege returned by aclexplode, including MAINTAIN on
+        # PostgreSQL 17+, reaches the count without a privilege filter.
+        self.assertIn("pg_catalog.aclexplode(", sql)
+        self.assertIn("acl.privilege_type", sql)
+        self.assertNotIn("privilege_type =", sql)
 
     def test_role_table_grants_check_refuses_columns_it_cannot_answer(self):
         def change(sidecar):

@@ -1,0 +1,220 @@
+# Operator recovery for a stuck exclusive database lane (Step 6, issue #1366).
+#
+# WHAT THIS IS FOR
+# ----------------
+# Preview, guarded merge, and production promotion are exclusive: one holder at a
+# time, held by a Git ref. When the job holding one CRASHES, the ref stays and the
+# lane is held forever. Every session that needs it then queues silently behind a
+# holder that no longer exists.
+#
+# WHAT THIS WORKFLOW WILL NOT DO
+# ------------------------------
+#   * It NEVER contacts the database. It repairs a GitHub coordination ref and
+#     nothing else. Read that again before adding a step to it.
+#   * It NEVER takes a lane from a live job. Recovery is refused while the recorded
+#     run is queued, in progress, unreadable, has a later attempt running, or has
+#     another active run for the same PR and head.
+#   * It NEVER acts on a clock. There is no lease expiry: a job that has held a
+#     lane for six hours keeps it if GitHub says it is still running.
+#   * It NEVER auto-recovers a lease acquired outside Actions, because such a lease
+#     has no run to prove terminal. Only its recorded owner may release that one.
+#
+# DRY RUN IS THE DEFAULT, and the default is the point. A recovery that turns out
+# to be wrong produces two live holders of one lane, which is the single worst
+# outcome this plan is trying to prevent. Look at the dry run, satisfy yourself it
+# names the crash you are actually looking at, and only then set apply_recovery.
+name: Recover exclusive DB lane
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "exclusive-lane = inspect/take a preview, merge or production lane; author-mutex = free a stranded author mutex (formerly recover-author-mutex.yml); preview-maintenance-lock = acquire the shared preview maintenance lock (formerly preview-maintenance-lock.yml)"
+        required: true
+        default: exclusive-lane
+        type: choice
+        options: [exclusive-lane, author-mutex, preview-maintenance-lock]
+      lane:
+        description: Which exclusive lane to inspect
+        required: true
+        type: choice
+        options: [preview, merge, production]
+      holder_id:
+        description: "exclusive-lane: identifier for whoever is taking the lane over (recorded in the new lease)"
+        required: false
+        type: string
+      apply_recovery:
+        description: Actually take the lane. Leave false to inspect only.
+        required: true
+        default: false
+        type: boolean
+      issue:
+        description: "preview-maintenance-lock: ready repo-maintenance issue number"
+        required: false
+        type: string
+      commit_sha:
+        description: "preview-maintenance-lock: exact current main SHA"
+        required: false
+        type: string
+      expected_sha:
+        description: "author-mutex: exact SHA currently held by refs/db-coordination/author-acquisition"
+        required: false
+        type: string
+      confirmation:
+        description: "author-mutex: type RECOVER <exact SHA>"
+        required: false
+        type: string
+
+permissions:
+  contents: write   # coordination refs live in this repository
+  actions: read     # reading the recorded run's live state is the whole safety argument
+
+
+jobs:
+  recover:
+    name: Recover exclusive DB lane
+    if: inputs.action == 'exclusive-lane'
+    concurrency:
+      group: recover-exclusive-db-lane-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # The lease logic proves itself before it is pointed at a live lane.
+      - name: Prove the lease logic itself
+        run: node --test scripts/lib/exclusive-lease.test.mjs
+
+      - name: Require a holder id
+        env:
+          HOLDER_ID: ${{ inputs.holder_id }}
+        run: test -n "$HOLDER_ID" || { echo "::error::holder_id is required for action=exclusive-lane"; exit 1; }
+
+      - name: Inspect the lane
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/manage-migration-coordination.mjs \
+            --recover-exclusive "${{ inputs.lane }}" \
+            --holder-id "${{ inputs.holder_id }}" | tee /tmp/dry-run.json
+          {
+            echo "## Dry run — ${{ inputs.lane }}"
+            echo
+            echo '```json'
+            cat /tmp/dry-run.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Take the lane over
+        if: ${{ inputs.apply_recovery }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/manage-migration-coordination.mjs \
+            --recover-exclusive "${{ inputs.lane }}" \
+            --holder-id "${{ inputs.holder_id }}" \
+            --apply-recovery | tee /tmp/applied.json
+          {
+            echo "## Recovered — ${{ inputs.lane }}"
+            echo
+            echo '```json'
+            cat /tmp/applied.json
+            echo '```'
+            echo
+            echo "The generation is now incremented. The previous holder is fenced out:"
+            echo "any later assert or release it attempts will refuse, by design."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say plainly that nothing was changed
+        if: ${{ !inputs.apply_recovery }}
+        run: |
+          echo "Dry run only. No ref was written and no lane was taken."
+          echo "Re-run with apply_recovery=true once the dry run above matches the crash you are investigating."
+
+  # Formerly .github/workflows/recover-author-mutex.yml (#7597): same steps,
+  # same exact-confirmation gate, same concurrency group.
+  recover-author-mutex:
+    name: Recover stranded author mutex
+    if: inputs.action == 'author-mutex'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: shared-db-author-mutex-recovery-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Require exact confirmation and recover only the proven stale owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          AUTHOR_MUTEX_RECOVERY_SERIALIZED: "true"
+        run: |
+          set -euo pipefail
+          test -n "$EXPECTED_SHA"
+          test "$CONFIRMATION" = "RECOVER $EXPECTED_SHA"
+          node scripts/manage-migration-coordination.mjs --recover-author-mutex \
+            --expected-sha "$EXPECTED_SHA" --confirm-stale
+
+  # Formerly .github/workflows/preview-maintenance-lock.yml (#7597): same steps.
+  preview-maintenance-lock:
+    name: Preview maintenance lock
+    if: inputs.action == 'preview-maintenance-lock'
+    permissions:
+      contents: write
+      issues: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Require the issue and exact main SHA
+        env:
+          ISSUE: ${{ inputs.issue }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+        run: test -n "$ISSUE" && test -n "$COMMIT_SHA"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
+          fetch-depth: 1
+      - name: Acquire recoverable shared preview lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/manage-preview-maintenance-lock.mjs --acquire --issue "${{ inputs.issue }}" --owner "github-actions:${GITHUB_RUN_ID}" --head-sha "${{ inputs.commit_sha }}" > "$RUNNER_TEMP/preview-lock.json"
+          cat "$RUNNER_TEMP/preview-lock.json"
+          owner_sha="$(jq -r .ownerSha "$RUNNER_TEMP/preview-lock.json")"
+          {
+            echo "## Preview lock acquired"
+            echo 'Release after teardown with:'
+            echo "\`node scripts/manage-preview-maintenance-lock.mjs --release --owner-sha $owner_sha\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Keep the owning run live while the out-of-band rehearsal holds the
+          # lease. A 404 proves release; an unreadable API does not. Exit promptly
+          # after owner-bound release, with a conservative hard ceiling.
+          for _ in $(seq 1 470); do
+            state="$(node scripts/manage-preview-maintenance-lock.mjs --probe --owner-sha "$owner_sha" | jq -r .state)"
+            if test "$state" = released; then
+              exit 0
+            fi
+            if test "$state" = unreadable; then
+              echo 'Preview lock ownership could not be read after bounded transport retries; keeping the holder live and trying again.' >&2
+            fi
+            if test "$state" = foreign-owner; then
+              echo 'Preview ref moved to another owner while this run was live; refusing a green completion.' >&2
+              exit 2
+            fi
+            sleep 30
+          done
+          echo 'Preview maintenance lock reached its 235-minute ceiling. Abort any still-running rehearsal, then release or recover the lane before further preview work.' >&2
+          exit 2

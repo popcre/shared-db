@@ -1,0 +1,429 @@
+# Repository automation: scheduled reports, monitors and event-driven helpers
+# that used to live in one workflow file each (#7597, CI 6.1 target: fewer than
+# 35 workflow files). Every job keeps its former commands, secrets, job budget,
+# permissions and concurrency group; each runs only on its own former trigger:
+#
+#   job                                  former file / trigger
+#   handoff-stale-report                 handoff-stale-report.yml      Mon 13:00 UTC
+#   db-bloat-weekly                      db-bloat-weekly.yml           Mon 11:00 UTC
+#   sandbox-prod-drift-check             sandbox-prod-drift-check.yml  Mon 12:17 UTC
+#   no-progress-alarm                    no-progress-alarm.yml         :07 and :37
+#   coldlion-item-heartbeat              coldlion-item-heartbeat.yml   every 5 min
+#   coldlion-property-scrape-name-check  coldlion-property-scrape-name-check.yml  08:15 UTC
+#   destructive-analysis-guard           destructive-analysis-guard.yml  issue events
+#   ai-review                            ai-review.yml                 pull request opened/reopened/ready
+#
+# A manual run names one job with the `check` input. Workflow-level permissions
+# are read-only; each job declares its own scopes (job-level permissions replace
+# the workflow's), so no job gains a scope it did not have before.
+name: Repository automation
+
+on:
+  schedule:
+    - cron: '0 13 * * 1'      # handoff-stale-report (09:00 America/New_York)
+    - cron: '0 11 * * 1'      # db-bloat-weekly (6:00 AM EST)
+    - cron: '17 12 * * 1'     # sandbox-prod-drift-check
+    - cron: '7,37 * * * *'    # no-progress-alarm
+    - cron: '*/5 * * * *'     # coldlion-item-heartbeat
+    - cron: '15 8 * * *'      # coldlion-property-scrape-name-check
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+  issues:
+    types: [opened, edited, labeled, reopened]
+  workflow_dispatch:
+    inputs:
+      check:
+        description: Which job to run
+        required: true
+        type: choice
+        options:
+          - no-progress-alarm
+          - db-bloat-weekly
+          - handoff-stale-report
+          - sandbox-prod-drift-check
+          - coldlion-item-heartbeat
+          - coldlion-property-scrape-name-check
+      post:
+        description: "db-bloat-weekly: post the reading to the Weekly database health issue"
+        type: boolean
+        default: true
+      test_table:
+        description: "db-bloat-weekly test mode: propose a preview-only repack of this allowlisted table (reads preview)"
+        type: string
+        default: ''
+      post_issue:
+        description: 'no-progress-alarm: post to this issue instead of the claim-first session identity (canary). Empty = marker.'
+        required: false
+        default: ''
+      now:
+        description: 'no-progress-alarm: evaluate as of this ISO instant (a staged stall). Empty = the real current time.'
+        required: false
+        default: ''
+      staged_label:
+        description: 'no-progress-alarm: heading prefix that marks a canary or staged alarm, e.g. STAGED CANARY.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  # From handoff-stale-report.yml (job `report`).
+  handoff-stale-report:
+    if: github.event.schedule == '0 13 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.check == 'handoff-stale-report')
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: handoff-stale-report-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    name: Stale handoff report
+    runs-on: ubuntu-latest
+    # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Prove the report classifies correctly before it writes anything
+        run: node --test scripts/report-stale-handoffs.test.mjs
+
+      - name: Report, and sync the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/report-stale-handoffs.mjs --publish
+
+  # From db-bloat-weekly.yml (job `bloat`).
+  db-bloat-weekly:
+    if: github.event.schedule == '0 11 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.check == 'db-bloat-weekly')
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: db-bloat-weekly-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    name: Weekly bloat/churn check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The repack proposer pushes its branch with SYNC_TOKEN; no persisted GITHUB_TOKEN header.
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test the check
+        run: |
+          node --test scripts/db-bloat-weekly.test.mjs scripts/db-repack-proposer.test.mjs
+          python -c "import sys; sys.path.insert(0,'scripts'); import table_repack_maintenance as r; r.load_allowlist()"
+      - name: Test mode (preview only, one allowlisted table)
+        if: github.event_name == 'workflow_dispatch' && inputs.test_table != ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REPACK_GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TEST_TABLE: ${{ inputs.test_table }}
+        run: |
+          set +e -uo pipefail
+          node scripts/db-bloat-weekly.mjs --target=preview --post=false --propose=true --test-table="$TEST_TABLE" | tee -a "$GITHUB_STEP_SUMMARY"
+          CODE=${PIPESTATUS[0]}
+          [ "$CODE" -le 1 ] || { echo "::error::Test-mode run failed (exit $CODE)."; exit "$CODE"; }
+      - name: Read table health (production, read-only)
+        if: github.event_name == 'schedule' || inputs.test_table == ''
+        env:
+          REPACK_GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          POST: ${{ github.event_name == 'schedule' && 'true' || (inputs.post && 'true' || 'false') }}
+        run: |
+          set +e -uo pipefail
+          node scripts/db-bloat-weekly.mjs --target=production --post="$POST" --propose="$POST" | tee /tmp/health.md
+          CODE=${PIPESTATUS[0]}
+          cat /tmp/health.md >> "$GITHUB_STEP_SUMMARY"
+          case "$CODE" in
+            0) echo "No table flagged." ;;
+            1) echo "::warning::One or more tables flagged; see the Weekly database health issue." ;;
+            *) echo "::error::No reading was taken (exit $CODE). This is not a clean result."; exit "$CODE" ;;
+          esac
+
+  # From sandbox-prod-drift-check.yml (job `drift`).
+  sandbox-prod-drift-check:
+    if: github.event.schedule == '17 12 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.check == 'sandbox-prod-drift-check')
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: sandbox-prod-drift-check-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    name: Compare sandbox structure with production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Run the read-only drift check
+        id: check
+        run: |
+          set +e
+          python3 scripts/sandbox_prod_drift_check.py --output "$RUNNER_TEMP/drift.txt"
+          rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" -eq 2 ]; then
+            echo "::error::the drift check could not run (see log); this is not a clean result"
+            exit 2
+          fi
+          exit 0
+      - name: Report the result on issue #6356
+        if: steps.check.outputs.rc == '0' || steps.check.outputs.rc == '1'
+        env:
+          RC: ${{ steps.check.outputs.rc }}
+        run: |
+          set -euo pipefail
+          if [ "$RC" = "0" ]; then verdict="No unexpected drift (outside the reviewed allowlist)."; else verdict="Unexpected drift found:"; fi
+          body="Weekly sandbox vs production structure drift check — $verdict
+
+          $(cat "$RUNNER_TEMP/drift.txt" 2>/dev/null || true)
+
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          Allowlist (production-only and reviewed exclusions): ALLOWLIST in scripts/sandbox_prod_drift_check.py
+          Posted by GitHub Actions workflow sandbox-prod-drift-check"
+          gh issue comment 6356 --repo "$GITHUB_REPOSITORY" --body "$body"
+
+  # From no-progress-alarm.yml (job `alarm`).
+  no-progress-alarm:
+    if: github.event.schedule == '7,37 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.check == 'no-progress-alarm')
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      actions: read
+    concurrency:
+      group: no-progress-alarm-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    name: No-progress alarm
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prove the alarm before trusting it
+        run: node --test scripts/db-flow/no-progress-alarm.test.mjs scripts/flow-snapshot.test.mjs
+      - name: Raise the alarm on a new stall
+        env:
+          GH_TOKEN: ${{ github.token }}
+          POST_ISSUE: ${{ inputs.post_issue }}
+          NOW: ${{ inputs.now }}
+          STAGED_LABEL: ${{ inputs.staged_label }}
+        run: |
+          set -euo pipefail
+          args=(--alarm --repo "$GITHUB_REPOSITORY")
+          [ -n "${POST_ISSUE:-}" ] && args+=(--post-issue "$POST_ISSUE")
+          [ -n "${NOW:-}" ] && args+=(--now "$NOW")
+          [ -n "${STAGED_LABEL:-}" ] && args+=(--staged-label "$STAGED_LABEL")
+          node scripts/db-flow/no-progress-alarm.mjs "${args[@]}" | tee alarm.json
+          { echo '### No-progress alarm'; echo '```json'; grep -v '"body"' alarm.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # From coldlion-item-heartbeat.yml (job `probe`).
+  coldlion-item-heartbeat:
+    if: github.event.schedule == '*/5 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.check == 'coldlion-item-heartbeat')
+    permissions:
+      contents: read
+      actions: write
+    concurrency:
+      group: coldlion-item-heartbeat-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    name: Any new ColdLion items? (one tiny GET)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run the heartbeat probe's offline tests first
+        run: node --test tools/coldlion-item-heartbeat.test.mjs
+
+      - name: Probe ColdLion for items created since the window
+        id: probe
+        env:
+          COLDLION_API_KEY: ${{ secrets.COLDLION_API_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "${COLDLION_API_KEY:-}" ] || { echo "::error::COLDLION_API_KEY is not set."; exit 1; }
+          # Capture WITHOUT set -e so a failing probe's diagnostic still prints
+          # (review M2: command substitution under pipefail discarded it).
+          set +e
+          OUT="$(node tools/coldlion-item-heartbeat.mjs)"
+          RC=$?
+          set -e
+          echo "$OUT"
+          [ "$RC" -eq 0 ] || exit "$RC"
+          if printf '%s' "$OUT" | jq -e '.trigger == true' >/dev/null; then
+            echo "trigger=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "trigger=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dispatch the item sweep on new items (throttled)
+        if: steps.probe.outputs.trigger == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # One sweep per 10 minutes at most (review M1): a 6-minute probe window
+          # over a 5-minute cadence could otherwise re-dispatch on the same item.
+          # Throttle only on runs that did (or are doing) real work: a FAILED
+          # sweep must not block the retry (round-5 L4).
+          LAST=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow coldlion-item-sweep.yml \
+            --limit 1 --json createdAt,status,conclusion \
+            --jq '.[0] | select(.status == "in_progress" or .conclusion == "success") | .createdAt // ""')
+          if [ -n "$LAST" ]; then
+            AGE_MIN=$(( ( $(date +%s) - $(date -u -d "$LAST" +%s) ) / 60 ))
+            if [ "$AGE_MIN" -lt 10 ]; then
+              echo "A sweep already started ${AGE_MIN}m ago; skipping this dispatch."
+              exit 0
+            fi
+          fi
+          gh workflow run coldlion-item-sweep.yml --ref main
+
+  # From coldlion-property-scrape-name-check.yml (job `check`).
+  coldlion-property-scrape-name-check:
+    if: github.event.schedule == '15 8 * * *' || (github.event_name == 'workflow_dispatch' && inputs.check == 'coldlion-property-scrape-name-check')
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: coldlion-property-scrape-name-check-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    env:
+      PRODUCTION_PROJECT_REF: qsllyeztdwjgirsysgai
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unit tests (offline)
+        run: node --test tools/property-name-match.test.mjs tools/check-coldlion-property-scrape-names.test.mjs tools/report-coldlion-property-skip-alert.test.mjs
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link the production project only, and prove it
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PRODUCTION }}
+        run: |
+          set -euo pipefail
+          supabase login --token "$SUPABASE_ACCESS_TOKEN"
+          supabase link --project-ref "$PRODUCTION_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          LINKED=$(cat supabase/.temp/project-ref)
+          if [ "$LINKED" != "$PRODUCTION_PROJECT_REF" ]; then
+            echo "::error::Refusing: linked project $LINKED is not production ${PRODUCTION_PROJECT_REF}." >&2
+            exit 1
+          fi
+
+      - name: Prove ALL Supabase link files agree on production
+        run: node tools/check-supabase-link-state.mjs --expect-ref="$PRODUCTION_PROJECT_REF"
+
+      - name: Compare names (read-only)
+        run: node tools/check-coldlion-property-scrape-names.mjs --linked --summary "$GITHUB_STEP_SUMMARY"
+      # #6194: the property sync never guesses a licensor; each skipped active MG06 value is an
+      # unacknowledged warning in plm.taxonomy_sync_alert. Read it (one SELECT) and file ONE issue
+      # per code set. Codes only: this repository is public.
+      - name: Deliver the skipped-licensor alert (one deduplicated issue)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set +e -uo pipefail
+          node tools/report-coldlion-property-skip-alert.mjs --linked --out skip-plan.json
+          CODE=$?
+          set -e
+          if [ "$CODE" -eq 0 ]; then exit 0; fi
+          if [ "$CODE" -ne 1 ]; then echo "::error::Skipped-licensor alert probe could not run (exit $CODE); this is not an all-clear."; exit "$CODE"; fi
+          node scripts/gh-read.mjs api --paginate "repos/${REPO}/issues?state=open&per_page=100" > open-issues.json
+          EXISTING=$(node tools/report-coldlion-property-skip-alert.mjs --find-duplicate skip-plan.json open-issues.json)
+          CODES=$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync('skip-plan.json','utf8')).codes.join(', '))")
+          if [ -n "$EXISTING" ]; then
+            echo "::warning title=ColdLion MG06 values still skipped::Already open as issue #${EXISTING}: ${CODES}"
+            exit 0
+          fi
+          node -e "const p=JSON.parse(require('fs').readFileSync('skip-plan.json','utf8'));require('fs').writeFileSync('skip-body.md',p.body+'\n\nDelivered by '+process.env.RUN_URL+'\n')"
+          TITLE=$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync('skip-plan.json','utf8')).title)")
+          gh issue create --repo "$REPO" --title "$TITLE" --body-file skip-body.md --label coldlion-taxonomy-alert \
+            || gh issue create --repo "$REPO" --title "$TITLE" --body-file skip-body.md
+          echo "::warning title=ColdLion MG06 values skipped::New issue filed for: ${CODES}"
+
+  # From destructive-analysis-guard.yml (job `proposal-checklist`).
+  destructive-analysis-guard:
+    permissions:
+      contents: read
+      issues: read
+    concurrency:
+      group: destructive-analysis-guard-${{ github.event.issue.number || github.ref }}-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: true
+    name: Destructive proposal checklist
+    # Only a `destructive-proposal` issue needs the checklist (the script no-ops on
+    # every other issue). Skipping here spares a runner on every ordinary issue
+    # open/edit/label, which agents generate constantly (#3745). contains() on a
+    # string array compares case-insensitively, matching the script's lowercasing;
+    # the literal must equal PROPOSAL_LABEL in scripts/lib/destructive-analysis-guard.mjs.
+    if: github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'destructive-proposal')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Require the checklist headings in the issue body
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+        run: |
+          set -euo pipefail
+          body_file="$(mktemp)"
+          printf '%s' "$ISSUE_BODY" > "$body_file"
+          node scripts/check-destructive-analysis.mjs --issue-body-file "$body_file" --labels "$ISSUE_LABELS"
+
+  # From ai-review.yml (job `review`).
+  # Advisory AI review (popcre/ai-devops plan_skinny-review.md, stage G, #2075).
+  # One rotating reviewer, runs once per PR, never blocks merge. A REJECT or
+  # REVISE opens a `review-finding` issue; an open one holds the change out of
+  # production (scripts/review_finding_hold.py). The reviewer runs on this repo's
+  # edge-dev4 runners, which hold the provider keys locally.
+  ai-review:
+    if: github.event_name == 'pull_request'
+    uses: popcre/ai-devops/.github/workflows/ai-review.yml@main
+    with:
+      runner_labels: '["self-hosted", "shared-db-linux"]'
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+      issues: write
+      actions: write

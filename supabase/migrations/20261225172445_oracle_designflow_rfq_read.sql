@@ -1,6 +1,6 @@
 -- Issue #7658 (u2giants/theoracle#768 B4). Read-only access for The Oracle to
 -- DesignFlow RFQ costing, so its item journey can cite the costing stage.
--- derived-from: 20261225160500_oracle_designflow_design_licensing_read.sql
+-- derived-from: none
 --
 -- Owner approval (Albert Hazan, 2026-12-02 8:34 PM EST), exact words:
 -- "yes, give it read access to DesignFlow." Costing source named by him on

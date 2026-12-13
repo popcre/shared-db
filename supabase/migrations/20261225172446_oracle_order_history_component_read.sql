@@ -1,7 +1,7 @@
 -- Issue #7661 (claim) for u2giants/theoracle#768 B4. Read-only access for The Oracle
 -- to Coldlion sales-order-line components, so its item journey can show
 -- shipped quantity per order line (dispatch evidence).
--- derived-from: 20261225160300_oracle_order_history_rls_read.sql
+-- derived-from: none
 --
 -- Owner approval (Albert Hazan, 2026-12-02 8:15 AM EST), exact words:
 -- "Yes, grant read access".

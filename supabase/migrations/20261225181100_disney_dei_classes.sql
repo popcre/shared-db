@@ -7,13 +7,15 @@
 -- derived-from: none
 --
 -- Objects:
---   - table plm.disney_dei_character_class  (Vault character -> classes, review state)
+--   - table plm.disney_dei_character_class  (portal character -> classes, review state;
+--     Disney, Lucasfilm and Marvel DCP Vault characters plus Marvel Asgard characters)
 --   - table plm.disney_dei_property_class   (core.property -> classes, review state)
 --   - function plm.disney_dei_classes_for_sku(text, uuid)
---     licensing-sheet FILES USED (public.sku_files_used) -> Vault file
---     (plm.dcp_asset.sku_sg_file_key) -> Vault characters
---     (plm.dcp_asset_character_observation) -> APPROVED classes, plus APPROVED
---     classes of the item's MG06 property.
+--     licensing-sheet FILES USED (public.sku_files_used) -> portal file
+--     (sku_sg_file_key on plm.dcp_asset, plm.lucasfilm_dcp_asset,
+--     plm.marvel_dcp_asset, plm.marvel_asgard_node_asset_observation) ->
+--     their character observations -> APPROVED classes, plus APPROVED classes
+--     of the item's MG06 property.
 --
 -- Class codes match the OPA "Inclusive Classification" options:
 --   black            Black/African American
@@ -44,19 +46,25 @@ set local statement_timeout = '60s';
 
 do $pre$
 begin
-  if to_regclass('plm.dcp_character') is null
-     or to_regclass('plm.dcp_asset') is null
+  if to_regclass('plm.dcp_asset') is null
      or to_regclass('plm.dcp_asset_character_observation') is null
+     or to_regclass('plm.lucasfilm_dcp_asset') is null
+     or to_regclass('plm.lucasfilm_dcp_asset_character_observation') is null
+     or to_regclass('plm.marvel_dcp_asset') is null
+     or to_regclass('plm.marvel_dcp_asset_character_observation') is null
+     or to_regclass('plm.marvel_asgard_node_asset_observation') is null
+     or to_regclass('plm.marvel_asgard_asset_character_observation') is null
      or to_regclass('public.sku_files_used') is null
      or to_regclass('core.property') is null then
-    raise exception '#842: a source table (plm.dcp_character, plm.dcp_asset, plm.dcp_asset_character_observation, public.sku_files_used, core.property) is missing';
+    raise exception '#842: a source table for plm.disney_dei_classes_for_sku is missing';
   end if;
 end
 $pre$;
 
 create table plm.disney_dei_character_class (
-  dcp_character_id uuid primary key
-    references plm.dcp_character (id) on delete cascade,
+  source_table text not null,
+  character_id uuid not null,
+  character_label text not null,
   suggested_classes text[] not null default '{}'::text[],
   suggestion_reason text,
   suggested_by text,
@@ -68,6 +76,9 @@ create table plm.disney_dei_character_class (
   review_note text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint disney_dei_character_class_pkey primary key (source_table, character_id),
+  constraint disney_dei_character_class_source_chk
+    check (source_table in ('dcp_character', 'lucasfilm_dcp_character', 'marvel_dcp_character', 'marvel_asgard_character')),
   constraint disney_dei_character_class_status_chk
     check (status in ('suggested', 'approved', 'rejected')),
   constraint disney_dei_character_class_suggested_chk
@@ -81,7 +92,7 @@ create table plm.disney_dei_character_class (
 );
 
 comment on table plm.disney_dei_character_class is
-  'Disney DEI "Inclusive Classification" per Disney Vault character (plm.dcp_character). AI suggests; Ilona''s licensing team approves (owner ruling 2026-12-14, designflow-backend#842). Only status=approved rows feed licensor submission.';
+  'Disney DEI "Inclusive Classification" per licensor-portal character. source_table names plm.dcp_character, plm.lucasfilm_dcp_character, plm.marvel_dcp_character or plm.marvel_asgard_character; character_id is that table''s id (no FK: four sources). AI suggests; Ilona''s licensing team approves (owner ruling 2026-12-14, designflow-backend#842). Only status=approved rows feed licensor submission.';
 
 create table plm.disney_dei_property_class (
   property_id uuid primary key
@@ -134,16 +145,32 @@ as $function$
       and public.file_name_norm(f.file_name) is not null
   ),
   characters as (
-    select distinct o.dcp_character_id
+    select 'dcp_character'::text as source_table, o.dcp_character_id as character_id
     from files
     join plm.dcp_asset a on a.sku_sg_file_key = files.file_key
     join plm.dcp_asset_character_observation o on o.dcp_asset_id = a.id
+    union
+    select 'lucasfilm_dcp_character', o.lucasfilm_dcp_character_id
+    from files
+    join plm.lucasfilm_dcp_asset a on a.sku_sg_file_key = files.file_key
+    join plm.lucasfilm_dcp_asset_character_observation o on o.lucasfilm_dcp_asset_id = a.id
+    union
+    select 'marvel_dcp_character', o.marvel_dcp_character_id
+    from files
+    join plm.marvel_dcp_asset a on a.sku_sg_file_key = files.file_key
+    join plm.marvel_dcp_asset_character_observation o on o.marvel_dcp_asset_id = a.id
+    union
+    select 'marvel_asgard_character', o.character_id
+    from files
+    join plm.marvel_asgard_node_asset_observation n on n.sku_sg_file_key = files.file_key
+    join plm.marvel_asgard_asset_character_observation o on o.asset_id = n.asset_id
   )
-  select distinct cls, 'character'::text, coalesce(ch.display_name, ch.source_id)
+  select distinct cls, 'character'::text, k.character_label
   from characters c
   join plm.disney_dei_character_class k
-    on k.dcp_character_id = c.dcp_character_id and k.status = 'approved'
-  join plm.dcp_character ch on ch.id = c.dcp_character_id
+    on k.source_table = c.source_table
+   and k.character_id = c.character_id
+   and k.status = 'approved'
   cross join lateral unnest(k.approved_classes) as cls
   union
   select distinct cls, 'property'::text, p.name
@@ -156,7 +183,7 @@ as $function$
 $function$;
 
 comment on function plm.disney_dei_classes_for_sku(text, uuid) is
-  'Approved Disney DEI class codes for one SKU: characters seen in the Disney Vault files listed under FILES USED on its licensing sheet, plus its MG06 property classes. Empty result = answer No. designflow-backend#842.';
+  'Approved Disney DEI class codes for one SKU: characters seen in the licensor-portal files (Disney/Lucasfilm/Marvel DCP Vault, Marvel Asgard) listed under FILES USED on its licensing sheet, plus its MG06 property classes. Empty result = answer No. designflow-backend#842.';
 
 revoke all on function plm.disney_dei_classes_for_sku(text, uuid) from public, anon, authenticated;
 grant execute on function plm.disney_dei_classes_for_sku(text, uuid) to service_role;

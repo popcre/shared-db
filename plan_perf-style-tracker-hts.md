@@ -43,6 +43,7 @@ measurably slow for real people:
 Done means: the Master Data screen's count returns in well under a second (today ~3.4 s,
 paid on every sheet open), with **exactly the same number on screen**; and the HTS search either
 gets a proven fix or is closed with a written reason why no safe fix exists.
+Page loading itself has **no proven safe fix** in this plan (§6, §7); do not promise it.
 
 **If a step conflicts with this goal, the goal wins — stop and flag it on #7709.**
 Speed is never worth a changed value on screen, a permission change, or a wrong item match.
@@ -79,7 +80,7 @@ Reproduce (read-only, any role with SELECT):
 
 ### 4. Scope
 
-In: steps 1–6 below.
+In: steps 1, 4, 5 and 6 below (steps 2–3 were dropped after measurement).
 
 **NOT in this plan:**
 - Dropping any of the ~701 "unused" indexes (4.7 GB) or adding indexes on the ~431
@@ -179,6 +180,10 @@ Reason: it changes a number users see; the equality check is a judgment.
 
 1. Pre-check (read-only SQL, production):
    - `select (select count(*) from public.style_tracker_rows) a, (select count(*) from public.style_tracker_rows_with_bridge) b, (select count(*) - count(distinct style_tracker_row_id) from plm.style_tracker_item_bridge) dupes;` → need `a = b` and `dupes = 0`.
+   - Production policy check (read-only): `select policyname, roles, qual from pg_policies
+     where schemaname='public' and tablename='style_tracker_rows' and cmd in ('SELECT','ALL');`
+     must show `{authenticated}` with `qual = true` (it did on 2026-12-14:
+     "Authenticated users read style tracker rows"). Anything narrower: stop and flag.
    - The view is deliberately **not** `security_invoker` (owner rights, bypasses RLS;
      `20260729210000_close_anon_read_leaks_in_public.sql:66-85`), so comparing policies
      always "differs" — do not use that. Instead prove the PopDAM role sees the same count:
@@ -239,9 +244,15 @@ Criteria: a fix is in scope only if it (a) targets the dominant node from step 5
 (b) keeps result ranking identical on the 5 profiled queries plus DesignFlow's HTS test
 suite, (c) needs no new index on `hts_rag_ruling_products` during active ingest, or if it
 does, proves build lock and ingest write cost on preview first. If no fix meets this,
-write "no proven fix" with the reason on #7709 and close the HTS part. Any fix follows
-steps 2–4's pattern (migration + test + preview proof + production proof), or the
-`dflow-ship` route if the change is in DesignFlow code.
+write "no proven fix" with the reason on #7709 and close the HTS part.
+
+Proof recipe for any fix: (1) a new migration with a plain-SQL raising test (§10), or a
+DesignFlow code change shipped via the `dflow-ship` route; (2) on preview, median of 3 runs
+for each of the 5 profiled queries before and after, with identical result lists and order;
+(3) keep the fix only if the main shape (no chapters, no embedding) gets **at least 25 %
+faster** and no profiled query gets slower by more than 10 %; otherwise revert before
+promotion; (4) after promotion, the same 5 queries timed read-only on production,
+recorded in `docs/verification/perf-style-tracker-hts/<UTC>/hts-production-proof.md`.
 
 ### 9b. Helper use
 
@@ -294,8 +305,9 @@ All steps are `lead-only`. Mechanical sub-tasks a helper may do, each with a
 
 ### 13. Definition of done, risks, open questions
 
-Done when: steps 1–6 are ✅ with artifacts; PopDAM change merged and deployed (SHA
-verified on its host); shared-db migration promoted to production; proofs committed;
+Done when: steps 1, 4, 5 and 6 are ✅ with artifacts; PopDAM change merged and deployed
+(SHA verified on its host); **if** step 6 produced a migration, it is promoted to production
+with its proof (step 6 recipe); proofs committed;
 #7709 checklist ticked including "live proof"; this plan's status set to `done`; the
 handoff file removed or marked complete.
 

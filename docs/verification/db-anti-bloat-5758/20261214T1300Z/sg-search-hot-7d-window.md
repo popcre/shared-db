@@ -1,7 +1,7 @@
-# style_guide_search_documents — measured 7-day counter window (#5758 Step 4, #5886)
+# style_guide_search_documents — interim counter reading (#5758 Step 4, #5886)
 
 Read-only production reading by scheduled task `sg-search-hot-gate-decision`
-on 2026-12-14 8:00 AM EST. Project URL: https://qsllyeztdwjgirsysgai.supabase.co
+on 2026-12-14 8:00 AM EST
 (Supabase MCP, read-only user, SELECT only).
 
 The Monday 2026-12-14 db-bloat-weekly report had not posted on #5886 at read
@@ -30,9 +30,11 @@ Threshold (weekly check, plan Step 6): flag only when HOT < 50% **and**
 
 ## Decision
 
-The Codex second opinion's condition (one measured counter window confirming
-the low update rate) is met. The Step 4 HOT ≥ 70% gate for
-`public.style_guide_search_documents` is **retired, confirmed**. Reinstate it
+Confirmation of the Step 4 HOT ≥ 70% gate retirement for
+`public.style_guide_search_documents` remains pending. The interim reading
+ended 14 hours and 13 minutes short of a full seven days. Measure through
+at least 10:13 PM EST on 2026-12-14 before confirming retirement.
+Reinstate it
 only if the weekly check later reports > 0.2 updates/row/day for this table.
 Rationale stays as in
 [`../20261208T0404Z/sg-search-hot-diagnosis.md`](../20261208T0404Z/sg-search-hot-diagnosis.md).

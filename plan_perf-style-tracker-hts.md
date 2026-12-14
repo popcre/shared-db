@@ -8,7 +8,7 @@ read-when: working on style_tracker_rows_with_bridge speed, PopDAM Master Data l
 # Implementation plan — Master Data page and HTS search speed (#7709)
 
 Issue: https://github.com/popcre/shared-db/issues/7709 ·
-Handoff: [HANDOFF.d/20261214T1818Z-edge-dev4-claude-perf-style-tracker-hts.md](HANDOFF.d/20261214T1818Z-edge-dev4-claude-perf-style-tracker-hts.md) ·
+Handoff: retired after #7709 closed (2026-12-14) ·
 Evidence: [measurements.md](docs/verification/perf-style-tracker-hts/20261214T1818Z/measurements.md)
 
 ## STATUS

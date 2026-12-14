@@ -1,4 +1,4 @@
--- Issue #7667 (claim #7684, version 20261225172749).
+-- Issue #7667 (claim #7693, version 20261225180100).
 -- Read-only SELECT and matching SELECT-only RLS policies for
 -- designflow_prod_item_master_grants (inherited by
 -- designflow_prod_item_master_runtime) so designflow-item-master

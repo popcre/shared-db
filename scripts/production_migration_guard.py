@@ -954,7 +954,7 @@ FOREIGN_TARGET_MIGRATIONS = {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",
         "issue": "#7704",
-        "note": "Claim #7704. Licensing-sheet art file names, sandbox half: nullable art_files_used text[] on plm.\"itemAttachment\", the live item file table on the DesignFlow non-production project (popcre/designflow-backend#845). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225181201, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
+        "note": "Claim #7704. Licensing-sheet art file names, sandbox half: nullable art_files_used text[] on plm.\"itemAttachment\", the live item file table on the DesignFlow non-production project (popcre/designflow-backend#845). Its own self-check refuses to run where dflow_prod exists; the production half awaits Uma's written GATEKEEPER rule 1 approval. This is target scope, not retirement.",
     },
     "20261225172649": {
         "target": "designflow-nonprod",

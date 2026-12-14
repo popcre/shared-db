@@ -3,8 +3,9 @@
 -- popcre/designflow-backend#845 (owner approval, Albert 2026-12-14: "Yes,
 -- build it"). On the DesignFlow non-production project the live item file
 -- table is plm."itemAttachment" (config/table-schema-map), not
--- dflow."itemAttachment". Production half: 20261225181201 on
--- dflow_prod."itemAttachment". Same pattern as 20261225172649 (#7677).
+-- dflow."itemAttachment". The production half is deferred until Uma's
+-- written GATEKEEPER rule 1 approval is recorded. Same pattern as
+-- 20261225172649 (#7677).
 --
 -- Objects (this file):
 --   - nullable column art_files_used text[] on plm."itemAttachment"

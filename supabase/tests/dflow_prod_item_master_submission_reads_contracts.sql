@@ -92,32 +92,30 @@ $a$;
 
 do $b$
 declare
-  v_lic_id uuid;
   v_lic_code text;
   v_prop_id uuid;
+  v_prop_code text;
   v_site_prop text;
   v_site_char text;
   v_sg_label text;
 begin
-  -- Seed synthetic rows inside this rolled-back transaction so live RLS reads
-  -- prove non-zero visibility under designflow_prod_item_master_runtime.
-  select id, code into v_lic_id, v_lic_code
-  from core.licensor
-  where code is not null
-  limit 1;
+  -- Reuse an existing seeded (core.property, core.licensor) pair so this test
+  -- never trips the MG05/licensing canonical write guards, then seed synthetic
+  -- rows in core.property_site_path and public.sku_style_guide_links inside
+  -- this rolled-back transaction to prove non-zero RLS visibility under
+  -- designflow_prod_item_master_runtime.
+  select cp.id, cp.code, cl.code
+    into v_prop_id, v_prop_code, v_lic_code
+    from core.property cp
+    inner join core.licensor cl on cl.id = cp.licensor_id
+   where cl.code is not null
+     and cp.code is not null
+   order by (cp.code = 'ZZFXP') desc, cp.id
+   limit 1;
 
-  if v_lic_id is null then
-    if to_regprocedure('public.ci_authorize_licensing_contract_test()') is not null then
-      perform public.ci_authorize_licensing_contract_test();
-    end if;
-    insert into core.licensor (code, name)
-    values ('ZZ7667L', 'ZZ7667 Synthetic Licensor')
-    returning id, code into v_lic_id, v_lic_code;
+  if v_prop_id is null then
+    raise exception 'B0 no seeded core.property / core.licensor pair with non-null codes available';
   end if;
-
-  insert into core.property (licensor_id, code, name)
-  values (v_lic_id, 'ZZ7667P', 'ZZ7667 Synthetic Property')
-  returning id into v_prop_id;
 
   insert into core.property_site_path (
     property_id,
@@ -137,7 +135,7 @@ begin
     'zz-prop-1',
     'ZZ7667 Site Character',
     'zz-char-1',
-    1,
+    999,
     'zz7667 synthetic contract test',
     true
   );
@@ -163,12 +161,7 @@ begin
     1
   );
 
-  begin
-    set local role designflow_prod_item_master_runtime;
-  exception when insufficient_privilege then
-    raise warning 'B NOT EXERCISED: % cannot SET ROLE designflow_prod_item_master_runtime; A-section assertions only', current_user;
-    return;
-  end;
+  set local role designflow_prod_item_master_runtime;
 
   -- Exact join shape executed by designflow-item-master GET /detail/submission-payload/:itemId
   select psp.site_property_name, psp.site_character_name
@@ -177,9 +170,10 @@ begin
     inner join core.property cp on cp.id = psp.property_id
     inner join core.licensor cl on cl.id = cp.licensor_id
    where cl.code = v_lic_code
-     and cp.code = 'ZZ7667P'
+     and cp.code = v_prop_code
      and psp.licensor_site = 'disney_opa'
      and psp.is_current = true
+     and psp.site_property_name = 'ZZ7667 Site Property'
    order by psp.ordinal asc, psp.site_property_name asc, psp.site_character_name asc nulls first
    limit 1;
 

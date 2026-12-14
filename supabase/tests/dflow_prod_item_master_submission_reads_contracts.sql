@@ -1,5 +1,5 @@
--- Contract test for 20261225172749_dflow_prod_item_master_submission_reads.sql
--- (shared-db#7667, claim #7684). Self-contained begin/rollback.
+-- Contract test for 20261225180100_dflow_prod_item_master_submission_reads.sql
+-- (shared-db#7667, claim #7693). Self-contained begin/rollback.
 --
 -- Verifies that designflow_prod_item_master_grants (inherited by
 -- designflow_prod_item_master_runtime) has read-only SELECT and a permissive

@@ -52,12 +52,11 @@ begin
 
   -- Class codes are restricted to the OPA option list.
   begin
-    insert into plm.disney_dei_character_class (dcp_character_id, suggested_classes)
-    values (gen_random_uuid(), array['not_a_class']);
+    insert into plm.disney_dei_character_class (source_table, character_id, character_label, suggested_classes)
+    values ('dcp_character', gen_random_uuid(), 'contract test', array['not_a_class']);
     raise exception 'invalid class accepted';
   exception
     when check_violation then null;
-    when foreign_key_violation then null;
   end;
 
   -- An approved row needs a reviewer and time.

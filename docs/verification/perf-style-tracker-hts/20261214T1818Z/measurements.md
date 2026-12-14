@@ -26,7 +26,7 @@ pgss: the PostgREST select on the view — 18,309 calls, mean 2,511 ms, max 7,99
 | Query (admin role, `explain (analyze, timing off)`) | Rows | Time |
 |---|---|---|
 | `select * … where id = <one id>` | 1 | 10 ms |
-| `select * … where source_sheet='License.Style' order by source_row_number desc offset 1500 limit 4000` | 4,000 | 3,048 ms |
+| `select * … where source_sheet='License.Style' order by source_row_number desc offset 1500 limit 4000` | 4,000 | 3,048 ms (first run, cold cache; warm re-run 1,550 ms, §1b) |
 | `select count(id) … where source_sheet='License.Style'` | 13,173 | 3,446 ms |
 | `select * …` (whole view) | 16,580 | 4,948 ms |
 
@@ -51,7 +51,8 @@ RFQ Memoize node 0.035 ms x 5,500 loops = ~190 ms (~12 %); ERP lateral ~360 ms;
 `style_groups_pkey` lookups 0.138 ms x 5,500 = ~760 ms. First (cold) run of the same query:
 3,048 ms. View column `rfq_groups` is `COALESCE(rfq.rfq_groups, '[]'::jsonb)`.
 `plm.style_tracker_item_bridge_row_unique` is UNIQUE; view `reloptions` is NULL
-(not security_invoker); `has_table_privilege('authenticated','public.style_tracker_rows','select')` = true.
+(not security_invoker); `has_table_privilege('authenticated','public.style_tracker_rows','select')` = true; production
+SELECT policy "Authenticated users read style tracker rows" is `TO authenticated USING (true)`.
 
 ## 2. HTS RAG (`hts_rag` schema)
 

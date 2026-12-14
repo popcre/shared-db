@@ -51,7 +51,7 @@ Speed is never worth a changed value on screen, a permission change, or a wrong 
 ### 2. What these applications are
 
 - **shared-db** (`popcre/shared-db`, this repo): owns the structure of the shared
-  production Supabase Postgres (project ref `qsllyeztdwjgirsysgai`). Structural changes
+  production Supabase Postgres. Structural changes
   are new files in `supabase/migrations/`, rehearsed on the preview project
   (repository variable `PREVIEW_PROJECT_REF`), then promoted to production automatically
   by `shared-supabase-migrations.yml`. Never run ad-hoc SQL against production.
@@ -64,8 +64,8 @@ Speed is never worth a changed value on screen, a permission change, or a wrong 
   branch `develop`): Node API; HTS code under `helpers/hts-rag/`
   (`nearest-product-retrieval.js`). Database role `designflow_hts_alsand_worker`.
   Ship with the `dflow-ship` skill (sandbox branch → `develop` → `main`).
-- **Grafana Cloud** (`mellowgoat2296.grafana.net`, free tier) now scrapes both Supabase
-  projects (main and Oracle). Useful for before/after load graphs; not required.
+- **Grafana Cloud** now scrapes both Supabase projects (main and Oracle).
+  Useful for before/after load graphs; not required.
 
 ### 3. What triggered this work
 
@@ -227,13 +227,21 @@ Reason: needs judgment about representative inputs.
    the way the outer function does (`20261101000005...:149`). Profile the main production
    shape first: **no chapters, no embedding** (`designflow-backend/helpers/hts-rag/nearest-product-retrieval.js:154`).
    For embedding cases, take a stored vector from `hts_rag` (e.g. a ruling product's
-   `phrase_embedding`), never an invented one. Then run
-   `explain (analyze, buffers)` of `hts_rag.hts_rag_search_rulings_pass` and the outer
-   function for 5 real query shapes: with and without `p_chapters`, with and without
+   `phrase_embedding`), never an invented one. In a dedicated preview session with
+   permission to load `auto_explain`, run `LOAD 'auto_explain'`. In a read-only
+   transaction, use `SET LOCAL` to set `auto_explain.log_min_duration = 0`,
+   `auto_explain.log_nested_statements = on`, `auto_explain.log_analyze = on`,
+   `auto_explain.log_buffers = on` and `auto_explain.log_timing = on`.
+   Run `hts_rag.hts_rag_search_rulings` and collect its nested plans, including the
+   statements executed by `hts_rag.hts_rag_search_rulings_pass`, from the preview
+   database logs. Use 5 real query shapes: with and without `p_chapters`, with and without
    `p_query_embedding`, one broad query ("toy"), one narrow ("ceramic mug with decal").
    Take query texts from DesignFlow test fixtures or logs, not invented.
-2. Also profile `hts_rag.hts_rag_nearest_products` and the product FTS statement in
-   `designflow-backend/helpers/hts-rag/nearest-product-retrieval.js:177`.
+2. Capture nested plans for `hts_rag.hts_rag_nearest_products` the same way and use
+   `EXPLAIN (ANALYZE, BUFFERS)` for the standalone product FTS statement in
+   `designflow-backend/helpers/hts-rag/nearest-product-retrieval.js:177`. If nested
+   logging is unavailable or omits a path, explain its underlying SQL statements
+   directly on preview with the same arguments, effective role and function settings.
 3. Record plans and times in `docs/verification/perf-style-tracker-hts/<UTC>/hts-profile.md`.
 4. **You'll know it worked when:** each slow path has a named dominant plan node
    (e.g. "seq scan on X", "ts_rank_cd over N rows") with its share of runtime.
@@ -247,12 +255,19 @@ does, proves build lock and ingest write cost on preview first. If no fix meets 
 write "no proven fix" with the reason on #7709 and close the HTS part.
 
 Proof recipe for any fix: (1) a new migration with a plain-SQL raising test (§10), or a
-DesignFlow code change shipped via the `dflow-ship` route; (2) on preview, median of 3 runs
+DesignFlow code change shipped via the `dflow-ship` route; (2) on preview without
+nested logging, median of 3 runs
 for each of the 5 profiled queries before and after, with identical result lists and order;
 (3) keep the fix only if the main shape (no chapters, no embedding) gets **at least 25 %
 faster** and no profiled query gets slower by more than 10 %; otherwise revert before
-promotion; (4) after promotion, the same 5 queries timed read-only on production,
-recorded in `docs/verification/perf-style-tracker-hts/<UTC>/hts-production-proof.md`.
+promotion; (4) before promotion, have the DesignFlow backend session use its existing
+production HTS connection as `designflow_hts_prod_runtime` to time the 5 search
+cases in a read-only transaction. This role has EXECUTE on the application-facing HTS
+search functions (§12). Repeat after promotion using the same caller, inputs
+(including limits and embeddings), call path and median of 3 runs per case.
+Record both sets of timings in
+`docs/verification/perf-style-tracker-hts/<UTC>/hts-production-proof.md`.
+If the authorized caller cannot capture the baseline, stop before promoting the fix.
 
 ### 9b. Helper use
 
@@ -289,10 +304,13 @@ All steps are `lead-only`. Mechanical sub-tasks a helper may do, each with a
 ### 12. Access and environment
 
 - Supabase MCP (read-only user on production) and the preview lane workflows.
+- Production HTS proof uses the existing DesignFlow backend production connection.
+  The runtime role's search grants are in `20261101000005_hts_rag_ruling_search.sql`
+  and `20261204000400_hts_rag_product_embeddings.sql`.
 - `gh` authenticated as `u2giants` for `popcre/*`.
 - Grafana Cloud connector (read; admin role) for before/after load graphs.
 - Step 5 needs the preview database connection (1Password vault `vibe_coding`, by location
-  only; load the `secrets-to-1password` skill). Nothing else needs a secret.
+  only; load the `secrets-to-1password` skill).
 - A migration (only if step 6 calls for one) must reserve its version per
   `docs/agents/standing-facts.md:41-46` (the tree already holds `20261225...` files; a wall-clock
   timestamp would be backdated), claim its objects on #7709 first

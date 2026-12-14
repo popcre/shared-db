@@ -44,6 +44,15 @@ Plan facts:
   the view count (each base row yields exactly one view row: the bridge has one row per
   style row, `idx_style_tracker_item_bridge_row`, and every lateral is `LIMIT 1`/aggregate).
 
+## 1b. Timed page (timing on), 2026-12-14 ~1:40 PM EST
+
+Same page query with `explain (analyze, costs off, summary)` (warm): 1,550 ms total.
+RFQ Memoize node 0.035 ms x 5,500 loops = ~190 ms (~12 %); ERP lateral ~360 ms;
+`style_groups_pkey` lookups 0.138 ms x 5,500 = ~760 ms. First (cold) run of the same query:
+3,048 ms. View column `rfq_groups` is `COALESCE(rfq.rfq_groups, '[]'::jsonb)`.
+`plm.style_tracker_item_bridge_row_unique` is UNIQUE; view `reloptions` is NULL
+(not security_invoker); `has_table_privilege('authenticated','public.style_tracker_rows','select')` = true.
+
 ## 2. HTS RAG (`hts_rag` schema)
 
 | pgss statement (role) | Calls | Mean | Max |

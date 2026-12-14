@@ -161,6 +161,10 @@ begin
     1
   );
 
+  if not pg_has_role(current_user, 'designflow_prod_item_master_runtime', 'SET') then
+    execute format('grant designflow_prod_item_master_runtime to %I with set true', current_user);
+  end if;
+
   set local role designflow_prod_item_master_runtime;
 
   -- Exact join shape executed by designflow-item-master GET /detail/submission-payload/:itemId

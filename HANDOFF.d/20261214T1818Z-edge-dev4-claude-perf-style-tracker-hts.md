@@ -1,3 +1,9 @@
+---
+issue: 7709
+status: OPEN
+owner: claude/plan-perf-style-tracker-hts
+---
+
 # Handoff — Master Data page and HTS search speed (plan, not started)
 
 Written 2026-12-14 ~1:30 PM EST by Claude (session sweet-williamson-c1486f, machine edge-dev4).

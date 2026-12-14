@@ -12,7 +12,7 @@
 --   - dflow_prod.prod_order_shipment (manual shipment splits under a PO)
 --   - dflow_prod.prod_order_shipment_item (per-SKU quantities in each manual split)
 --   - dflow_prod.prod_order_qc_photo (factory inspection photos tied to a PO / split / SKU)
---   - dflow_prod."Roles" (add 'qc' category and re-parent leaf 'QC' under it;
+--   - dflow_prod."Roles" (add 'quality control' category and re-parent leaf 'QC' under it;
 --     user_roles is untouched so staff holding 'production coordinator' + 'QC'
 --     keep full production access while QC-only users are isolated)
 --
@@ -24,7 +24,7 @@
 --   drop table if exists dflow_prod.prod_order_shipment_item;
 --   drop table if exists dflow_prod.prod_order_shipment;
 --   update dflow_prod."Roles" set parent_id = (select "Id" from dflow_prod."Roles" where "Name" = 'production' and kind = 'category' limit 1) where "Name" = 'QC' and kind = 'leaf';
---   delete from dflow_prod."Roles" where "Name" = 'qc' and kind = 'category';
+--   delete from dflow_prod."Roles" where "Name" = 'quality control' and kind = 'category';
 
 set lock_timeout = '5s';
 set statement_timeout = '2min';
@@ -130,7 +130,8 @@ grant usage, select on sequence
   dflow_prod.prod_order_qc_photo_id_seq
 to designflow_prod_tracking_grants;
 
--- Isolate leaf 'QC' under its own category 'qc' so QC-only users do not inherit
+-- Isolate leaf 'QC' under its own category 'quality control' (distinct
+-- case-insensitive key from leaf 'QC') so QC-only users do not inherit
 -- broad 'production' screens/columns (RFQ, pricing, admin).
 do $$
 declare
@@ -142,12 +143,12 @@ begin
   ) then
     select "Id" into v_qc_cat_id
     from dflow_prod."Roles"
-    where "Name" = 'qc' and kind = 'category'
+    where "Name" = 'quality control' and kind = 'category'
     limit 1;
 
     if v_qc_cat_id is null then
       insert into dflow_prod."Roles" ("Name", kind, parent_id, is_active)
-      values ('qc', 'category', null, true)
+      values ('quality control', 'category', null, true)
       on conflict ("Name") do update
         set kind = 'category', parent_id = null, is_active = true
       returning "Id" into v_qc_cat_id;

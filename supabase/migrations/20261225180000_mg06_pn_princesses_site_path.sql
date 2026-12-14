@@ -23,6 +23,6 @@ begin
 
   select count(*) into v_bad from core.property_site_path
    where property_id = v_pn and licensor_site = 'disney_opa' and is_current;
-  if v_bad > 1 then raise exception 'PN: % current Disney paths', v_bad; end if;
+  if v_bad <> 1 then raise exception 'PN: expected one current Disney path, found %', v_bad; end if;
 end
 $mg06_pn$;

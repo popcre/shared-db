@@ -17,9 +17,9 @@ Evidence: [measurements.md](docs/verification/perf-style-tracker-hts/20261214T18
 |---|---|---|
 | 0. Plan + measurements merged | ⬜ open (2026-12-14) | — |
 | 1. PopDAM row count from base table | ⬜ open | — |
-| 2. View: RFQ lookup keyed on the normalized code | ⬜ open | — |
-| 3. Preview rehearsal + timing proof of step 2 | ⬜ open | — |
-| 4. Production live proof of steps 1–2 | ⬜ open | — |
+| 2. ~~View RFQ re-key~~ — dropped 2026-12-14 | ✅ decided | timed share ≈ 12 % of a page ([measurements.md §1b](docs/verification/perf-style-tracker-hts/20261214T1818Z/measurements.md)); below the 25 % bar; see §7 |
+| 3. ~~Preview proof of step 2~~ — dropped with step 2 | ✅ decided | same as step 2 |
+| 4. Production live proof of step 1 | ⬜ open | — |
 | 5. HTS search profiling on preview | ⬜ open | — |
 | 6. HTS fix decision (fix, or close as "no proven fix") | ⬜ open | — |
 
@@ -40,8 +40,8 @@ measurably slow for real people:
 - **DesignFlow HTS ruling search** (customs tariff-ruling lookup). It averages 0.9–1.4 s
   and sometimes takes 57–70 s.
 
-Done means: the Master Data screen's count returns in well under a second and its pages
-are clearly faster, with **exactly the same data on screen**; and the HTS search either
+Done means: the Master Data screen's count returns in well under a second (today ~3.4 s,
+paid on every sheet open), with **exactly the same number on screen**; and the HTS search either
 gets a proven fix or is closed with a written reason why no safe fix exists.
 
 **If a step conflicts with this goal, the goal wins — stop and flag it on #7709.**
@@ -85,6 +85,7 @@ In: steps 1–6 below.
 - Dropping any of the ~701 "unused" indexes (4.7 GB) or adding indexes on the ~431
   unindexed foreign keys. Rejected; see §7.
 - Changing the **ERP item lateral** inside the view (the `... LIMIT 1) erp ON (true)` part).
+- Changing the view at all (the RFQ re-key was measured and dropped; §7).
 - Vacuum or autovacuum tuning; realtime publication changes; RLS policy rewrites
   (202 `multiple_permissive_policies`, 47 `auth_rls_initplan` advisor findings).
 - The Grafana exporter scrape errors (they follow database load; see evidence §3).
@@ -119,14 +120,18 @@ In: steps 1–6 below.
    column of it is used. The view returns exactly one row per `public.style_tracker_rows`
    row (bridge: 16,580 rows, 16,580 distinct `style_tracker_row_id`; every lateral is
    `LIMIT 1` or an aggregate), so counting the base table gives the same number.
-   **Caveat:** `idx_style_tracker_item_bridge_row` is not UNIQUE; equality holds by data,
-   not by constraint. Step 1 must re-check it.
-2. **Each page is slow partly because the RFQ lateral cannot be cached.** Postgres wraps
-   it in Memoize keyed on `r.row_data` — the whole jsonb row — so every row is a cache miss
-   (page: 0 hits / 5,500 misses). Only 477 of 5,500 page rows (2,934 of 16,580 overall) have an
-   `rfq_code`, so almost all of that work is overhead for rows that return NULL.
-3. **The ERP lateral is the other big per-row cost** (5,500 loops on a page). It is
-   deliberately left alone (§7).
+   This is also enforced: `plm.style_tracker_item_bridge_row_unique` is a UNIQUE index
+   (checked 2026-12-14 via `pg_index.indisunique`).
+2. **The RFQ lateral cannot be cached** (Memoize keyed on the whole `r.row_data` jsonb;
+   page: 0 hits / 5,500 misses) — but **timed**, it costs only ~0.035 ms x 5,500 = ~190 ms of a
+   1,550 ms warm page (~12 %). Not worth a view rewrite (§7).
+3. **Page time is mostly per-row lookups and cold reads:** warm page 1,550 ms vs 3,048 ms on
+   the first run; the ERP lateral ~360 ms; `style_groups` pkey lookups ~760 ms in the warm
+   run (0.138 ms each, likely cache misses; the table is only 18 MB). None is a proven,
+   safe fix today; the ERP lateral is deliberately left alone (§7).
+   **`rfq_groups` is never NULL:** the view returns `COALESCE(rfq.rfq_groups, '[]'::jsonb)`
+   (`supabase/migrations/20261029162652_masterdata_view_indexed_erp_identity.sql:74`; NULL is
+   forbidden by `20260802194000_fix_style_tracker_rfq_groups_timeout.sql`).
 4. **HTS:** the phrase-only statement (`to_tsvector($3, p.plain_phrase)`, 1,042 calls,
    2.4 s mean, role `designflow_hts_alsand_worker`) is retired — no current code has it and
    its call count stopped moving. The live slow paths are `hts_rag.hts_rag_search_rulings`
@@ -143,6 +148,8 @@ In: steps 1–6 below.
 | Vacuum `asset_tags` / `asset_effective_tags` / `coldlion.change_log` | All under the 20 % autovacuum threshold; no blocker; autovacuum will run. |
 | Make PopDAM page the screen | It already pages (`fetchRowsPage`, 1,000 + 500 then 4,000). |
 | Rewrite the ERP lateral set-wise | Codex 2026-12-14: risks the ERP identity precedence (division-code match, `source_id`, `id` order; legacy identity rules in `20261029162652_masterdata_view_indexed_erp_identity.sql`) and the fast single-row read. Not in scope. |
+| Re-key the RFQ lateral on a normalized code (Codex 2026-12-14 first choice) | Timed with `explain analyze` (timing on) 2026-12-14: ~190 ms of a 1,550 ms page (~12 %), below the 25 % bar. It would also have to rewrite the contract test `supabase/tests/style_tracker_rfq_lookup_index_predicate.sql` (requires an `Index Cond` on `upper(trim(... rfq_code))`), and the CI view reads `dflow."RFQItem"` while production reads `dflow_prod` (GLM-5.4 review). Cost exceeds benefit. |
+| Pre-aggregate RFQ groups and join (old design) | Already tried and removed: `20260731230000_style_tracker_rows_rfq_groups.sql` made the first 1,000-row request time out in production (`20260802194000`). |
 | GIN index on `to_tsvector('english', plain_phrase)` | The only caller of that expression is retired. Also, a cast alone would not make PostgREST/driver generic plans use a partial expression index; constants must match. |
 | Count via `count: "estimated"` or `planned` in PopDAM | Changes the number shown on screen; the goal forbids that. |
 
@@ -151,20 +158,19 @@ In: steps 1–6 below.
 Locked (2026-12-14, Claude after two Codex reviews; do not relitigate):
 - L1. Fix only measured problems; every fix ships with before/after timing.
 - L2. The view's output (columns, types, values, row count, order) must stay identical.
-- L3. The ERP lateral is not touched.
+- L3. The ERP lateral is not touched; the view is not changed in this plan.
 - L4. No new indexes and no index drops in this plan.
 - L5. Structural changes go through shared-db migrations + preview rehearsal + automatic
   promotion; app changes go through each app's own route.
 
 Open (implementer judges, criteria given in the step):
-- O1. The exact SQL form of the RFQ fix (step 2).
 - O2. Whether HTS gets a fix at all (step 6).
 
 ---
 
 ## Part 3 — How to build it
 
-Phases: **A** = steps 1–4 (Master Data). **B** = steps 5–6 (HTS). A and B are
+Phases: **A** = steps 1 and 4 (Master Data). **B** = steps 5–6 (HTS). A and B are
 independent and may run in parallel sessions. Context cut point: between A and B.
 
 ### Step 1 — PopDAM counts the base table (PopDAM repo) — `lead-only`
@@ -173,10 +179,15 @@ Reason: it changes a number users see; the equality check is a judgment.
 
 1. Pre-check (read-only SQL, production):
    - `select (select count(*) from public.style_tracker_rows) a, (select count(*) from public.style_tracker_rows_with_bridge) b, (select count(*) - count(distinct style_tracker_row_id) from plm.style_tracker_item_bridge) dupes;` → need `a = b` and `dupes = 0`.
-   - Confirm the signed-in PopDAM role can read `public.style_tracker_rows` with the same
-     row visibility as the view: compare `relrowsecurity`, policies (`pg_policies` for both
-     relations) and the view's `security_invoker` option (`select reloptions from pg_class where oid='public.style_tracker_rows_with_bridge'::regclass`).
-     If visibility differs, **stop and flag on #7709** (do not change RLS).
+   - The view is deliberately **not** `security_invoker` (owner rights, bypasses RLS;
+     `20260729210000_close_anon_read_leaks_in_public.sql:66-85`), so comparing policies
+     always "differs" — do not use that. Instead prove the PopDAM role sees the same count:
+     `has_table_privilege('authenticated','public.style_tracker_rows','select')` must be true
+     (it was on 2026-12-14; grant in `20261009073649_popdam_orderlist_sheets_integration.sql:11`),
+     and on **preview** run, inside a rolled-back transaction,
+     `set local role authenticated; set local request.jwt.claims = '<claims of a real PopDAM user>';`
+     then count both relations per `source_sheet` (pattern in `20260729210000...sql:196-198`).
+     Counts must be equal for every sheet. If not, **stop and flag on #7709** (do not change RLS).
 2. Edit `src/pages/styles/api.ts` `fetchCount`: `.from("style_tracker_rows")` instead of
    the view; keep `select("id", { count: "exact", head: true })` and `.eq("source_sheet", sourceSheet)`.
    Add a one-line comment: the view is one row per base row; counting the base table avoids
@@ -186,66 +197,32 @@ Reason: it changes a number users see; the equality check is a judgment.
    the License.Style sheet shows 13,173-ish (the current production count) and the network
    request for the count returns in < 300 ms (browser devtools or Grafana).
 
-### Step 2 — View migration: RFQ lookup keyed on the normalized code (shared-db) — `lead-only`
+### Steps 2–3 — dropped
 
-Reason: it rewrites a production view used by several screens; L2 must be proven.
+Measured and rejected on 2026-12-14 (§6 item 2, §7). Do not implement.
 
-1. New migration `supabase/migrations/<UTC timestamp>_style_tracker_view_rfq_key_memo.sql`.
-   Follow the pattern of `20261225120502_c4_retire_dam_legacy_lists.sql`: read
-   `pg_get_viewdef`, replace exactly the RFQ lateral text, assert the replacement matched
-   **exactly once** (raise otherwise), recreate the view with the same options and grants.
-2. Intent: the RFQ lookup must depend only on the normalized code, not the whole jsonb,
-   and rows with no code must skip the lookup cheaply. Two acceptable forms (O1):
-   - **(a)** add `LEFT JOIN LATERAL (SELECT NULLIF(upper(TRIM(BOTH FROM r.row_data ->> 'rfq_code')), '') AS rfq_key) rk ON true`
-     before the RFQ lateral, and make the RFQ lateral filter on `upper(TRIM(BOTH FROM i."rfqItem_style_number")) = rk.rfq_key`
-     (so Memoize keys on a short text that is NULL for ~82 % of rows); or
-   - **(b)** pre-aggregate RFQ groups per normalized style number in a subquery over
-     `dflow_prod."RFQItem"` (7,533 rows) and LEFT JOIN it on the key.
-   Choose the one with the lower page time in step 3; prefer (a) if within 10 %, because
-   it is the smaller change. Keep `rfq_groups` NULL (not `[]`) when there is no code or no
-   match, exactly as today. Keep the partial-index conditions so
-   `idx_dflow_prod_rfqitem_style_number_normalized` is still used.
-3. pgTAP test `supabase/tests/<n>_style_tracker_view_rfq_key.test.sql` (match the naming
-   of neighboring files in `supabase/tests/`):
-   - view column list and types unchanged (compare to a list captured before the change);
-   - a row with `rfq_code` matching two RFQ groups returns both, newest first;
-   - a row with `rfq_code` `'  abc '` matches style number `'ABC'` (trim + upper);
-   - a row with empty / whitespace / missing `rfq_code` returns `rfq_groups IS NULL`;
-   - a row whose code matches nothing returns NULL.
-4. **You'll know it worked when:** `supabase/tests` passes in CI ("supabase/tests against an
-   ephemeral database") and `SQL migration guards` is green.
+### Step 4 — Production live proof of step 1 — `lead-only`
 
-### Step 3 — Preview rehearsal and proof — `lead-only`
-
-Reason: live-proof judgment.
-
-1. Before applying on preview, capture on preview:
-   `create temp table before_v as select * from public.style_tracker_rows_with_bridge;`
-   (or export `md5(string_agg(t::text, '' order by id))` per `source_sheet`).
-2. Let the normal lane apply the migration to preview (see `docs/agents/current-workflow.md`).
-3. After: the same checksum per `source_sheet` must be identical; row counts identical.
-4. Timing on preview, 3 runs each, report the median:
-   page query (`... where source_sheet='License.Style' order by source_row_number desc offset 1500 limit 4000`)
-   and single-row query (`where id = ...`).
-5. **You'll know it worked when:** checksums match exactly and the page median drops
-   (target: at least 25 % faster; if under 10 %, stop and flag — the change is not worth
-   it, revert the PR before promotion). Single-row read stays under 50 ms. Write the
-   numbers to `docs/verification/perf-style-tracker-hts/<UTC>/preview-proof.md`.
-
-### Step 4 — Production live proof (steps 1 + 2) — `lead-only`
-
-After automatic promotion and PopDAM deploy: re-run the evidence-file queries read-only
-on production; record count and page times; open the Master Data screen in the browser,
-check the License.Style sheet loads with the same count and an RFQ group still shows on a
-row that has one. Record in `docs/verification/perf-style-tracker-hts/<UTC>/production-proof.md`
+After PopDAM deploys: open the Master Data screen in the browser, check every sheet shows
+the same count as before (record before-numbers first), and that the count request returns
+in < 300 ms (devtools network panel). Record in `docs/verification/perf-style-tracker-hts/<UTC>/production-proof.md`
 and tick the #7709 checklist.
 
 ### Step 5 — HTS profiling on preview — `lead-only`
 
 Reason: needs judgment about representative inputs.
 
-1. On the **preview** project, as a role that can execute `hts_rag.*` (the migration
-   owner role used by the preview lane; never production writes), run
+0. Access: the read-only MCP cannot reach preview (`docs/agents/standing-facts.md:53-55`).
+   Use the preview database connection from 1Password vault `vibe_coding`
+   (search "preview" + "shared supabase"; never print it) with `psql`. Profiling as the owner
+   role is representative: the functions are `SECURITY DEFINER`, `STABLE`
+   (`20261101000005...:140-143`).
+1. First run `select extensions.similarity('a','a');` in the session (the pass function's
+   pinned trigram setting errors otherwise; `20261225152605...:7-9,56`). Build the `tsquery`
+   the way the outer function does (`20261101000005...:149`). Profile the main production
+   shape first: **no chapters, no embedding** (`designflow-backend/helpers/hts-rag/nearest-product-retrieval.js:154`).
+   For embedding cases, take a stored vector from `hts_rag` (e.g. a ruling product's
+   `phrase_embedding`), never an invented one. Then run
    `explain (analyze, buffers)` of `hts_rag.hts_rag_search_rulings_pass` and the outer
    function for 5 real query shapes: with and without `p_chapters`, with and without
    `p_query_embedding`, one broad query ("toy"), one narrow ("ceramic mug with decal").
@@ -272,11 +249,14 @@ All steps are `lead-only`. Mechanical sub-tasks a helper may do, each with a
 **stop-and-ask trigger**:
 - Copy the evidence-file SQL into the proof files and run it read-only, returning raw output
   — stop and ask if any number differs from the evidence file by more than 20 %.
-- Scaffold the pgTAP file from a neighboring test — stop and ask before choosing fixture data.
 
 ### 10. Tests required
 
-- New: `supabase/tests/<n>_style_tracker_view_rfq_key.test.sql` (five cases in step 2.3).
+- No new database test in phase A (no migration). If step 6 adds a migration, its test is a
+  plain SQL script under `supabase/tests/` that raises on failure (`do $$ ... raise exception`),
+  like `supabase/tests/style_tracker_rfq_lookup_index_predicate.sql` — this repo has no pgTAP;
+  CI runs each file with `psql -v ON_ERROR_STOP=1` (`.github/workflows/database-contract-tests.yml`).
+- PopDAM: a unit test that `fetchCount` queries `style_tracker_rows` with the `source_sheet` filter.
 - Existing that must stay green: the full `supabase/tests` suite; `SQL migration guards`;
   PopDAM's own test/typecheck command (from its `AGENTS.md`); DesignFlow HTS tests if step 6 changes code.
 
@@ -300,7 +280,13 @@ All steps are `lead-only`. Mechanical sub-tasks a helper may do, each with a
 - Supabase MCP (read-only user on production) and the preview lane workflows.
 - `gh` authenticated as `u2giants` for `popcre/*`.
 - Grafana Cloud connector (read; admin role) for before/after load graphs.
-- No secrets are needed by this plan; any credential lives in 1Password vault `vibe_coding`.
+- Step 5 needs the preview database connection (1Password vault `vibe_coding`, by location
+  only; load the `secrets-to-1password` skill). Nothing else needs a secret.
+- A migration (only if step 6 calls for one) must reserve its version per
+  `docs/agents/standing-facts.md:41-46` (the tree already holds `20261225...` files; a wall-clock
+  timestamp would be backdated), claim its objects on #7709 first
+  (`docs/agents/current-workflow.md:77-79`), and keep schema names out of text anchors
+  (CI uses `dflow`, production `dflow_prod`).
 
 ---
 
@@ -313,17 +299,20 @@ verified on its host); shared-db migration promoted to production; proofs commit
 #7709 checklist ticked including "live proof"; this plan's status set to `done`; the
 handoff file removed or marked complete.
 
-Risks: (1) count drift if the bridge ever gets duplicate rows — step 1 pre-check, and a
-duplicate would already show as duplicate grid rows today; (2) RFQ output change — guarded by
-checksum proof and pgTAP; (3) preview data smaller than production → timing gain may differ;
-production proof in step 4 is the real gate.
+Risks: (1) the count differs for a user because the view and table have different access
+rules — guarded by the role-exercised count in step 1; (2) preview data is smaller than
+production, so HTS timings there may differ — say so in the profile and confirm any fix on
+production in its own live proof.
 
 Open: whether HTS has a safe fix (step 6).
 
 ### Self-audit (2026-12-14)
 
 1. *Could a fresh session execute this without asking?* Yes — goal §1, apps and paths §2,
-   exact current SQL §5, root cause with numbers §6, each step names files, SQL and a gate §9.
+   current code §5, measured causes §6, each step names files, SQL, access and a gate §9, §12.
+   Re-audited after the GLM-5.4 review (2026-12-14): its four blocking findings are resolved by
+   dropping steps 2–3 (RFQ share measured at ~12 %), the `[]` fact (§6), the plain-SQL test
+   rule (§10) and the preview access note (§12).
 2. *Does it carry the background, including what was ruled out?* Yes — §3 trigger, §7 table
    of seven rejected approaches with reasons, §8 locked decisions.
 3. *Is the goal clear enough to steer when a step is wrong?* Yes — §1 states "same data, faster;
@@ -343,6 +332,6 @@ for Mimo Pro. Never a full-strength model. Give it only the sub-tasks in plan §
 rules: return finished work or an evidenced blocker; no design decisions; no merges or posts;
 ask you when a stop-and-ask trigger fires; taken back after 30 minutes stuck.
 Rules: https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
-You check yourself: step 1 pre-check, step 3 checksums and timings, step 4 production proof,
+You check yourself: step 1 pre-check, step 4 production proof, step 5 profiles,
 step 6 decision. Update the STATUS table with an artifact for every ✅.
 ```

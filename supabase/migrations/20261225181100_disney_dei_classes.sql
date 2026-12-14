@@ -191,8 +191,8 @@ grant execute on function plm.disney_dei_classes_for_sku(text, uuid) to service_
 do $grants$
 begin
   if exists (select 1 from pg_roles where rolname = 'designflow_prod_item_master_grants') then
-    execute 'grant usage on schema plm to designflow_prod_item_master_grants';
-    execute 'grant execute on function plm.disney_dei_classes_for_sku(text, uuid) to designflow_prod_item_master_grants';
+    grant usage on schema plm to designflow_prod_item_master_grants;
+    grant execute on function plm.disney_dei_classes_for_sku(text, uuid) to designflow_prod_item_master_grants;
   end if;
 end
 $grants$;

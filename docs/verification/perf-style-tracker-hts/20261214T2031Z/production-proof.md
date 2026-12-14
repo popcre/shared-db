@@ -26,7 +26,7 @@ Deploy workflow: https://github.com/u2giants/popdam3/actions/runs/49384408700 (`
 
 ### Preview (`PREVIEW_PROJECT_REF`, rolled-back transaction as `authenticated` with PopDAM user JWT claims)
 
-Executed inside `BEGIN; SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims = '{"sub":"43ff4cad-9d86-45e0-ba62-a0cf67d8b532","role":"authenticated","email":"ai-admin@designflow.app"}'; ... ROLLBACK;`:
+Executed inside `BEGIN; SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims = '{"sub":"43ff4cad-9d86-45e0-ba62-a0cf67d8b532","role":"authenticated"}'; ... ROLLBACK;` (PopDAM administrator test profile UUID):
 
 | `source_sheet` | `style_tracker_rows` | `style_tracker_rows_with_bridge` | Equal |
 |---|---:|---:|:---:|
@@ -42,7 +42,7 @@ Executed inside `BEGIN; SET LOCAL ROLE authenticated; SET LOCAL request.jwt.clai
 
 Measured in headless Chromium navigating to `https://dam.designflow.app/styles`, recording the exact `HEAD` PostgREST count request (`select=id`, `count=exact`, `head=true`) and the displayed Master Data row-count status banner for both sheets (`Licensed` = `License.Style`, `Generic` = `Generic.Style`).
 
-### Before deploy (`a322e9b`, 3:20 PM EST, `ai-admin@designflow.app`)
+### Before deploy (`a322e9b`, 3:20 PM EST, administrator test login `43ff4cad-9d86-45e0-ba62-a0cf67d8b532`)
 
 Request path: `HEAD /rest/v1/style_tracker_rows_with_bridge?select=id&source_sheet=eq.<sheet>`
 
@@ -55,7 +55,7 @@ Request path: `HEAD /rest/v1/style_tracker_rows_with_bridge?select=id&source_she
 
 Request path: `HEAD /rest/v1/style_tracker_rows?select=id&source_sheet=eq.<sheet>`
 
-#### Administrator login (`ai-admin@designflow.app`, quiet 3-run pass, 3:31 PM EST)
+#### Administrator test login (`43ff4cad-9d86-45e0-ba62-a0cf67d8b532`, quiet 3-run pass, 3:31 PM EST)
 
 | Sheet | Displayed count | Content-Range | Run 1 (ms) | Run 2 (ms) | Run 3 (ms) | Median (ms) |
 |---|---:|---|---:|---:|---:|---:|
@@ -64,7 +64,7 @@ Request path: `HEAD /rest/v1/style_tracker_rows?select=id&source_sheet=eq.<sheet
 
 *(Initial cold post-deploy pass at 3:29 PM EST during parallel viewer run recorded 1,330.9 / 78.0 / 209.5 ms for `License.Style` and 434.0 / 48.9 / 111.3 ms for `Generic.Style`, with identical counts 13,173 and 3,407.)*
 
-#### Viewer login (`ai-viewer@designflow.app`, 3:30 PM EST)
+#### Viewer test login (PopDAM viewer tier, 3:30 PM EST)
 
 | Sheet | Displayed count | Content-Range | Run 1 (ms) | Run 2 (ms) | Run 3 (ms) | Median (ms) |
 |---|---:|---|---:|---:|---:|---:|

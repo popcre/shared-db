@@ -7,11 +7,10 @@
 -- Four new core tables. The app inserts quoted camelCase names. No change to
 -- merchGroup or email_logs.
 --
--- merch_group_id points at whichever merchGroup this database actually uses:
--- dflow_prod."merchGroup" where that table exists (preview and production),
--- otherwise dflow."merchGroup" (DesignFlow sandbox). Where neither exists the
--- column stays, with no foreign key.
--- email_log_id points at app.email_logs only when that table exists.
+-- merch_group_id holds the DesignFlow merchGroup mg_id with no foreign key:
+-- a core table must not depend on the retiring dflow/dflow_prod schemas, and
+-- core.merch_group uses uuid keys. The app validates the id.
+-- email_log_id references app.email_logs, which shared-db creates everywhere.
 --
 -- Sandbox services connect as the table owner, so they need no grant.
 -- Where designflow_prod_backend_grants exists it receives select, insert,
@@ -106,32 +105,12 @@ create index "mgCodeRequest_email_log_id_idx"
 create index "mgCodeRequestComment_email_log_id_idx"
   on core."mgCodeRequestComment" (email_log_id);
 
-do $merch$
-begin
-  if to_regclass('dflow_prod."merchGroup"') is not null then
-    alter table core."mgCodeRequestCode"
-      add constraint "mgCodeRequestCode_merch_group_id_fkey"
-      foreign key (merch_group_id) references dflow_prod."merchGroup" (mg_id);
-  elsif to_regclass('dflow."merchGroup"') is not null then
-    alter table core."mgCodeRequestCode"
-      add constraint "mgCodeRequestCode_merch_group_id_fkey"
-      foreign key (merch_group_id) references dflow."merchGroup" (mg_id);
-  end if;
-end
-$merch$;
-
-do $mail$
-begin
-  if to_regclass('app.email_logs') is not null then
-    alter table core."mgCodeRequest"
-      add constraint "mgCodeRequest_email_log_id_fkey"
-      foreign key (email_log_id) references app.email_logs (id);
-    alter table core."mgCodeRequestComment"
-      add constraint "mgCodeRequestComment_email_log_id_fkey"
-      foreign key (email_log_id) references app.email_logs (id);
-  end if;
-end
-$mail$;
+alter table core."mgCodeRequest"
+  add constraint "mgCodeRequest_email_log_id_fkey"
+  foreign key (email_log_id) references app.email_logs (id);
+alter table core."mgCodeRequestComment"
+  add constraint "mgCodeRequestComment_email_log_id_fkey"
+  foreign key (email_log_id) references app.email_logs (id);
 
 revoke all on table core."mgCodeRequest" from public, anon, authenticated;
 revoke all on table core."mgCodeRequestDivision" from public, anon, authenticated;

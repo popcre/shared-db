@@ -9,8 +9,8 @@
 -- Static statements only. dflow_prod is only read (SHARE lock for the copy, milliseconds).
 --
 -- Fail-closed: aborts before any change if the two copies' columns differ in name or type;
--- aborts after the copy unless each table's row count and md5 over all rows (explicit column
--- list, sorted) match dflow_prod. Identity sequences restart past both max(id) and the
+-- per-table row count and md5 parity with dflow_prod is checked read-only right after the
+-- apply (data reads stay out of the apply transaction, #1285); the switch waits on it. Identity sequences restart past both max(id) and the
 -- dflow_prod sequence position, so no id dflow_prod ever issued is reused.
 -- Write freeze: in the same transaction, INSERT/UPDATE/DELETE on the 12 dflow_prod tables is
 -- revoked from the four designflow_prod_*_grants roles (SELECT kept), so a service not yet
@@ -102,83 +102,6 @@ insert into plm."UDFQuery" ("UDFQuery_id", "UDFQuery_column_name", "UDFQuery_con
 delete from plm."UDFTable";
 insert into plm."UDFTable" ("UDFTable_id", "UDFTable_name", "UDFTable_primary_id", "UDFElement_id_fk", "UDFTable_associate_type", "UDFComponent_id_fk", "UDFTable_foreignKey", "UDFTable_targetKey", "UDFTable_query_id_fk", container_id, nickname)
   select "UDFTable_id", "UDFTable_name", "UDFTable_primary_id", "UDFElement_id_fk", "UDFTable_associate_type", "UDFComponent_id_fk", "UDFTable_foreignKey", "UDFTable_targetKey", "UDFTable_query_id_fk", container_id, nickname from dflow_prod."UDFTable";
-
-do $verify$
-begin
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, col_id, col_access_level, access, grid_id from dflow_prod."GridAccessLevel") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, col_id, col_access_level, access, grid_id from plm."GridAccessLevel") x)
-  then raise exception '#4251: GridAccessLevel differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, field, filter, hide, "cellRenderer", "checkboxSelection", "rowDrag", "rowGroup", width, col_pinned, col_order, user_id_fk, layout_name, "GridLayout_id_fk", grid_id, std_prod_id_fk, "columnGroupShow", "headerName", factory_id_fk from dflow_prod."GridChildrenLayout") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, field, filter, hide, "cellRenderer", "checkboxSelection", "rowDrag", "rowGroup", width, col_pinned, col_order, user_id_fk, layout_name, "GridLayout_id_fk", grid_id, std_prod_id_fk, "columnGroupShow", "headerName", factory_id_fk from plm."GridChildrenLayout") x)
-  then raise exception '#4251: GridChildrenLayout differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, field, layout_name, user_id_fk, col_order, hide, "cellRenderer", "checkboxSelection", "rowDrag", "rowGroup", width, col_pinned, "GridLayout_id_fk", grid_id, std_prod_id_fk, "columnGroupShow", "headerName", factory_id_fk, filter from dflow_prod."GridChildrenLayoutOrder") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, field, layout_name, user_id_fk, col_order, hide, "cellRenderer", "checkboxSelection", "rowDrag", "rowGroup", width, col_pinned, "GridLayout_id_fk", grid_id, std_prod_id_fk, "columnGroupShow", "headerName", factory_id_fk, filter from plm."GridChildrenLayoutOrder") x)
-  then raise exception '#4251: GridChildrenLayoutOrder differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, field, filter, hide, "cellRenderer", "checkboxSelection", "rowDrag", "rowGroup", width, "companyCode_name", "divisionCode_name", col_pinned, col_order, user_id_fk, layout_name, col_id, grid_id, "headerName", std_prod_id_fk, editable, "cellEditor" from dflow_prod."GridLayout") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, field, filter, hide, "cellRenderer", "checkboxSelection", "rowDrag", "rowGroup", width, "companyCode_name", "divisionCode_name", col_pinned, col_order, user_id_fk, layout_name, col_id, grid_id, "headerName", std_prod_id_fk, editable, "cellEditor" from plm."GridLayout") x)
-  then raise exception '#4251: GridLayout differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, user_id_fk, grid_id, view_name, column_state, filter_model, created_at, updated_at, is_default, column_group_state from dflow_prod."GridViewState") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, user_id_fk, grid_id, view_name, column_state, filter_model, created_at, updated_at, is_default, column_group_state from plm."GridViewState") x)
-  then raise exception '#4251: GridViewState differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, grid_type, row_id, col_id, note_text, note_author, note_read_only, created_at, updated_at, note_author_user_id from dflow_prod.grid_cell_notes) x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select id, grid_type, row_id, col_id, note_text, note_author, note_read_only, created_at, updated_at, note_author_user_id from plm.grid_cell_notes) x)
-  then raise exception '#4251: grid_cell_notes differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFComponent_id", "UDFComponent_name" from dflow_prod."UDFComponent") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFComponent_id", "UDFComponent_name" from plm."UDFComponent") x)
-  then raise exception '#4251: UDFComponent differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFElement_id", "UDFElement_display_name", "UDFElement_layer", "UDFElement_visibility", "UDFElement_width", "UDFElement_height", "UDFElement_data_key", "UDFGroup_id_fk", "UDFElement_component_id_fk", "UDFElement_type_id_fk", "UDFElement_table_id_fk" from dflow_prod."UDFElement") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFElement_id", "UDFElement_display_name", "UDFElement_layer", "UDFElement_visibility", "UDFElement_width", "UDFElement_height", "UDFElement_data_key", "UDFGroup_id_fk", "UDFElement_component_id_fk", "UDFElement_type_id_fk", "UDFElement_table_id_fk" from plm."UDFElement") x)
-  then raise exception '#4251: UDFElement differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFElementType_id", "UDFElementType_name" from dflow_prod."UDFElementType") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFElementType_id", "UDFElementType_name" from plm."UDFElementType") x)
-  then raise exception '#4251: UDFElementType differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFGroup_id", "UDFGroup_name", "UDFGroup_layer" from dflow_prod."UDFGroup") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFGroup_id", "UDFGroup_name", "UDFGroup_layer" from plm."UDFGroup") x)
-  then raise exception '#4251: UDFGroup differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFQuery_id", "UDFQuery_column_name", "UDFQuery_condition" from dflow_prod."UDFQuery") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFQuery_id", "UDFQuery_column_name", "UDFQuery_condition" from plm."UDFQuery") x)
-  then raise exception '#4251: UDFQuery differs after copy'; end if;
-  if (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFTable_id", "UDFTable_name", "UDFTable_primary_id", "UDFElement_id_fk", "UDFTable_associate_type", "UDFComponent_id_fk", "UDFTable_foreignKey", "UDFTable_targetKey", "UDFTable_query_id_fk", container_id, nickname from dflow_prod."UDFTable") x)
-     is distinct from
-     (select count(*)::text || md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-      from (select "UDFTable_id", "UDFTable_name", "UDFTable_primary_id", "UDFElement_id_fk", "UDFTable_associate_type", "UDFComponent_id_fk", "UDFTable_foreignKey", "UDFTable_targetKey", "UDFTable_query_id_fk", container_id, nickname from plm."UDFTable") x)
-  then raise exception '#4251: UDFTable differs after copy'; end if;
-end
-$verify$;
 
 select setval(pg_get_serial_sequence('plm."GridAccessLevel"', 'id'),
   greatest((select coalesce(max("id"), 0) from plm."GridAccessLevel"),

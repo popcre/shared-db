@@ -4239,6 +4239,18 @@ class ForeignTargetScopeTest(unittest.TestCase):
     # ordinary pending work rather than `base-absent` for an unrelated reason.
     IN_SCOPE_APPLIED = {"20260816110750", "20260909220101"}
 
+    def test_qc_company_migrations_follow_their_original_tables(self):
+        paths = local_migrations(REPO)
+        for version, base, target in (
+            ("20261225192800", "20261225182200", "designflow-nonprod"),
+            ("20261225192801", "20261225182201", "production"),
+        ):
+            self.assertEqual(classify_pending_version(version, set(), REPO, paths, target)["kind"], "base-absent")
+            self.assertEqual(classify_pending_version(version, {base}, REPO, paths, target)["kind"], "genuinely-pending")
+        for target in ("production", "preview"):
+            with self.assertRaises(GuardError):
+                parse_allowlist("20261225192800", target=target)
+
     def test_2508_exact_sandbox_chain_does_not_hide_shared_pending_work(self):
         paths = local_migrations(REPO)
         versions = ("20261002135053", "20261002224215", "20261006164244", "20261009170724")

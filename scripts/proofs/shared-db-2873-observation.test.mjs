@@ -48,7 +48,7 @@ test('complete profile fits the original 8192-byte artifact bound and the query 
  const sqlBytes=await readFile(new URL('./2873-catalog.sql',import.meta.url));const contractBytes=await readFile(new URL('./2873-contract.json',import.meta.url));
  assert.ok(buildObservation({rows:rows(),env:env(),sqlBytes,contractBytes,observedAt:'2026-10-06T21:00:00.000Z'}).length<=8192);
  const sql=sqlBytes.toString();assert.match(sql,/WITH expected/);assert.doesNotMatch(sql,/^\s*(?:INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|GRANT|REVOKE)\b/im);
- assert.equal(expected.catalog.role_count,8);assert.equal(expected.catalog.matrix_entries,510);
+ assert.equal(expected.catalog.role_count,8);assert.equal(expected.catalog.matrix_entries,528);
 });
 
 // #2873: Supabase's non-superuser postgres receives PostgreSQL 16+'s implicit creator
@@ -98,6 +98,11 @@ test('both exact matrices contain the exact prerequisite and tracking-access rel
   assert.deepEqual(rows.filter(r=>r[2]==='dflow_prod.item_detail_upc'),[['designflow_prod_item_master_grants','view','dflow_prod.item_detail_upc','SELECT']]);
   assert.deepEqual(rows.filter(r=>r[2]==='dflow_prod.prod_order_milestone_schedule').sort(),['INSERT','SELECT','UPDATE'].map(priv=>['designflow_prod_tracking_grants','table','dflow_prod.prod_order_milestone_schedule',priv]));
   assert.deepEqual(rows.filter(r=>r[2]==='dflow_prod.prod_order_milestone_schedule_id_seq'),[]);
+  for(const table of ['prod_order_shipment','prod_order_shipment_item','prod_order_qc_photo']){
+   const name='dflow_prod.'+table;
+   assert.deepEqual(rows.filter(r=>r[2]===name).sort(),['DELETE','INSERT','SELECT','UPDATE'].map(priv=>['designflow_prod_tracking_grants','table',name,priv]));
+   assert.deepEqual(rows.filter(r=>r[2]===name+'_id_seq').sort(),['SELECT','USAGE'].map(priv=>['designflow_prod_tracking_grants','sequence',name+'_id_seq',priv]));
+  }
  }
  // The observer pins function signatures; the SQL role contract resolves names.
  const normalized=rows=>rows.map(([role,kind,name,priv])=>JSON.stringify([role,kind,kind==='function'?name.replace(/\(.*$/,''):name,priv])).sort();

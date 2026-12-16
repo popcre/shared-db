@@ -236,7 +236,17 @@
     },
     "20261225163101": {
       "sha256": "3e81f9c84e495fa54341a9d185db6b22bdf5966680fe08db4bbbbe9fc061a50b",
-      "targets": ["preview", "production"]
+      "targets": [
+        "preview",
+        "production"
+      ]
+    },
+    "20261225192728": {
+      "sha256": "0444bacf12e0a4d3d678d10a1a53f9e110314788ff3797a21c55c516dad139b4",
+      "targets": [
+        "preview",
+        "production"
+      ]
     }
   }
 }

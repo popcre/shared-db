@@ -119,38 +119,47 @@ $frozen$;
 
 -- Sequences last: setval is not transactional, so nothing that can still refuse follows it.
 select setval(pg_get_serial_sequence('plm."GridAccessLevel"', 'id'),
-  greatest((select coalesce(max("id"), 0) from plm."GridAccessLevel"),
+  greatest(greatest((select coalesce(max("id"), 0) from plm."GridAccessLevel"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."GridAccessLevel"', 'id')::regclass), 0))) + 1,
+           (select seqmin from pg_sequence where seqrelid = pg_get_serial_sequence('plm."GridAccessLevel"', 'id')::regclass)),
   false);
 select setval(pg_get_serial_sequence('plm."GridChildrenLayout"', 'id'),
-  greatest((select coalesce(max("id"), 0) from plm."GridChildrenLayout"),
+  greatest(greatest((select coalesce(max("id"), 0) from plm."GridChildrenLayout"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."GridChildrenLayout"', 'id')::regclass), 0))) + 1,
+           (select seqmin from pg_sequence where seqrelid = pg_get_serial_sequence('plm."GridChildrenLayout"', 'id')::regclass)),
   false);
 select setval(pg_get_serial_sequence('plm."GridChildrenLayoutOrder"', 'id'),
-  greatest((select coalesce(max("id"), 0) from plm."GridChildrenLayoutOrder"),
+  greatest(greatest((select coalesce(max("id"), 0) from plm."GridChildrenLayoutOrder"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."GridChildrenLayoutOrder"', 'id')::regclass), 0))) + 1,
+           (select seqmin from pg_sequence where seqrelid = pg_get_serial_sequence('plm."GridChildrenLayoutOrder"', 'id')::regclass)),
   false);
 select setval(pg_get_serial_sequence('plm."GridLayout"', 'id'),
-  greatest((select coalesce(max("id"), 0) from plm."GridLayout"),
+  greatest(greatest((select coalesce(max("id"), 0) from plm."GridLayout"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."GridLayout"', 'id')::regclass), 0))) + 1,
+           (select seqmin from pg_sequence where seqrelid = pg_get_serial_sequence('plm."GridLayout"', 'id')::regclass)),
   false);
 select setval(pg_get_serial_sequence('plm."GridViewState"', 'id'),
-  greatest((select coalesce(max("id"), 0) from plm."GridViewState"),
+  greatest(greatest((select coalesce(max("id"), 0) from plm."GridViewState"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."GridViewState"', 'id')::regclass), 0))) + 1,
+           (select seqmin from pg_sequence where seqrelid = pg_get_serial_sequence('plm."GridViewState"', 'id')::regclass)),
   false);
 select setval(pg_get_serial_sequence('plm."UDFComponent"', 'UDFComponent_id'),
-  greatest((select coalesce(max("UDFComponent_id"), 0) from plm."UDFComponent"),
+  greatest(greatest((select coalesce(max("UDFComponent_id"), 0) from plm."UDFComponent"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."UDFComponent"', 'UDFComponent_id')::regclass), 0))) + 1,
+           (select seqmin from pg_sequence where seqrelid = pg_get_serial_sequence('plm."UDFComponent"', 'UDFComponent_id')::regclass)),
   false);
 select setval(pg_get_serial_sequence('plm."UDFElement"', 'UDFElement_id'),
-  greatest((select coalesce(max("UDFElement_id"), 0) from plm."UDFElement"),
+  greatest(greatest((select coalesce(max("UDFElement_id"), 0) from plm."UDFElement"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."UDFElement"', 'UDFElement_id')::regclass), 0))) + 1,
+           (select seqmin from pg_sequence where seqrelid = pg_get_serial_sequence('plm."UDFElement"', 'UDFElement_id')::regclass)),
   false);
 select setval(pg_get_serial_sequence('plm."UDFElementType"', 'UDFElementType_id'),
-  greatest((select coalesce(max("UDFElementType_id"), 0) from plm."UDFElementType"),
+  greatest(greatest((select coalesce(max("UDFElementType_id"), 0) from plm."UDFElementType"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."UDFElementType"', 'UDFElementType_id')::regclass), 0))) + 1,
+           (select seqmin from pg_sequence where seqrelid = pg_get_serial_sequence('plm."UDFElementType"', 'UDFElementType_id')::regclass)),
   false);
 select setval(pg_get_serial_sequence('plm."UDFGroup"', 'UDFGroup_id'),
-  greatest((select coalesce(max("UDFGroup_id"), 0) from plm."UDFGroup"),
+  greatest(greatest((select coalesce(max("UDFGroup_id"), 0) from plm."UDFGroup"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."UDFGroup"', 'UDFGroup_id')::regclass), 0))) + 1,
+           (select seqmin from pg_sequence where seqrelid = pg_get_serial_sequence('plm."UDFGroup"', 'UDFGroup_id')::regclass)),
   false);

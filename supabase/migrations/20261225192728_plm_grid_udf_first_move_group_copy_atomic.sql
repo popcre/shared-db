@@ -105,6 +105,19 @@ delete from plm."UDFTable";
 insert into plm."UDFTable" ("UDFTable_id", "UDFTable_name", "UDFTable_primary_id", "UDFElement_id_fk", "UDFTable_associate_type", "UDFComponent_id_fk", "UDFTable_foreignKey", "UDFTable_targetKey", "UDFTable_query_id_fk", container_id, nickname)
   select "UDFTable_id", "UDFTable_name", "UDFTable_primary_id", "UDFElement_id_fk", "UDFTable_associate_type", "UDFComponent_id_fk", "UDFTable_foreignKey", "UDFTable_targetKey", "UDFTable_query_id_fk", container_id, nickname from dflow_prod."UDFTable";
 
+do $frozen$
+begin
+  if exists (
+    select 1 from pg_roles r
+    cross join unnest(array['GridAccessLevel','GridChildrenLayout','GridChildrenLayoutOrder','GridLayout',
+      'GridViewState','grid_cell_notes','UDFComponent','UDFElement','UDFElementType','UDFGroup','UDFQuery','UDFTable']) t
+    where r.rolname not in ('postgres', 'supabase_admin') and left(r.rolname, 3) <> 'pg_'
+      and has_table_privilege(r.oid, format('dflow_prod.%I', t), 'INSERT,UPDATE,DELETE'))
+  then raise exception '#4251: an application role can still write dflow_prod move-group tables'; end if;
+end
+$frozen$;
+
+-- Sequences last: setval is not transactional, so nothing that can still refuse follows it.
 select setval(pg_get_serial_sequence('plm."GridAccessLevel"', 'id'),
   greatest((select coalesce(max("id"), 0) from plm."GridAccessLevel"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."GridAccessLevel"', 'id')::regclass), 0))) + 1,
@@ -141,15 +154,3 @@ select setval(pg_get_serial_sequence('plm."UDFGroup"', 'UDFGroup_id'),
   greatest((select coalesce(max("UDFGroup_id"), 0) from plm."UDFGroup"),
            (select coalesce(pg_sequence_last_value(pg_get_serial_sequence('dflow_prod."UDFGroup"', 'UDFGroup_id')::regclass), 0))) + 1,
   false);
-
-do $frozen$
-begin
-  if exists (
-    select 1 from pg_roles r
-    cross join unnest(array['GridAccessLevel','GridChildrenLayout','GridChildrenLayoutOrder','GridLayout',
-      'GridViewState','grid_cell_notes','UDFComponent','UDFElement','UDFElementType','UDFGroup','UDFQuery','UDFTable']) t
-    where r.rolname not in ('postgres', 'supabase_admin') and left(r.rolname, 3) <> 'pg_'
-      and has_table_privilege(r.oid, format('dflow_prod.%I', t), 'INSERT,UPDATE,DELETE'))
-  then raise exception '#4251: an application role can still write dflow_prod move-group tables'; end if;
-end
-$frozen$;

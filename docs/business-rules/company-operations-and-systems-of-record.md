@@ -40,6 +40,7 @@ under OPS-1).
 merchandise shipments begin.
 
 ## OPS-3 How POP learns a customer received goods
+<!-- kb-decision {"id":"shared-db.invoice-delivery-evidence","kind":"rule","scope":"invoice-delivery-evidence","authority":"owner","date":"2026-12-13","status":"settled","source":"docs/business-rules/company-operations-and-systems-of-record.md#ops-3-how-pop-learns-a-customer-received-goods","terms":["invoice","POD","delivery","received quantity","full order","ColdLion"],"bindings":[],"includes":["ColdLion invoice implies proof of delivery for its billed goods by the invoice date","Handoff party supplies customer receipt evidence"],"excludes":["Partial invoice as proof of complete delivery","Exact customer receipt date inferred from invoice date","Warehouse receiving as proof of customer receipt"],"exception_to":[],"supersedes":[]} -->
 
 POP learns of receipt "from whoever hands it off to them, could be a trucker,
 the ocean carrier, a warehouse, etc. It's then logged in Coldlion ERP." A

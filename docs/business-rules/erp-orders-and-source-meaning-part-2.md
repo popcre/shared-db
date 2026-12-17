@@ -22,8 +22,10 @@ of the earlier three remains uncertain.
 
 **Settled for the reported pack variants — JamieLynn, relayed by Albert Hazan
 in chat, 2026-10-27.** The five-piece style uses Dim Code 5. A separate,
-similarly numbered style has nine pieces. Neither record establishes that
-two packs share one code. Read the pack quantity from the matching item.
+similarly numbered style has nine pieces. Its checked item-detail record
+had a **blank Dim Code** (see the dated evidence below). Neither record
+establishes that two packs share one code. Read the pack quantity from
+the matching item.
 
 Earlier wording for context only, qualified by the correction below:
 “We used Dim code 5 for the 5 piece. Updated the other line

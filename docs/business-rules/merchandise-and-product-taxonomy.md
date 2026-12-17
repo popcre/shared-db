@@ -351,3 +351,5 @@ This taxonomy governs product and merchandise meaning only. Licensing names, own
 ## Implementation and evidence
 
 The full schema history, code mappings, workbook evidence, and historical-remediation procedure remain in [`../merch-group-taxonomy-architecture.md`](../merch-group-taxonomy-architecture.md) and [`../item-description-mg-classification-process.md`](../item-description-mg-classification-process.md).
+
+Before proposing any MG code change to ColdLion (Jamielynn workbook, Carlos code request, switching a code on or off, re-coding items), load the `coldlion-mg-changes` skill. It reads the lessons log of past MG mistakes and findings (private: `popcre/designflow-data-syncing` `docs/coldlion-mg-lessons.md`) and runs a live ColdLion duplicate and already-done check on every row. The log is evidence; the rules above win.

@@ -12,7 +12,7 @@ For the current database design, live schema sources, planned moves, and retired
 
 The complete document index is [`docs/INDEX.md`](docs/INDEX.md), generated from document headers. Search it for your topic's keywords (or read it) before opening or searching any other document. Open a document only when its summary matches your task.
 
-The [pilot knowledge map](docs/knowledge-map.md) links to the governing sections for buyer eligibility, merchandise groups, licensing identity, and delivery evidence. Read the linked section before applying a rule.
+- [docs/knowledge-map.md](docs/knowledge-map.md)
 
 **Decisions catalog:** before changing anything, search the `decision` section of [`docs/INDEX.md`](docs/INDEX.md) (catalog in [`docs/decisions/README.md`](docs/decisions/README.md)) for your topic and open only matching files.
 

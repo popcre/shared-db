@@ -344,9 +344,9 @@ begin
     and (r.entity_schema,r.entity_table,r.source_licensor_id,g.licensor_id,g.property_id)
       is not distinct from ('core'::text,'style_guide'::text,v_licensor,v_licensor,v_property);
   insert into core.property_style_guide_source_edge (property_id,style_guide_id,licensor_id,source_system,source_id,
-    source_evidence,evidence_kind,is_direct_source_relationship,is_current)
+    source_evidence,evidence_kind,is_current)
   select v_property,r.entity_id,v_licensor,'sabr_style_guide',s.style_guide_key,
-    'Published in 2027 Global Licensing Style Guide PDF under single-property brand','direct_source_assertion',true,true
+    'Published in 2027 Global Licensing Style Guide PDF under single-property brand','direct_source_assertion',true
   from plm.sabr_style_guide s join core.taxonomy_source_ref r on r.source_system='sabr_style_guide'
     and r.source_table='style_guide' and r.source_id=s.style_guide_key
   where s.run_key=v_run and s.era='2027'
@@ -394,13 +394,12 @@ begin
     and r.source_table='character' and r.source_id=c.character_key
   where c.run_key=v_run and ch.id=r.entity_id;
   insert into core.property_character_source_edge (property_id,character_id,licensor_id,source_system,source_id,
-    source_evidence,evidence_kind,is_direct_source_relationship,is_current)
+    source_evidence,evidence_kind,is_current)
   select v_property,r.entity_id,v_licensor,'sabr_style_guide',c.character_key,
     case when c.in_style_guide_2027_pdf then 'Published in the 2027 style guide PDF under a single-property brand'
       else 'Observed in creative asset filenames' end,
     case when c.in_style_guide_2027_pdf then 'direct_source_assertion'::core.relationship_evidence_kind
-      else 'inferred'::core.relationship_evidence_kind end,
-    c.in_style_guide_2027_pdf,true
+      else 'inferred'::core.relationship_evidence_kind end,true
   from plm.sabr_character c join core.taxonomy_source_ref r on r.source_system='sabr_style_guide'
     and r.source_table='character' and r.source_id=c.character_key where c.run_key=v_run
   on conflict (property_id,character_id,licensor_id,source_system,evidence_kind) where is_current
@@ -411,9 +410,9 @@ begin
   where c.run_key=v_run and c.in_style_guide_2027_pdf on conflict do nothing;
 
   insert into core.style_guide_character_source_edge (style_guide_id,character_id,licensor_id,source_system,source_id,
-    source_evidence,evidence_kind,is_direct_source_relationship,observation_count,is_current)
+    source_evidence,evidence_kind,observation_count,is_current)
   select gr.entity_id,cr.entity_id,v_licensor,'sabr_style_guide',a.style_guide_group,
-    'Filename match inside 2027 style guide folder','inferred',false,count(*)::integer,true
+    'Filename match inside 2027 style guide folder','inferred',count(*)::integer,true
   from plm.sabr_asset a join plm.sabr_character c on c.run_key=a.run_key
     and lower(btrim(c.character_name))=lower(btrim(a.parsed_character_name))
   join core.taxonomy_source_ref gr on gr.source_system='sabr_style_guide' and gr.source_table='style_guide'

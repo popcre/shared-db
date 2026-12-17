@@ -45,6 +45,12 @@ Stationery category. Do not treat the two as the same thing.
 
 ## What each division produces
 
+**Category scope versus actual sales.** For questions about what each division
+sells, distinguish category coverage from sales to date. Stationery is in
+development with no sales yet (see [Product categories we produce](#product-categories-we-produce)).
+Spruce Generic covers the full range across both licensed divisions in
+non-licensed designs.
+
 **Settled — owner ruling by Albert Hazan, 2026-08-19.** Three divisions apply
 to this system.
 

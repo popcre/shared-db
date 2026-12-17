@@ -51,6 +51,10 @@ The sender records the carrier and tracking number against the Shipment. One tra
 
 ## Remote-inventory confirmation
 
+For remote China inventory, **either Ningbo or QC** can physically confirm
+the piece before reservation or shipment. See flow 4 under
+[Four business flows](#four-business-flows). A listing alone is insufficient.
+
 The system must keep these states distinct: shown in inventory, requested, awaiting physical confirmation, confirmed, unavailable/not found, reserved, boxed, shipped, and received. Every change retains actor, time, and notes.
 
 ## Roles

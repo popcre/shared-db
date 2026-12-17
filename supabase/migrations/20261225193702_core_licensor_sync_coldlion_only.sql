@@ -1,4 +1,4 @@
--- Issue popcre/shared-db#7801 (claim #7802, version 20261225193700).
+-- Issue popcre/shared-db#7801 (claim #7808, version 20261225193702).
 -- derived-from: 20261117020100
 -- Owner ruling (Albert Hazan, 2026-12-17 12:57 PM EST, exact words):
 -- "everything inactive in Coldlion API should be inactive in our system."

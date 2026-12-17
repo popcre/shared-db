@@ -21,13 +21,13 @@ under one Dim Code or a universal conversion from code to quantity. The cause
 of the earlier three remains uncertain.
 
 **Settled for the reported pack variants — JamieLynn, relayed by Albert Hazan
-in chat, 2026-10-27.** Business question: can two records with the same style
-represent different case packs, and does Dim Code help distinguish them?
-JamieLynn's answer: “We used Dim code 5 for the 5 piece. Updated the other line
+in chat, 2026-10-27.** The five-piece style uses Dim Code 5. A separate,
+similarly numbered style has nine pieces. Neither record establishes that
+two packs share one code. Read the pack quantity from the matching item.
+
+Earlier wording for context only, qualified by the correction below:
+“We used Dim code 5 for the 5 piece. Updated the other line
 back to 9. Not sure why it changed to 3 maybe an EDI multiplier.”
-The reported five-piece version uses Dim Code 5; the other reported version is
-nine pieces. This is authority for those variants, not a rule that all Dim Codes
-are numbers equal to the case pack.
 
 **Correction — JamieLynn, relayed by Albert Hazan, 2026-10-27; supersedes
 interpreting the earlier two versions as two active order lines.** JamieLynn

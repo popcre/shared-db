@@ -14,10 +14,10 @@ insert into core.style_guide (licensor_id,property_id,name,code,metadata) values
 insert into public.style_guide_tags (tag,normalized_tag,facet,display_name,is_active,is_system)
 values ('synthetic character b','synthetic character b','other','Synthetic Character B',true,false);
 insert into public.style_guide_files
-  (id,root_label,licensor_name,relative_path,directory_path,filename,basename_no_ext,normalized_name,is_active)
+  (id,root_label,relative_path,directory_path,filename,basename_no_ext,normalized_name,is_active)
 values
-  ('77930000-0000-4000-8000-000000000011','Synthetic Brand','Synthetic Brand','Synthetic Brand/synthetic/character-a.png','Synthetic Brand/synthetic','character-a.png','character-a','character a',true),
-  ('77930000-0000-4000-8000-000000000012','Synthetic Brand','Synthetic Brand','Synthetic Brand/synthetic/character-b.png','Synthetic Brand/synthetic','character-b.png','character-b','character b',true);
+  ('77930000-0000-4000-8000-000000000011','Synthetic Brand','Synthetic Brand/synthetic/character-a.png','Synthetic Brand/synthetic','character-a.png','character-a','character a',true),
+  ('77930000-0000-4000-8000-000000000012','Synthetic Brand','Synthetic Brand/synthetic/character-b.png','Synthetic Brand/synthetic','character-b.png','character-b','character b',true);
 
 select set_config('test.sabr_payload',$payload$
 {

@@ -15,6 +15,11 @@ read-when: deciding what an ERP, OrderList or ColdLion order field means
 
 ### Dim Codes, pack variants, and possible EDI multipliers
 
+**Read the correction first.** The reported five and nine belong to different
+styles. The three was cancelled. This case does not establish different packs
+under one Dim Code or a universal conversion from code to quantity. The cause
+of the earlier three remains uncertain.
+
 **Settled for the reported pack variants — JamieLynn, relayed by Albert Hazan
 in chat, 2026-10-27.** Business question: can two records with the same style
 represent different case packs, and does Dim Code help distinguish them?

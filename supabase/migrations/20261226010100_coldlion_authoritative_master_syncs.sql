@@ -593,11 +593,11 @@ begin
 
   update core.factory f set status='inactive',updated_at=now()
   where f.id in (
-    select r.factory_id from core.factory_source_ref r join coldlion.vendor v
-      on v.vendor_code=r.source_id and v.company_code='EDGEHOME' and v.last_seen_at>now()-interval '3 days'
+    select r.factory_id from core.factory_source_ref r join coldlion.vendor cv
+      on cv.vendor_code=r.source_id and cv.company_code='EDGEHOME' and cv.last_seen_at>now()-interval '3 days'
     where r.source_system='coldlion' and r.source_table='vendors'
-      and not exists(select 1 from plm.vendor_exclusion e where e.source_system='coldlion' and e.source_table='vendors' and e.source_id=v.vendor_code)
-    group by r.factory_id having bool_or(upper(btrim(coalesce(v.active,'')))='Y')=false
+      and not exists(select 1 from plm.vendor_exclusion e where e.source_system='coldlion' and e.source_table='vendors' and e.source_id=cv.vendor_code)
+    group by r.factory_id having bool_or(upper(btrim(coalesce(cv.active,'')))='Y')=false
   ) and f.status is distinct from 'inactive';
   return jsonb_build_object('entity','erp_vendor','applied',true,'rows',vendor_count,'linked',linked_count);
 end

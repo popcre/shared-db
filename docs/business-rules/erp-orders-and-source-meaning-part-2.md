@@ -176,6 +176,8 @@ array. **Settled** (original bare-list finding verified live 2026-08-28; paging 
 live 2026-08-31 and re-verified 2026-09-17, envelope keys `last`, `totalElements`, `totalPages`,
 `size`, `number` observed on a live response).
 
+<a id="inventory-ledger"></a>
+
 ### The inventory-transaction ledger (`/inventorytransaction`) and on-hand stock (`/inventory`)
 
 ColdLion's `/inventorytransaction` feed is the **inventory ledger**: one record for every line that

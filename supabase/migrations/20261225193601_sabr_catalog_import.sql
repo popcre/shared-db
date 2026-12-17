@@ -95,20 +95,50 @@ create table plm.sabr_character_evidence (
 create index sabr_character_evidence_path_idx on plm.sabr_character_evidence (run_key, nas_relative_path)
   where nas_relative_path <> '';
 
-do $$
-declare t text;
-begin
-  foreach t in array array['sabr_capture','sabr_folder','sabr_style_guide','sabr_asset','sabr_character','sabr_character_evidence'] loop
-    execute format('alter table plm.%I enable row level security', t);
-    execute format('revoke all on plm.%I from public, anon, authenticated, service_role', t);
-    execute format('grant select on plm.%I to authenticated, service_role', t);
-    if t = 'sabr_capture' then
-      execute 'create policy sabr_capture_read on plm.sabr_capture for select to authenticated using (completed_at is not null and ((select app.has_app_access(''plm'')) or (select app.has_any_role(array[''administrator'',''sales'',''licensing'']::app.app_role[]))))';
-    else
-      execute format('create policy %I on plm.%I for select to authenticated using (exists (select 1 from plm.sabr_capture c where c.run_key = %I.run_key) and ((select app.has_app_access(''plm'')) or (select app.has_any_role(array[''administrator'',''sales'',''licensing'']::app.app_role[]))))', t || '_read', t, t);
-    end if;
-  end loop;
-end $$;
+alter table plm.sabr_capture enable row level security;
+alter table plm.sabr_folder enable row level security;
+alter table plm.sabr_style_guide enable row level security;
+alter table plm.sabr_asset enable row level security;
+alter table plm.sabr_character enable row level security;
+alter table plm.sabr_character_evidence enable row level security;
+
+revoke all on plm.sabr_capture, plm.sabr_folder, plm.sabr_style_guide,
+  plm.sabr_asset, plm.sabr_character, plm.sabr_character_evidence
+  from public, anon, authenticated, service_role;
+grant select on plm.sabr_capture, plm.sabr_folder, plm.sabr_style_guide,
+  plm.sabr_asset, plm.sabr_character, plm.sabr_character_evidence
+  to authenticated, service_role;
+
+create policy sabr_capture_read on plm.sabr_capture for select to authenticated
+  using (completed_at is not null and (
+    (select app.has_app_access('plm'))
+    or (select app.has_any_role(array['administrator','sales','licensing']::app.app_role[]))
+  ));
+create policy sabr_folder_read on plm.sabr_folder for select to authenticated
+  using (exists (select 1 from plm.sabr_capture c where c.run_key = sabr_folder.run_key) and (
+    (select app.has_app_access('plm'))
+    or (select app.has_any_role(array['administrator','sales','licensing']::app.app_role[]))
+  ));
+create policy sabr_style_guide_read on plm.sabr_style_guide for select to authenticated
+  using (exists (select 1 from plm.sabr_capture c where c.run_key = sabr_style_guide.run_key) and (
+    (select app.has_app_access('plm'))
+    or (select app.has_any_role(array['administrator','sales','licensing']::app.app_role[]))
+  ));
+create policy sabr_asset_read on plm.sabr_asset for select to authenticated
+  using (exists (select 1 from plm.sabr_capture c where c.run_key = sabr_asset.run_key) and (
+    (select app.has_app_access('plm'))
+    or (select app.has_any_role(array['administrator','sales','licensing']::app.app_role[]))
+  ));
+create policy sabr_character_read on plm.sabr_character for select to authenticated
+  using (exists (select 1 from plm.sabr_capture c where c.run_key = sabr_character.run_key) and (
+    (select app.has_app_access('plm'))
+    or (select app.has_any_role(array['administrator','sales','licensing']::app.app_role[]))
+  ));
+create policy sabr_character_evidence_read on plm.sabr_character_evidence for select to authenticated
+  using (exists (select 1 from plm.sabr_capture c where c.run_key = sabr_character_evidence.run_key) and (
+    (select app.has_app_access('plm'))
+    or (select app.has_any_role(array['administrator','sales','licensing']::app.app_role[]))
+  ));
 
 do $$
 begin

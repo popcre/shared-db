@@ -3,7 +3,8 @@
 select set_config('test.same_name_migration', replace(replace(:'migration', 'core.', 'pg_temp.'), 'plm.', 'pg_temp.'), true) as migration_sql
 \gset
 
-create temp table property (id uuid primary key, code text);
+create temp table licensor (id uuid primary key, code text);
+create temp table property (id uuid primary key, code text, licensor_id uuid);
 create temp table property_site_path (
   id uuid primary key, property_id uuid, licensor_site text, site_property_name text, site_property_id text,
   site_character_name text, site_character_id text, source_evidence text, is_current boolean
@@ -11,10 +12,11 @@ create temp table property_site_path (
 create temp table opa_property_character (licensed_property_id int, character_id int, character_name text);
 create temp table opa_character (character_id int primary key, character_name text);
 
+insert into pg_temp.licensor values ('20000000-0000-0000-0000-000000000001', 'SW');
 insert into pg_temp.property values
-  ('00000000-0000-0000-0000-000000000001', 'PH'),
-  ('00000000-0000-0000-0000-000000000002', 'WP'),
-  ('00000000-0000-0000-0000-000000000003', 'MV');
+  ('00000000-0000-0000-0000-000000000001', 'PH', '20000000-0000-0000-0000-000000000001'),
+  ('00000000-0000-0000-0000-000000000002', 'WP', '20000000-0000-0000-0000-000000000001'),
+  ('00000000-0000-0000-0000-000000000003', 'MV', '20000000-0000-0000-0000-000000000001');
 insert into pg_temp.property_site_path values
   ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'disney_opa', 'Sample Racers', '177', null, null, 'fixture', true),
   ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002', 'disney_opa', 'Sample Bear', '494', null, null, 'fixture', true),

@@ -183,6 +183,11 @@ live 2026-08-31 and re-verified 2026-09-17, envelope keys `last`, `totalElements
 
 ### The inventory-transaction ledger (`/inventorytransaction`) and on-hand stock (`/inventory`)
 
+**Where to check stock on hand:** read ColdLion's `/inventory` report.
+The nightly ledger load comes from a separate feed of stock movements.
+Compare the two sources when reconciling a balance. See the unresolved
+differences below before treating either as conclusive for a disputed pair.
+
 ColdLion's `/inventorytransaction` feed is the **inventory ledger**: one record for every line that
 moved stock — a receipt, an invoice, a transfer, an adjustment, a physical-count correction, a
 disposal, the 2019 opening balances — and the reversal of any of them. ColdLion built it for us in

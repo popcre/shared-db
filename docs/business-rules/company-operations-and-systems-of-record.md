@@ -10,8 +10,9 @@ read-when: modelling POP operations from product idea to customer receipt, or de
 **Status:** Settled
 
 **Authority:** owner statement, Albert Hazan, chat, 2026-12-13. It applies to
-every section below. Quotation marks show his exact words; everything else is a
-plain restatement. A detail the statement did not give is marked Unknown.
+every section below unless a section states a later dated authority. Quotation
+marks show his exact words; everything else is a plain restatement. A detail
+the statement did not give is marked Unknown.
 
 ## OPS-1 Coldlion is the ERP maker and POP's BPO provider
 
@@ -66,6 +67,41 @@ shipping term in
 expected roughly 2-3 weeks from 2026-12-13. Until it delivers data, software
 must not infer customer receipt from a shipment or carrier estimate. An invoice
 proves proof of delivery arrived (above), not the full received quantity.
+
+### ColdLion billing ownership and billing granularity
+
+**Status: Settled (billing ownership); billing granularity remains Unknown.**
+**Authority:** owner statement, Albert Hazan, chat, 2026-12-18 (11:27 AM EST). Effective: 2026-12-18.
+
+**Exact business question:** "Does ColdLion bill each order line after that
+line's delivery proof, or the whole order at once?"
+
+**Owner's exact words (Albert Hazan, 2026-12-18 11:27 AM EST):** "i asked
+Jamielynn your billing question as this is her/coldlion's domain (document
+that)"
+
+- **Settled (owner ruling, Albert Hazan, 2026-12-18 11:27 AM EST):** JamieLynn
+  (ColdLion) is the business authority and process owner for ColdLion billing
+  rules, including ColdLion billing granularity (whether ColdLion invoices per
+  order line after proof of delivery arrives or invoices the whole order at
+  once). Questions about ColdLion billing behavior route to JamieLynn rather
+  than POP internal staff or inference from ERP records.
+- **Unknown (awaiting JamieLynn's answer):** Whether ColdLion bills each order
+  line after that line's proof of delivery arrives, or bills the whole order at
+  once. Do not treat per-line or whole-order invoicing as a Settled business
+  rule until JamieLynn confirms it (even when an application currently
+  evaluates invoices per order line).
+
+#### What this changes
+
+- **Authority under OPS-1 and OPS-3:** Accounting and invoicing sit with
+  ColdLion as POP's BPO provider (OPS-1), and ColdLion bills only after proof
+  of delivery arrives (OPS-3). This ruling names **JamieLynn (ColdLion)** as
+  the specific business authority for ColdLion billing rules and granularity.
+- **What stays open:** Billing granularity (per order line vs. whole order)
+  remains **Unknown** pending JamieLynn's reply. Applications such as The
+  Oracle must not present per-line invoice matching as a settled company rule
+  for how ColdLion bills.
 
 ## OPS-4 Product ideas
 

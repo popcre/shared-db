@@ -1,0 +1,64 @@
+---
+summary: "Business rules for HTS tariff classification: authority order, Sourcing ownership, festive-article visual review, risky-item chat, and duty components."
+kind: living
+status: current
+read-when: changing HTS classification, festive-article handling, risky-item review workflow, or duty-component handling
+---
+
+# Tariff and HTS classification
+
+**Status:** Proposed
+
+## Business purpose
+
+Tariff classification determines landed cost and compliance exposure. The system supports a human decision; it must not silently turn an uncertain AI suggestion into an authoritative classification.
+
+## Authority and reasoning order
+
+1. A directly applicable binding customs ruling is the strongest classification evidence.
+2. The current official tariff schedule supplies heading text and rates.
+3. Product identity, primary function, material, use context, construction, and installed-versus-portable distinctions support classification reasoning.
+4. AI and internal precedent retrieval are decision support, not legal authority.
+
+The reasoning must compare plausible headings and apply the governing interpretation principles. A product-to-code shortcut is not a durable rule merely because it worked once.
+
+## Confidence and questions
+
+If required product facts are missing, the workflow asks a focused question. It must not present medium- or low-confidence output as a completed classification. Human correction remains visible and should improve general reasoning, not create an unexplained one-product exception.
+
+## Duty components
+
+Base duty, trade-remedy duty, reciprocal/country duty, and any specific dollar-per-unit duty are separate components. Store the components and the resulting total so a later reviewer can explain the number. A compound or non-percentage rate must not be forced into a percentage field.
+
+Country defaults may prefill an empty field but must not overwrite a user's reviewed quote-specific value.
+
+## External-data freshness
+
+Government tariff schedules, trade-remedy lists, rulings, and country rates can change. Every operational dataset must retain source and effective date. Repository documentation may preserve historical rates as evidence, but it is not authority for today's legal rate.
+
+## AI and precedent safety
+
+Internal precedent search remains suggestion-only until measured comparison proves it safe. Revoked rulings cannot support a recommendation. AI failures, missing evidence, and fallback paths must be visible.
+
+**Settled, November 20, 2026.** Albert authorized saving Luna-only results as accepted internal precedents when verified rulings support the result. A second model vote is unnecessary for this path. An accepted internal precedent remains decision support and does not authorize applying its classification to an item or quote.
+
+## Who owns duty and product-cost review
+
+**Settled, December 13, 2026 (owner statement, Albert Hazan, chat).** POP Creations does not have "buyers." **Sourcing personnel** are responsible for all product costs — including duty, freight, licensor royalty, customer dilution, and related landed-cost inputs — and are the internal staff who review and confirm RFQ duty classifications.
+
+## Festive articles (Heading 9505) require visual artwork review
+
+**Settled, December 13, 2026 (owner statement, Albert Hazan, chat).**
+
+- Festive-article classification (Heading 9505) has very specific, subjective requirements that are hard to put on paper and **require looking at the actual artwork**.
+- Selling "spooky" art around Halloween time is **not enough** — the artwork must be **explicitly holiday (Halloween) related**.
+- The same rule applies to all holidays: for example, harvest-themed art is **not** festive unless it **explicitly invokes Thanksgiving**.
+- Because recognizing "festive" is subjective and artwork-dependent, AI cannot currently be taught reliably to classify an article as festive from text descriptions alone. Text-only heuristics or keyword lists (such as matching "spooky", "fall", or generic seasonal words) must not automatically assert Heading 9505 as settled truth; festive determinations require human visual review of the actual artwork.
+
+## Risky items are resolved in chat with the requester
+
+**Settled, December 13, 2026 (owner statement, Albert Hazan, chat).** Risky HTS classifications (such as overruled or contradicted past filings, high-tariff material/substrate conflicts, large rival duty spreads, incomplete tariff lookups, or subjective festive-article calls) **should be hashed out in a chat with the user requesting the classification**, rather than treated as a static warning without interactive discussion.
+
+## Implementation and evidence
+
+DesignFlow's [classification reference](https://github.com/popcre/designflow-frontend/blob/develop/docs/ai-classification.md), backend HTS documents, and RFQ implementation files record system behavior and historical data-import choices. They must link here and remain implementation evidence, not a second business-rule source.

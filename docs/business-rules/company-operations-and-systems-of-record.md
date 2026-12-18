@@ -70,38 +70,44 @@ proves proof of delivery arrived (above), not the full received quantity.
 
 ### ColdLion billing ownership and billing granularity
 
-**Status: Settled (billing ownership); billing granularity remains Unknown.**
-**Authority:** owner statement, Albert Hazan, chat, 2026-12-18 (11:27 AM EST). Effective: 2026-12-18.
+**Status: Settled.**
+**Authority:** owner statement, Albert Hazan, chat, 2026-12-18 (11:27 AM EST — ownership); JamieLynn (ColdLion), relayed by Albert Hazan, chat, 2026-12-18 (11:47 AM EST — billing granularity). Effective: 2026-12-18.
 
 **Exact business question:** "Does ColdLion bill each order line after that
 line's delivery proof, or the whole order at once?"
 
-**Owner's exact words (Albert Hazan, 2026-12-18 11:27 AM EST):** "i asked
-Jamielynn your billing question as this is her/coldlion's domain (document
-that)"
+**Owner's exact words on authority (Albert Hazan, 2026-12-18 11:27 AM EST):**
+"i asked Jamielynn your billing question as this is her/coldlion's domain
+(document that)"
+
+**Billing-owner answer (JamieLynn, ColdLion, relayed by Albert Hazan,
+2026-12-18 11:47 AM EST):** "Per line based on invoiced sales in a month."
 
 - **Settled (owner ruling, Albert Hazan, 2026-12-18 11:27 AM EST):** JamieLynn
   (ColdLion) is the business authority and process owner for ColdLion billing
-  rules, including ColdLion billing granularity (whether ColdLion invoices per
-  order line after proof of delivery arrives or invoices the whole order at
-  once). Questions about ColdLion billing behavior route to JamieLynn rather
-  than POP internal staff or inference from ERP records.
-- **Unknown (awaiting JamieLynn's answer):** Whether ColdLion bills each order
-  line after that line's proof of delivery arrives, or bills the whole order at
-  once. Do not treat per-line or whole-order invoicing as a Settled business
-  rule until JamieLynn confirms it (even when an application currently
-  evaluates invoices per order line).
+  rules, including ColdLion billing granularity. Questions about ColdLion
+  billing behavior route to JamieLynn rather than POP internal staff or
+  inference from ERP records.
+- **Settled (JamieLynn, ColdLion, relayed by Albert Hazan, 2026-12-18 11:47 AM
+  EST):** ColdLion bills **per order line based on invoiced sales in a month**,
+  not the whole order at once. Together with OPS-3 ("Coldlion bills customers
+  only after proof of delivery arrives"), a ColdLion customer invoice aligned
+  to an order line reflects per-line billing based on invoiced sales in that
+  month after proof of delivery arrived for that billed line.
 
 #### What this changes
 
 - **Authority under OPS-1 and OPS-3:** Accounting and invoicing sit with
   ColdLion as POP's BPO provider (OPS-1), and ColdLion bills only after proof
   of delivery arrives (OPS-3). This ruling names **JamieLynn (ColdLion)** as
-  the specific business authority for ColdLion billing rules and granularity.
-- **What stays open:** Billing granularity (per order line vs. whole order)
-  remains **Unknown** pending JamieLynn's reply. Applications such as The
-  Oracle must not present per-line invoice matching as a settled company rule
-  for how ColdLion bills.
+  the specific business authority for ColdLion billing rules and settles
+  billing granularity as **per line based on invoiced sales in a month**.
+- **How applications read per-line invoices:** Applications such as The Oracle
+  may treat per-line invoice matching as aligned with settled ColdLion billing
+  granularity. OPS-3's quantity boundary still applies: an aligned invoice
+  shows proof of delivery arrived for the billed line, and the invoice quantity
+  is the billed quantity rather than proof that the full ordered quantity was
+  received.
 
 ## OPS-4 Product ideas
 

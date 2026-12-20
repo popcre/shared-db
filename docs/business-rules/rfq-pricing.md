@@ -141,11 +141,15 @@ sourcing users can see factory prices."
 - Sales may see an RFQ item's change history, without factory prices
   (Albert Hazan, December 18, 2026).
 - A factory still sees the quote it owns (see [Permissions](#permissions)).
+- Two named people outside sourcing also see them: Emma Li and Yuchen Zhou
+  (Albert Hazan, December 19, 2026).
+- Designers do not see them, on the RFQ pricing screen or in change history.
+  The owner's typed words were "designers should now"; read as "should not", in
+  line with the statement above, and reported back to him that way.
 - Not yet confirmed by the owner: administrators keep access, and factory
   costs, landed cost and the chosen factory are treated the same as the price.
-- **Unknown:** whether designers, and production staff given an individual
-  exception, also lose the price on the RFQ pricing screen. The statement was
-  made about change history.
+- **Unknown:** whether the same limit applies to the factory price columns on
+  the Standardized Products screen.
 
 ## Detailed calculation reference
 

@@ -42,8 +42,13 @@ begin
            when 'paramount_trackerplus' then 'pmt_trackerplus'
          end as site,
          case when p.submission_source = 'nbcu_caf'
-           then coalesce((select min(n.property_label) from plm.nbcu_property n
-                           where n.property_source_id::text = p.submission_property_id), p.submission_property_name)
+           -- Conflicting labels fail the scalar lookup; missing labels fail the target's NOT NULL check.
+           then (select distinct n.property_label from plm.nbcu_property n
+                  where n.property_source_id::text = p.submission_property_id
+                    and n.capture_id = (select c.id from plm.nbcu_capture c
+                                         where c.status = 'complete'
+                                         order by c.source_captured_at desc, c.load_completed_at desc, c.id desc
+                                         limit 1))
            else p.submission_property_name
          end as label
     from pairs

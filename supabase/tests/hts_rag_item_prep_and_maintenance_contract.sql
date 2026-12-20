@@ -36,8 +36,12 @@ begin
       end if;
     end loop;
 
-    if not has_table_privilege('ai_readonly_reader', v_tbl, 'SELECT') then
+    if not has_any_column_privilege('ai_readonly_reader', v_tbl, 'SELECT') then
       raise exception 'ai_readonly_reader cannot SELECT %', v_tbl;
+    end if;
+    if v_tbl in ('hts_rag.hts_item_candidate_cache', 'hts_rag.hts_maintenance_jobs')
+       and has_column_privilege('ai_readonly_reader', v_tbl, 'lease_token', 'SELECT') then
+      raise exception 'ai_readonly_reader must not SELECT lease_token on %', v_tbl;
     end if;
     if has_table_privilege('ai_readonly_reader', v_tbl, 'INSERT')
        or has_table_privilege('ai_readonly_reader', v_tbl, 'UPDATE')

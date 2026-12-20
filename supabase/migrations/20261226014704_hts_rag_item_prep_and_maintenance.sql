@@ -146,8 +146,13 @@ create index if not exists hts_item_candidate_cache_chapters_idx
 
 alter table hts_rag.hts_item_candidate_cache enable row level security;
 
-revoke all on table hts_rag.hts_item_candidate_cache from public, anon, authenticated;
-grant select on table hts_rag.hts_item_candidate_cache to ai_readonly_reader;
+revoke all on table hts_rag.hts_item_candidate_cache from public, anon, authenticated, ai_readonly_reader;
+grant select (
+  prep_id, entity_kind, entity_id, source_environment, observation_hash,
+  retrieval_config_hash, corpus_generation, affected_chapters, status,
+  lease_until, attempts, cached_candidates, visual_lookalike_refs,
+  visual_expires_at, rerank_status, last_error, prepared_at, updated_at
+) on table hts_rag.hts_item_candidate_cache to ai_readonly_reader;
 grant select, insert, update on table hts_rag.hts_item_candidate_cache
   to designflow_hts_alsand_runtime, designflow_hts_prod_runtime;
 grant select, insert, update, delete on table hts_rag.hts_item_candidate_cache
@@ -238,8 +243,12 @@ on conflict (job_name) do nothing;
 
 alter table hts_rag.hts_maintenance_jobs enable row level security;
 
-revoke all on table hts_rag.hts_maintenance_jobs from public, anon, authenticated;
-grant select on table hts_rag.hts_maintenance_jobs to ai_readonly_reader;
+revoke all on table hts_rag.hts_maintenance_jobs from public, anon, authenticated, ai_readonly_reader;
+grant select (
+  job_name, status, lease_until, paused_until, cursor,
+  corpus_generation, chapter_generations, last_run_at, last_ok_at,
+  last_error, updated_at
+) on table hts_rag.hts_maintenance_jobs to ai_readonly_reader;
 grant select, insert, update on table hts_rag.hts_maintenance_jobs
   to designflow_hts_alsand_runtime, designflow_hts_alsand_worker,
      designflow_hts_prod_runtime, designflow_hts_prod_worker, service_role;

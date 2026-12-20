@@ -28,8 +28,9 @@ as $function$
 declare
   v_contact core.contact;
   v_cc_id uuid;
-  v_cc_company_id uuid;
   v_cc_dept_id uuid;
+  v_contact_archived_at timestamptz;
+  v_company_archived_at timestamptz;
   v_customer_status text;
   v_dept_company_id uuid;
   v_dept_active boolean;
@@ -53,26 +54,28 @@ begin
       using errcode = 'no_data_found';
   end if;
 
-  if exists (
-    select 1
-    from crm.contact_ext xe
-    where xe.contact_id = p_contact_id
-      and xe.archived_at is not null
-  ) then
+  select xe.archived_at into v_contact_archived_at
+  from crm.contact_ext xe
+  where xe.contact_id = p_contact_id
+  limit 1
+  for share;
+
+  if v_contact_archived_at is not null then
     raise exception 'crm: contact % is archived', p_contact_id
       using errcode = 'check_violation';
   end if;
 
-  -- Lock the contact's top relationship matching api.crm_contact_list order.
-  select x.id, x.company_id, x.crm_department_id
-    into v_cc_id, v_cc_company_id, v_cc_dept_id
+  -- Evaluate the requested company relationship separately (Albert Hazan, 2026-12-17).
+  select x.id, x.crm_department_id
+    into v_cc_id, v_cc_dept_id
   from core.contact_company x
   where x.contact_id = p_contact_id
+    and x.company_id = p_company_id
   order by x.is_primary desc nulls last, x.id
   limit 1
   for update;
 
-  if v_cc_id is null or v_cc_company_id <> p_company_id then
+  if v_cc_id is null then
     raise exception 'crm: contact % is not linked to company %', p_contact_id, p_company_id
       using errcode = 'check_violation';
   end if;
@@ -86,6 +89,17 @@ begin
   from core.customer c
   where c.id = p_company_id
   for share;
+
+  select xe.archived_at into v_company_archived_at
+  from crm.customer_ext xe
+  where xe.customer_id = p_company_id
+  limit 1
+  for share;
+
+  if v_company_archived_at is not null then
+    raise exception 'crm: company % is archived', p_company_id
+      using errcode = 'check_violation';
+  end if;
 
   if v_customer_status is null
      or v_customer_status not in ('ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER') then

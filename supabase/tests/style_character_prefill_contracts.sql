@@ -39,7 +39,7 @@ begin
   insert into core.licensor (name, code, status)
   values ('Contract test licensor 836', 'ZL836', 'active') returning id into v_lic;
   insert into core.property (licensor_id, name, code, status)
-  values (v_lic, 'Contract test property 836', 'ZP836', 'active') returning id into v_prop;
+  values (v_lic, 'Contract test property 836', 'ZP836', 'potential') returning id into v_prop;
 
   -- No list at all is a gap, not an error.
   select count(*) into v_n from plm.property_character_candidates(v_prop);

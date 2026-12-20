@@ -40,7 +40,7 @@ alter table dflow_prod.customers rename to customer_number;
 alter table dflow_prod.customer_number rename constraint customers_pkey to customer_number_pkey;
 alter table dflow_prod.customer_number rename column customers_name to legacy_name;
 alter table dflow_prod.customer_number
-  add column customer_id uuid references core.customer (id),
+  add column customer_id uuid references core.customer (id) on delete cascade,
   add column is_primary boolean not null default true,
   add column offer text not null default 'shared'
     constraint customer_number_offer_check check (offer in ('shared', 'always', 'never')),
@@ -134,6 +134,25 @@ create trigger allocate_designflow_number
   after insert or update of status on core.customer
   for each row when (new.status in ('active', 'potential'))
   execute function dflow_prod.customer_number_allocate();
+
+-- An unused customer can still be deleted; one on an RFQ or sample cannot.
+create function dflow_prod.customer_number_keep_used()
+returns trigger language plpgsql security definer set search_path = ''
+as $fn$
+begin
+  if exists (select 1 from dflow_prod."RFQItem" where "rfqItem_customer" = old.customers_id)
+     or exists (select 1 from dflow_prod.sample where customer_id_fk = old.customers_id)
+     or exists (select 1 from dflow_prod."StandardizedGroup" where customer_id_fk = old.customers_id)
+     or exists (select 1 from dflow_prod.item_customer_selling where customer_id = old.customers_id) then
+    raise exception 'Customer is used in DesignFlow (number %). Merge or switch it off instead.', old.customers_id
+      using errcode = 'foreign_key_violation';
+  end if;
+  return old;
+end
+$fn$;
+revoke all on function dflow_prod.customer_number_keep_used() from public, anon, authenticated, service_role;
+create trigger keep_used before delete on dflow_prod.customer_number
+  for each row execute function dflow_prod.customer_number_keep_used();
 
 insert into dflow_prod.customer_number (customer_id)
 select c.id from core.customer c

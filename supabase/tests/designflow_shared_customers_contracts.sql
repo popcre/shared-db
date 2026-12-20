@@ -92,6 +92,25 @@ begin
   end if;
 end $phase3$;
 
+do $delete$
+declare
+  v_unused uuid; v_used uuid; v_id integer;
+begin
+  insert into core.customer (name, status) values ('T4253 Unused', 'potential') returning id into v_unused;
+  insert into core.customer (name, status) values ('T4253 Used', 'potential') returning id into v_used;
+  select customers_id into v_id from dflow_prod.customer_number where customer_id = v_used;
+  insert into dflow_prod.item_customer_selling (item_id, customer_id, selling_signal) values (-4253, v_id, 'green');
+  delete from core.customer where id = v_unused;
+  if exists (select 1 from dflow_prod.customer_number where customer_id = v_unused) then
+    raise exception 'delete: an unused customer left its number behind';
+  end if;
+  begin
+    delete from core.customer where id = v_used;
+    raise exception 'delete: a customer used in DesignFlow was deleted';
+  exception when foreign_key_violation then null;
+  end;
+end $delete$;
+
 do $phase4$
 begin
   if exists (select 1 from unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p

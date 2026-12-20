@@ -115,6 +115,24 @@ rules, and do not treat their outliers as a companywide data rule.
 
 **Settled by Albert Hazan, 2026-12-20:** "the live item and tracking services can read factory status." The live item service and the sample-tracking service may read a Factory's status and its factory contacts' status so that a deactivated Factory is locked out of sign-in and access. This grants read of status only. It does not grant read of factory prices or any other factory data; those follow their own rules (see [Who may see factory prices](rfq-pricing.md#who-may-see-factory-prices)).
 
+## Factories never see each other
+
+**Settled by Albert Hazan, 2026-12-20 (chat):** "no factory should ever see what another factory is doing."
+
+- A factory login may see only its own activity and what POP shares with it. It
+  must never see another factory's notes, quotes, prices, names, files, history
+  or samples.
+- It must not be able to work them out either: no count, id, error message,
+  list of email recipients or export may reveal that another factory exists on
+  the same RFQ, item, sample or order.
+- Two people who work for the same factory are one factory and see the same
+  records.
+- POP staff are not affected. They see every factory's records, with the factory
+  named, within their own limits (see [Who may see factory prices](rfq-pricing.md#who-may-see-factory-prices)).
+- Factory notes on RFQ cells are stored separately for each factory (Albert
+  Hazan, 2026-12-20: "yes, store noted separately"). An older note whose author
+  cannot be proven is shown to POP staff only and is never deleted for that reason.
+
 ## Source authority
 
 - The CRM's own customer classification is authoritative for whether a company

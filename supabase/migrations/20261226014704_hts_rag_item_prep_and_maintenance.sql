@@ -42,20 +42,19 @@ create index if not exists hts_item_observations_env_hash_idx
 
 alter table hts_rag.hts_item_observations enable row level security;
 
-revoke all on table hts_rag.hts_item_observations from public, anon, authenticated;
+revoke all on table hts_rag.hts_item_observations from public, anon, authenticated, service_role,
+  designflow_hts_alsand_runtime, designflow_hts_prod_runtime;
 grant select on table hts_rag.hts_item_observations to ai_readonly_reader;
-grant select, insert, update on table hts_rag.hts_item_observations
+grant select on table hts_rag.hts_item_observations
   to designflow_hts_alsand_runtime, designflow_hts_prod_runtime;
 grant select, insert, update, delete on table hts_rag.hts_item_observations
-  to designflow_hts_alsand_worker, designflow_hts_prod_worker, service_role;
+  to designflow_hts_alsand_worker, designflow_hts_prod_worker;
 
 drop policy if exists hts_item_observations_readonly_select on hts_rag.hts_item_observations;
 create policy hts_item_observations_readonly_select
   on hts_rag.hts_item_observations for select to ai_readonly_reader using (true);
 
 drop policy if exists hts_item_observations_service_all on hts_rag.hts_item_observations;
-create policy hts_item_observations_service_all
-  on hts_rag.hts_item_observations for all to service_role using (true) with check (true);
 
 drop policy if exists hts_item_observations_alsand_select on hts_rag.hts_item_observations;
 create policy hts_item_observations_alsand_select
@@ -66,13 +65,13 @@ create policy hts_item_observations_alsand_select
 drop policy if exists hts_item_observations_alsand_insert on hts_rag.hts_item_observations;
 create policy hts_item_observations_alsand_insert
   on hts_rag.hts_item_observations for insert
-  to designflow_hts_alsand_runtime, designflow_hts_alsand_worker
+  to designflow_hts_alsand_worker
   with check (source_environment = 'alsand');
 
 drop policy if exists hts_item_observations_alsand_update on hts_rag.hts_item_observations;
 create policy hts_item_observations_alsand_update
   on hts_rag.hts_item_observations for update
-  to designflow_hts_alsand_runtime, designflow_hts_alsand_worker
+  to designflow_hts_alsand_worker
   using (source_environment = 'alsand')
   with check (source_environment = 'alsand');
 
@@ -91,13 +90,13 @@ create policy hts_item_observations_prod_select
 drop policy if exists hts_item_observations_prod_insert on hts_rag.hts_item_observations;
 create policy hts_item_observations_prod_insert
   on hts_rag.hts_item_observations for insert
-  to designflow_hts_prod_runtime, designflow_hts_prod_worker
+  to designflow_hts_prod_worker
   with check (source_environment = 'production');
 
 drop policy if exists hts_item_observations_prod_update on hts_rag.hts_item_observations;
 create policy hts_item_observations_prod_update
   on hts_rag.hts_item_observations for update
-  to designflow_hts_prod_runtime, designflow_hts_prod_worker
+  to designflow_hts_prod_worker
   using (source_environment = 'production')
   with check (source_environment = 'production');
 
@@ -146,20 +145,19 @@ create index if not exists hts_item_candidate_cache_chapters_idx
 
 alter table hts_rag.hts_item_candidate_cache enable row level security;
 
-revoke all on table hts_rag.hts_item_candidate_cache from public, anon, authenticated;
+revoke all on table hts_rag.hts_item_candidate_cache from public, anon, authenticated, service_role,
+  designflow_hts_alsand_runtime, designflow_hts_prod_runtime;
 grant select on table hts_rag.hts_item_candidate_cache to ai_readonly_reader;
-grant select, insert, update on table hts_rag.hts_item_candidate_cache
+grant select on table hts_rag.hts_item_candidate_cache
   to designflow_hts_alsand_runtime, designflow_hts_prod_runtime;
 grant select, insert, update, delete on table hts_rag.hts_item_candidate_cache
-  to designflow_hts_alsand_worker, designflow_hts_prod_worker, service_role;
+  to designflow_hts_alsand_worker, designflow_hts_prod_worker;
 
 drop policy if exists hts_item_candidate_cache_readonly_select on hts_rag.hts_item_candidate_cache;
 create policy hts_item_candidate_cache_readonly_select
   on hts_rag.hts_item_candidate_cache for select to ai_readonly_reader using (true);
 
 drop policy if exists hts_item_candidate_cache_service_all on hts_rag.hts_item_candidate_cache;
-create policy hts_item_candidate_cache_service_all
-  on hts_rag.hts_item_candidate_cache for all to service_role using (true) with check (true);
 
 drop policy if exists hts_item_candidate_cache_alsand_select on hts_rag.hts_item_candidate_cache;
 create policy hts_item_candidate_cache_alsand_select
@@ -170,13 +168,13 @@ create policy hts_item_candidate_cache_alsand_select
 drop policy if exists hts_item_candidate_cache_alsand_insert on hts_rag.hts_item_candidate_cache;
 create policy hts_item_candidate_cache_alsand_insert
   on hts_rag.hts_item_candidate_cache for insert
-  to designflow_hts_alsand_runtime, designflow_hts_alsand_worker
+  to designflow_hts_alsand_worker
   with check (source_environment = 'alsand');
 
 drop policy if exists hts_item_candidate_cache_alsand_update on hts_rag.hts_item_candidate_cache;
 create policy hts_item_candidate_cache_alsand_update
   on hts_rag.hts_item_candidate_cache for update
-  to designflow_hts_alsand_runtime, designflow_hts_alsand_worker
+  to designflow_hts_alsand_worker
   using (source_environment = 'alsand')
   with check (source_environment = 'alsand');
 
@@ -195,13 +193,13 @@ create policy hts_item_candidate_cache_prod_select
 drop policy if exists hts_item_candidate_cache_prod_insert on hts_rag.hts_item_candidate_cache;
 create policy hts_item_candidate_cache_prod_insert
   on hts_rag.hts_item_candidate_cache for insert
-  to designflow_hts_prod_runtime, designflow_hts_prod_worker
+  to designflow_hts_prod_worker
   with check (source_environment = 'production');
 
 drop policy if exists hts_item_candidate_cache_prod_update on hts_rag.hts_item_candidate_cache;
 create policy hts_item_candidate_cache_prod_update
   on hts_rag.hts_item_candidate_cache for update
-  to designflow_hts_prod_runtime, designflow_hts_prod_worker
+  to designflow_hts_prod_worker
   using (source_environment = 'production')
   with check (source_environment = 'production');
 
@@ -238,20 +236,24 @@ on conflict (job_name) do nothing;
 
 alter table hts_rag.hts_maintenance_jobs enable row level security;
 
-revoke all on table hts_rag.hts_maintenance_jobs from public, anon, authenticated;
-grant select on table hts_rag.hts_maintenance_jobs to ai_readonly_reader;
+revoke all on table hts_rag.hts_maintenance_jobs from public, anon, authenticated, service_role,
+  designflow_hts_alsand_runtime, designflow_hts_prod_runtime, designflow_hts_alsand_worker;
+grant select on table hts_rag.hts_maintenance_jobs
+  to ai_readonly_reader, designflow_hts_alsand_runtime, designflow_hts_alsand_worker,
+     designflow_hts_prod_runtime;
 grant select, insert, update on table hts_rag.hts_maintenance_jobs
-  to designflow_hts_alsand_runtime, designflow_hts_alsand_worker,
-     designflow_hts_prod_runtime, designflow_hts_prod_worker, service_role;
+  to designflow_hts_prod_worker;
 
 drop policy if exists hts_maintenance_jobs_readonly_select on hts_rag.hts_maintenance_jobs;
 create policy hts_maintenance_jobs_readonly_select
-  on hts_rag.hts_maintenance_jobs for select to ai_readonly_reader using (true);
+  on hts_rag.hts_maintenance_jobs for select
+  to ai_readonly_reader, designflow_hts_alsand_runtime, designflow_hts_alsand_worker,
+     designflow_hts_prod_runtime
+  using (true);
 
 drop policy if exists hts_maintenance_jobs_rw_all on hts_rag.hts_maintenance_jobs;
 create policy hts_maintenance_jobs_rw_all
   on hts_rag.hts_maintenance_jobs for all
-  to designflow_hts_alsand_runtime, designflow_hts_alsand_worker,
-     designflow_hts_prod_runtime, designflow_hts_prod_worker, service_role
+  to designflow_hts_prod_worker
   using (true)
   with check (true);

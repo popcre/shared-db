@@ -47,11 +47,11 @@ as $function$
   scope_is_large as materialized (
     select p_scope_chapters is not null and exists (select 1 from scope offset 2500 limit 1) as v
   ),
+  -- Keep distance ties for the final date and ruling-number ordering.
   fts_rum_unscoped as materialized (
     select r.ruling_number,
            (p.search_tsv_clean operator(extensions.<=>) p_tsquery)::double precision as dist,
-           r.ruling_date,
-           true as is_proj
+           r.ruling_date
     from hts_rag.hts_rag_ruling_search_proj p
     join hts_rag.hts_rag_rulings r on r.ruling_number = p.ruling_number
     where p_tsquery is not null
@@ -65,13 +65,12 @@ as $function$
           and l.in_scope = false
       )
     order by p.search_tsv_clean operator(extensions.<=>) p_tsquery
-    limit 200
+    fetch first 200 rows with ties
   ),
   fts_rum_scoped_large as materialized (
     select r.ruling_number,
            (p.search_tsv_clean operator(extensions.<=>) p_tsquery)::double precision as dist,
-           r.ruling_date,
-           true as is_proj
+           r.ruling_date
     from hts_rag.hts_rag_ruling_search_proj p
     join hts_rag.hts_rag_rulings r on r.ruling_number = p.ruling_number
     where p_tsquery is not null
@@ -87,13 +86,12 @@ as $function$
           and l.in_scope = false
       )
     order by p.search_tsv_clean operator(extensions.<=>) p_tsquery
-    limit 200
+    fetch first 200 rows with ties
   ),
   fts_rum_scoped_small as materialized (
     select r.ruling_number,
            (p.search_tsv_clean operator(extensions.<=>) p_tsquery)::double precision as dist,
-           r.ruling_date,
-           true as is_proj
+           r.ruling_date
     from scope s
     join hts_rag.hts_rag_rulings r on r.ruling_number = s.ruling_number
     join hts_rag.hts_rag_ruling_search_proj p on p.ruling_number = r.ruling_number
@@ -109,7 +107,7 @@ as $function$
           and l.in_scope = false
       )
     order by p.search_tsv_clean operator(extensions.<=>) p_tsquery
-    limit 200
+    fetch first 200 rows with ties
   ),
   fts_proj as materialized (
     select * from fts_rum_unscoped
@@ -120,12 +118,10 @@ as $function$
   ),
   fts_raw_fallback as materialized (
     select r.ruling_number,
-           (-ts_rank(to_tsvector('english'::regconfig, coalesce(r.subject, '')), p_tsquery))::double precision as dist,
-           r.ruling_date,
-           false as is_proj
+           (r.search_tsv operator(extensions.<=>) p_tsquery)::double precision as dist,
+           r.ruling_date
     from hts_rag.hts_rag_rulings r
     where p_tsquery is not null
-      and (select count(*) from fts_proj) < 200
       and r.effective_status = 'active'
       and not coalesce(r.operationally_revoked, false)
       and r.search_tsv @@ p_tsquery
@@ -139,15 +135,16 @@ as $function$
           and l.in_scope = false
       )
       and (p_scope_chapters is null or r.ruling_number in (select s.ruling_number from scope s))
-    limit (select greatest(0, 200 - (select count(*) from fts_proj)))
+    order by dist, r.ruling_date desc nulls last, r.ruling_number
+    limit 200
   ),
   fts as (
     select u.ruling_number,
-           row_number() over (order by u.is_proj desc, u.dist asc nulls last, u.ruling_date desc nulls last, u.ruling_number)::integer as rnk
+           row_number() over (order by u.dist asc nulls last, u.ruling_date desc nulls last, u.ruling_number)::integer as rnk
     from (
-      select ruling_number, dist, ruling_date, is_proj from fts_proj
+      select ruling_number, dist, ruling_date from fts_proj
       union all
-      select ruling_number, dist, ruling_date, is_proj from fts_raw_fallback
+      select ruling_number, dist, ruling_date from fts_raw_fallback
     ) u
     order by rnk
     limit 200

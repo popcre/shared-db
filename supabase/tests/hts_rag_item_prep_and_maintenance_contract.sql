@@ -27,7 +27,7 @@ begin
       raise exception 'RLS must be enabled on %', v_tbl;
     end if;
 
-    foreach v_role in array array['anon', 'authenticated'] loop
+    foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
       if has_table_privilege(v_role, v_tbl, 'SELECT')
          or has_table_privilege(v_role, v_tbl, 'INSERT')
          or has_table_privilege(v_role, v_tbl, 'UPDATE')
@@ -36,14 +36,18 @@ begin
       end if;
     end loop;
 
-    if not has_table_privilege('ai_readonly_reader', v_tbl, 'SELECT') then
-      raise exception 'ai_readonly_reader cannot SELECT %', v_tbl;
-    end if;
-    if has_table_privilege('ai_readonly_reader', v_tbl, 'INSERT')
-       or has_table_privilege('ai_readonly_reader', v_tbl, 'UPDATE')
-       or has_table_privilege('ai_readonly_reader', v_tbl, 'DELETE') then
-      raise exception 'ai_readonly_reader must be read-only on %', v_tbl;
-    end if;
+    foreach v_role in array array[
+      'ai_readonly_reader', 'designflow_hts_alsand_runtime', 'designflow_hts_prod_runtime',
+      'designflow_hts_alsand_worker'
+    ] loop
+      if not has_table_privilege(v_role, v_tbl, 'SELECT') then
+        raise exception '% cannot SELECT %', v_role, v_tbl;
+      end if;
+      if (v_role <> 'designflow_hts_alsand_worker' or v_tbl = 'hts_rag.hts_maintenance_jobs')
+         and has_table_privilege(v_role, v_tbl, 'INSERT, UPDATE, DELETE, TRUNCATE') then
+        raise exception '% must be read-only on %', v_role, v_tbl;
+      end if;
+    end loop;
   end loop;
 
   if not exists (
@@ -75,8 +79,11 @@ end
 $stage3_catalog$;
 
 begin;
+-- Hosted postgres needs temporary membership for SET ROLE. Roll back with the fixtures.
+grant designflow_hts_alsand_worker, designflow_hts_prod_runtime, designflow_hts_prod_worker to postgres;
+
 -- 1. Environment-scoped RLS isolation for alsand vs production
-set local role designflow_hts_alsand_runtime;
+set local role designflow_hts_alsand_worker;
 
 insert into hts_rag.hts_item_observations (
   entity_kind, entity_id, source_environment, observation_hash,
@@ -97,7 +104,7 @@ begin
   ) values (
     'rfq_item', 'contract-sku-bad', 'production', 'obs-hash-x', 'gpt-6-luna', 'stepd-v1'
   );
-  raise exception 'alsand runtime must not insert production row';
+  raise exception 'alsand worker must not insert production row';
 exception when insufficient_privilege then
   null;
 end
@@ -171,12 +178,19 @@ begin
 end
 $prod_isolated$;
 
--- 4. Maintenance clock update works for authorized worker/runtime role
-set local role designflow_hts_alsand_runtime;
-update hts_rag.hts_maintenance_jobs
-set corpus_generation = corpus_generation + 1,
-    chapter_generations = jsonb_set(chapter_generations, '{57}', '2'::jsonb, true),
-    updated_at = now()
-where job_name = 'corpus_generation_clock';
+-- 4. Only the production worker can advance the shared maintenance clock.
+set local role designflow_hts_prod_worker;
+do $advance_clock$
+begin
+  update hts_rag.hts_maintenance_jobs
+  set corpus_generation = corpus_generation + 1,
+      chapter_generations = jsonb_set(chapter_generations, '{57}', '2'::jsonb, true),
+      updated_at = now()
+  where job_name = 'corpus_generation_clock';
+  if not found then
+    raise exception 'production worker could not advance the maintenance clock';
+  end if;
+end
+$advance_clock$;
 
 rollback;

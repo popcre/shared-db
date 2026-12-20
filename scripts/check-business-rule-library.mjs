@@ -60,6 +60,12 @@ if (!agents.includes('docs/business-rules/application-map.md')) {
   fail('AGENTS.md: missing companywide business-rule map');
 }
 
+if (failures.length) {
+  console.error('Business-rule library check failed:');
+  for (const failure of failures) console.error(`- ${failure}`);
+  process.exit(1);
+}
+
 // Advisory findability report (non-blocking; never changes exit status):
 // broken heading anchors and Settled topics/sections absent from application-map.md.
 const advisories = [];
@@ -94,10 +100,10 @@ const appMapPath = path.join(library, 'application-map.md');
 const appMapText = fs.existsSync(appMapPath) ? fs.readFileSync(appMapPath, 'utf8') : '';
 const ignoredHeadings = new Set(['sources', 'history', 'notes', 'references', 'overview', 'open questions']);
 
-for (const name of fs.readdirSync(library).filter((name) => name.endsWith('.md'))) {
+for (const name of fs.readdirSync(library).filter((n) => n.endsWith('.md'))) {
   const file = path.join(library, name);
-  const text = fs.readFileSync(file, 'utf8');
-  for (const match of text.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
+  const body = fs.readFileSync(file, 'utf8');
+  for (const match of body.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
     const raw = match[1];
     if (/^(https?:|mailto:)/.test(raw) || !raw.includes('#')) continue;
     const [target, fragment] = raw.split('#', 2);
@@ -111,27 +117,20 @@ for (const name of fs.readdirSync(library).filter((name) => name.endsWith('.md')
   }
   const isTopic = name !== 'README.md' && name !== 'application-map.md' && !name.startsWith('audit-inventory-');
   if (isTopic) {
-    const status = text.match(/^\*\*Status:\*\* (.+)$/m)?.[1]?.trim();
+    const status = body.match(/^\*\*Status:\*\* (.+)$/m)?.[1]?.trim();
     if (status === 'Settled' && appMapText && !appMapText.includes(name)) {
       advisories.push(`${name}: Settled topic not linked from application-map.md`);
     } else if (status === 'Settled' && appMapText) {
-      for (const h of text.matchAll(/^##\s+(.+?)\s*#*$/gm)) {
+      for (const h of body.matchAll(/^##\s+(.+?)\s*#*$/gm)) {
         const title = h[1].trim();
         if (ignoredHeadings.has(title.toLowerCase())) continue;
-        const slug = title.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-');
+        const slug = title.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/ /g, '-');
         if (slug && !appMapText.toLowerCase().includes(`${name.toLowerCase()}#${slug}`)) {
-          // Only report when the file has no section-level link for that heading
           advisories.push(`${name}#${slug}: Settled section not explicitly linked from application-map.md`);
         }
       }
     }
   }
-}
-
-if (failures.length) {
-  console.error('Business-rule library check failed:');
-  for (const failure of failures) console.error(`- ${failure}`);
-  process.exit(1);
 }
 
 if (advisories.length) {

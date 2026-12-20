@@ -133,6 +133,20 @@ duplicate relationship.
 - Vendors may update the quote fields they are authorized to supply.
 - Vendors may not change the RFQ item's internal workflow status.
 
+## Who may see factory prices
+
+**Settled, December 19, 2026 (owner statement, Albert Hazan, chat):** "only
+sourcing users can see factory prices."
+
+- Sales may see an RFQ item's change history, without factory prices
+  (Albert Hazan, December 18, 2026).
+- A factory still sees the quote it owns (see [Permissions](#permissions)).
+- Not yet confirmed by the owner: administrators keep access, and factory
+  costs, landed cost and the chosen factory are treated the same as the price.
+- **Unknown:** whether designers, and production staff given an individual
+  exception, also lose the price on the RFQ pricing screen. The statement was
+  made about change history.
+
 ## Detailed calculation reference
 
 The [DesignFlow frontend RFQ reference](https://github.com/popcre/designflow-frontend/blob/develop/docs/rfq-math.md) records field names,

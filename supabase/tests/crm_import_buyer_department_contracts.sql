@@ -5,8 +5,8 @@
 --   2. Caller without CRM app access rejected with SQLSTATE 42501.
 --   3. ACTIVE_CUSTOMER buyer succeeds (NULL -> dept1, then dept1 -> dept2) and sets scope = DEPARTMENT.
 --   4. POTENTIAL_CUSTOMER buyer succeeds.
---   5. Ineligible statuses (OTHER, UNASSIGNED, NULL, lowercase 'active') rejected with 23514 and zero writes.
---   6. Unlinked contact and wrong-primary-company contact rejected with 23514 and zero writes.
+--   5. Ineligible statuses (OTHER, UNASSIGNED, NULL, lowercase 'active') and archived companies rejected with 23514 and zero writes.
+--   6. Unlinked contact rejected with 23514; eligible secondary company relationship succeeds separately.
 --   7. CRM-archived contact rejected with 23514 and zero writes.
 --   8. Cross-company department rejected with 23503 and inactive department rejected with 23514, zero writes.
 --   9. Stale p_expected_department_id rejected with 40001 and zero writes.
@@ -27,19 +27,22 @@ declare
   v_unassigned_co uuid;
   v_null_co uuid;
   v_bad_status_co uuid;
+  v_archived_co uuid;
   v_dept_a1 uuid;
   v_dept_a2 uuid;
   v_dept_a_inactive uuid;
   v_dept_p1 uuid;
   v_dept_o1 uuid;
+  v_dept_arch_co uuid;
   v_ct_active uuid;
   v_ct_potential uuid;
   v_ct_other uuid;
   v_ct_unassigned uuid;
   v_ct_null uuid;
   v_ct_bad_status uuid;
+  v_ct_archived_co uuid;
   v_ct_unlinked uuid;
-  v_ct_wrong_primary uuid;
+  v_ct_secondary uuid;
   v_ct_archived uuid;
   v_err text;
 begin
@@ -87,6 +90,9 @@ begin
     values ('7884 Null Co', 'customer', 'active', null) returning id into v_null_co;
   insert into core.customer (name, company_type, status, customer_status)
     values ('7884 Bad Status Co', 'customer', 'active', 'active') returning id into v_bad_status_co;
+  insert into core.customer (name, company_type, status, customer_status)
+    values ('7884 Archived Co', 'customer', 'active', 'ACTIVE_CUSTOMER') returning id into v_archived_co;
+  insert into crm.customer_ext (customer_id, archived_at) values (v_archived_co, now());
 
   -- Departments.
   insert into crm.department (company_id, name, is_active) values (v_active_co, 'Dept A1', true) returning id into v_dept_a1;
@@ -94,6 +100,7 @@ begin
   insert into crm.department (company_id, name, is_active) values (v_active_co, 'Dept Inactive', false) returning id into v_dept_a_inactive;
   insert into crm.department (company_id, name, is_active) values (v_potential_co, 'Dept P1', true) returning id into v_dept_p1;
   insert into crm.department (company_id, name, is_active) values (v_other_co, 'Dept O1', true) returning id into v_dept_o1;
+  insert into crm.department (company_id, name, is_active) values (v_archived_co, 'Dept ArchCo', true) returning id into v_dept_arch_co;
 
   -- Contacts & links.
   insert into core.contact (full_name) values ('7884 Active Buyer') returning id into v_ct_active;
@@ -114,11 +121,14 @@ begin
   insert into core.contact (full_name) values ('7884 Bad Status Contact') returning id into v_ct_bad_status;
   insert into core.contact_company (contact_id, company_id, relationship_type, is_primary) values (v_ct_bad_status, v_bad_status_co, 'buyer', true);
 
+  insert into core.contact (full_name) values ('7884 Archived Co Contact') returning id into v_ct_archived_co;
+  insert into core.contact_company (contact_id, company_id, relationship_type, is_primary) values (v_ct_archived_co, v_archived_co, 'buyer', true);
+
   insert into core.contact (full_name) values ('7884 Unlinked Contact') returning id into v_ct_unlinked;
 
-  insert into core.contact (full_name) values ('7884 Wrong Primary Contact') returning id into v_ct_wrong_primary;
-  insert into core.contact_company (contact_id, company_id, relationship_type, is_primary) values (v_ct_wrong_primary, v_potential_co, 'buyer', true);
-  insert into core.contact_company (contact_id, company_id, relationship_type, is_primary) values (v_ct_wrong_primary, v_active_co, 'buyer', false);
+  insert into core.contact (full_name) values ('7884 Secondary Eligible Contact') returning id into v_ct_secondary;
+  insert into core.contact_company (contact_id, company_id, relationship_type, is_primary) values (v_ct_secondary, v_other_co, 'buyer', true);
+  insert into core.contact_company (contact_id, company_id, relationship_type, is_primary) values (v_ct_secondary, v_active_co, 'buyer', false);
 
   insert into core.contact (full_name) values ('7884 Archived Contact') returning id into v_ct_archived;
   insert into core.contact_company (contact_id, company_id, relationship_type, is_primary) values (v_ct_archived, v_active_co, 'buyer', true);
@@ -190,14 +200,33 @@ begin
   begin perform api.crm_import_buyer_department(v_ct_bad_status, v_bad_status_co, v_dept_o1, null); exception when others then v_err := sqlstate; end;
   if v_err is distinct from '23514' then raise exception 'expected 23514 for lowercase active, got %', coalesce(v_err, 'SUCCESS'); end if;
 
-  -- 6. Unlinked and wrong-primary-company contacts rejected with 23514.
+  v_err := null;
+  begin perform api.crm_import_buyer_department(v_ct_archived_co, v_archived_co, v_dept_arch_co, null); exception when others then v_err := sqlstate; end;
+  if v_err is distinct from '23514' then raise exception 'expected 23514 for archived company, got %', coalesce(v_err, 'SUCCESS'); end if;
+
+  -- 6. Unlinked contact rejected with 23514; eligible secondary company succeeds independently.
   v_err := null;
   begin perform api.crm_import_buyer_department(v_ct_unlinked, v_active_co, v_dept_a1, null); exception when others then v_err := sqlstate; end;
   if v_err is distinct from '23514' then raise exception 'expected 23514 for unlinked contact, got %', coalesce(v_err, 'SUCCESS'); end if;
 
+  perform api.crm_import_buyer_department(v_ct_secondary, v_active_co, v_dept_a1, null);
+  if not exists (
+    select 1 from core.contact_company
+    where contact_id = v_ct_secondary and company_id = v_active_co
+      and crm_department_id = v_dept_a1 and scope = 'DEPARTMENT'
+  ) then
+    raise exception 'eligible secondary company relationship did not update';
+  end if;
   v_err := null;
-  begin perform api.crm_import_buyer_department(v_ct_wrong_primary, v_active_co, v_dept_a1, null); exception when others then v_err := sqlstate; end;
-  if v_err is distinct from '23514' then raise exception 'expected 23514 for non-primary company, got %', coalesce(v_err, 'SUCCESS'); end if;
+  begin perform api.crm_import_buyer_department(v_ct_secondary, v_other_co, v_dept_o1, null); exception when others then v_err := sqlstate; end;
+  if v_err is distinct from '23514' then raise exception 'expected 23514 for ineligible primary company link on secondary-eligible contact, got %', coalesce(v_err, 'SUCCESS'); end if;
+  if exists (
+    select 1 from core.contact_company
+    where contact_id = v_ct_secondary and company_id = v_other_co
+      and crm_department_id is not null
+  ) then
+    raise exception 'ineligible primary company link on v_ct_secondary was mutated';
+  end if;
 
   -- 7. Archived contact rejected with 23514.
   v_err := null;
@@ -222,7 +251,7 @@ begin
   perform set_config('role', v_runner_role, true);
   if exists (
     select 1 from core.contact_company
-    where contact_id in (v_ct_other, v_ct_unassigned, v_ct_null, v_ct_bad_status, v_ct_wrong_primary, v_ct_archived)
+    where contact_id in (v_ct_other, v_ct_unassigned, v_ct_null, v_ct_bad_status, v_ct_archived_co, v_ct_archived)
       and crm_department_id is not null
   ) then
     raise exception 'a rejected call modified crm_department_id';

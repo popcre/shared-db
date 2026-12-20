@@ -5,6 +5,8 @@ do $contract$
 declare
   v_prop uuid;
   v_lic uuid;
+  v_prop2 uuid;
+  v_hash text;
   v_n int;
   v_j jsonb;
   f text;
@@ -82,6 +84,37 @@ begin
   exception when invalid_parameter_value then null;
   end;
 
-  perform * from public.character_suggestion_queue(now() - interval '1 day', 5);
+  -- Migration 20261226013600: a confirmed style with no property argument offers
+  -- the confirmed property's choices.
+  insert into plm.licensing_write_authorization
+    (backend_pid, transaction_id, target_table, write_kind, plan_id, plan_hash, actor, protected_columns, expires_at)
+  values
+    (pg_backend_pid(), txid_current(), 'core.property', 'licensing_review_create', gen_random_uuid(), repeat('c', 64),
+     'issue-7847 synthetic contract', array['licensor_id','name','code','status'], clock_timestamp() + interval '1 minute');
+  insert into core.property (licensor_id, name, code, status)
+  values (v_lic, 'Contract test property 837', 'ZP837', 'potential') returning id into v_prop2;
+  perform plm.save_style_characters('TEST836MVZZ01', v_prop2, '[]'::jsonb, 'contract person');
+  if plm.style_characters_for_sku('TEST836MVZZ01') @> '{"choices":[{"siteCharacterName":"Picked Hero ( Test )"}]}' then
+    raise exception 'choices still come from the earlier property';
+  end if;
+
+  -- The queue leaves out confirmed styles and refreshes when a pick changes.
+  insert into public.style_groups (sku, folder_path, is_licensed, property_id, primary_thumbnail_url)
+  values ('TEST836MVZZ01', '/contract/836/1', true, v_prop, 'https://example.invalid/1.jpg'),
+         ('TEST836MVZZ02', '/contract/836/2', true, v_prop, 'https://example.invalid/2.jpg');
+  if exists (select 1 from public.character_suggestion_queue(now() - interval '1 day', 100) where sku = 'TEST836MVZZ01') then
+    raise exception 'a confirmed style is still queued';
+  end if;
+  select input_hash into v_hash from public.character_suggestion_queue(now() - interval '1 day', 100) where sku = 'TEST836MVZZ02';
+  if v_hash is null then raise exception 'a new licensed style is not queued'; end if;
+  perform public.save_character_suggestion(jsonb_build_object(
+    'sku', 'TEST836MVZZ02', 'property_id', v_prop, 'status', 'suggested', 'input_hash', v_hash));
+  if exists (select 1 from public.character_suggestion_queue(now() - interval '1 day', 100) where sku = 'TEST836MVZZ02') then
+    raise exception 'an up-to-date suggestion is queued again';
+  end if;
+  update plm.property_character_pick set prompt_name = 'Renamed Hero' where property_id = v_prop;
+  if not exists (select 1 from public.character_suggestion_queue(now() - interval '1 day', 100) where sku = 'TEST836MVZZ02') then
+    raise exception 'a changed character list did not refresh the suggestion';
+  end if;
 end
 $contract$;

@@ -9,7 +9,7 @@
 --   6. Unlinked contact rejected with 23514; eligible secondary company relationship succeeds separately.
 --   7. CRM-archived contact rejected with 23514 and zero writes.
 --   8. Cross-company department rejected with 23503 and inactive department rejected with 23514, zero writes.
---   9. Stale p_expected_department_id rejected with 40001 and zero writes.
+--   9. Stale p_expected_department_id rejected with PT409 and zero writes.
 -- All fixture changes are transaction-bound and rolled back.
 
 begin;
@@ -242,10 +242,10 @@ begin
   begin perform api.crm_import_buyer_department(v_ct_active, v_active_co, v_dept_a_inactive, v_dept_a2); exception when others then v_err := sqlstate; end;
   if v_err is distinct from '23514' then raise exception 'expected 23514 for inactive dept, got %', coalesce(v_err, 'SUCCESS'); end if;
 
-  -- 9. Stale expected_department_id rejected with 40001 and zero writes.
+  -- 9. Stale expected_department_id rejected with PT409 and zero writes.
   v_err := null;
   begin perform api.crm_import_buyer_department(v_ct_active, v_active_co, v_dept_a1, null); exception when others then v_err := sqlstate; end;
-  if v_err is distinct from '40001' then raise exception 'expected 40001 for stale expected dept, got %', coalesce(v_err, 'SUCCESS'); end if;
+  if v_err is distinct from 'PT409' then raise exception 'expected PT409 for stale expected dept, got %', coalesce(v_err, 'SUCCESS'); end if;
 
   -- Confirm none of the rejected calls mutated any row.
   perform set_config('role', v_runner_role, true);

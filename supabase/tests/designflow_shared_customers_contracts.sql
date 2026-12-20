@@ -83,7 +83,21 @@ begin
 
   insert into core.customer (name, status, is_potential) values ('T4253 Survivor', 'active', false) returning id into v_other;
   select customers_id into v_other_id from dflow_prod.customer_number where customer_id = v_other;
+  begin
+    update dflow_prod.customers set customers_phonenum = '555' where customers_id = v_id;
+    raise exception 'phase 3: a contact detail was accepted and would be lost';
+  exception when check_violation then null;
+  end;
+  update dflow_prod.customers set customers_email = 'buyer@example.com' where customers_id = v_id;
+  if (select customers_email from dflow_prod.customers where customers_id = v_id) is distinct from 'buyer@example.com' then
+    raise exception 'phase 3: email was not kept';
+  end if;
   perform core.merge_customer(v_customer, v_other, false);
+  begin
+    update dflow_prod.customers set customers_status = 'ACTIVE' where customers_id = v_id;
+    raise exception 'phase 3: a combined number was switched back on';
+  exception when check_violation then null;
+  end;
   if (select customer_id from dflow_prod.customer_number where customers_id = v_id) is distinct from v_other
      or (select customers_status from dflow_prod.customers where customers_id = v_id) is distinct from 'INACTIVE'
      or (select customers_name from dflow_prod.customers where customers_id = v_id) is null

@@ -9,7 +9,7 @@
   "contract_ref": "refs/db-contracts/7903/1",
   "contract_sha256": "7f2971cf709b5264f04e72f44ee4bde56ba254c4b2824eafe803d78035b02f5d",
   "base_sha": "5ee1aabca3f6daa5d84130e245f0d25b0a58f708",
-  "head_sha": "81c120cb0b646004d00e40c54f6a2d7240abcda0",
+  "head_sha": "3bf2d7ee684260c5dab69e5f021c965ee8e0d3a2",
   "files_changed": [
     "supabase/migrations/20261226014503_marvel_full_character_list.sql",
     "supabase/tests/style_character_prefill_contracts.sql"
@@ -25,7 +25,7 @@
     {
       "command": "bash scripts/check-sql.sh",
       "exit_code": 0,
-      "evidence": "Static SQL, version ordering and PL/pgSQL checks passed locally at 81c120cb0b646004d00e40c54f6a2d7240abcda0."
+      "evidence": "Static SQL, version ordering and PL/pgSQL checks passed locally at 3bf2d7ee684260c5dab69e5f021c965ee8e0d3a2."
     }
   ],
   "assumptions_resolved": [

@@ -28,7 +28,7 @@ security definer
 set search_path = ''
 as $function$
   with prop as (
-    select p.id, p.licensor_id, l.code as licensor_code
+    select p.id, p.name, p.licensor_id, l.code as licensor_code
     from core.property p join core.licensor l on l.id = p.licensor_id
     where p.id = p_property_id
   ),
@@ -111,7 +111,8 @@ as $function$
     from plm.opa_property_character x
     where (select yes from wide) and u.site_id ~ '^\d+$'
       and x.character_id = u.site_id::bigint and x.character_name = u.name
-    order by x.last_seen_at desc, x.licensed_property_id
+    -- "No Likeness" and "With Likeness" films share characters: file under this property's own name.
+    order by x.property_name = (select name from prop) desc, x.last_seen_at desc, x.licensed_property_id
     limit 1
   ) o on true
   where p_full

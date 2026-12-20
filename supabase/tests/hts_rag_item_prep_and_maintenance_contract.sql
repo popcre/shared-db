@@ -76,6 +76,8 @@ $stage3_catalog$;
 
 begin;
 -- 1. Environment-scoped RLS isolation for alsand vs production
+grant designflow_hts_alsand_runtime to postgres;
+grant designflow_hts_prod_runtime to postgres;
 set local role designflow_hts_alsand_runtime;
 
 insert into hts_rag.hts_item_observations (
@@ -155,6 +157,7 @@ end
 $stale_lease_guard$;
 
 -- 3. Production runtime cannot see alsand rows
+reset role;
 set local role designflow_hts_prod_runtime;
 do $prod_isolated$
 declare
@@ -172,6 +175,7 @@ end
 $prod_isolated$;
 
 -- 4. Maintenance clock update works for authorized worker/runtime role
+reset role;
 set local role designflow_hts_alsand_runtime;
 update hts_rag.hts_maintenance_jobs
 set corpus_generation = corpus_generation + 1,

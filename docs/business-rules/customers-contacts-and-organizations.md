@@ -59,6 +59,17 @@ Plain restatement:
 - **ColdLion (ERP, transactional system):** includes only customers POP has actually done business with (received POs from or invoiced), plus the operational ship-to and historical records detailed below. Prospects POP has not transacted with will not appear in ColdLion.
 - **CRM (relationship system):** includes ERP customers POP still does business with, plus customers POP is pitching and hopes to do business with. Having CRM customers with no ColdLion record is expected, and having historical or inactive ColdLion accounts outside the active CRM list is also expected.
 
+## Switching a Potential Customer on or off
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-20)
+
+> "is a salesperson or sales assistant allowed to reactivate a potential customer/prospect in CRM? if not give them the ability so you can leave it off until we have genuine interest."
+
+- A Potential Customer stays off, and out of every app's customer picker, until there is genuine interest.
+- Salespeople and sales assistants can switch it on or off in CRM. No administrator is needed.
+- The switch applies only to Potential Customers. It never makes one an Active Customer and never changes an Active Customer or a company marked as not a customer.
+- DesignFlow uses the shared customer list, so a Potential Customer that is on can go on an RFQ (Albert Hazan, 2026-12-20: "DesignFlow should use the shared customer list, so prospects can go on RFQs").
+
 ## What the ColdLion customer list is and is not
 
 **Status:** Settled (Albert Hazan, 2026-08-25)

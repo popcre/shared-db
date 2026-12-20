@@ -68,7 +68,7 @@ alter table dflow_prod.customer_number
   add column is_primary boolean not null default true,
   add column offer text not null default 'shared'
     constraint customer_number_offer_check check (offer in ('shared', 'always', 'never')),
-  drop column customers_status, drop column customers_level, drop column customers_notes,
+  drop column customers_email, drop column customers_status, drop column customers_level, drop column customers_notes,
   drop column customers_passw, drop column customers_expire, drop column customers_auditlog,
   drop column customers_dilution, drop column customers_lastname, drop column customers_phonenum,
   drop column customers_subscription, drop column customers_logistic_load,
@@ -118,7 +118,8 @@ begin
 
   -- Shoppers World is Forman Mills; B&N is Barnes & Noble.
   if (select count(distinct customer_id) from dflow_prod.customer_number where customers_id in (30, 48)) <> 1
-     or (select count(distinct customer_id) from dflow_prod.customer_number where customers_id in (18, 35)) <> 1 then
+     or (select count(distinct customer_id) from dflow_prod.customer_number where customers_id in (18, 35)) <> 1
+     or exists (select 1 from dflow_prod.customer_number where customers_id in (18, 30, 35, 48) and customer_id is null) then
     raise exception '#4253: the combined customers do not share one record';
   end if;
   update dflow_prod."RFQItem" set "rfqItem_customer" = 30 where "rfqItem_customer" = 48;
@@ -142,7 +143,9 @@ create unique index customer_number_one_primary
   on dflow_prod.customer_number (customer_id) where is_primary;
 create index customer_number_customer_id on dflow_prod.customer_number (customer_id);
 
--- Every active or potential shared customer has a number.
+-- Every company CRM labels Active Customer or Potential Customer, and that is
+-- switched on, has a number (owner rule 2026-12-17, buyer eligibility: other and
+-- missing labels are excluded).
 create function dflow_prod.customer_number_allocate()
 returns trigger language plpgsql security definer set search_path = ''
 as $fn$
@@ -155,8 +158,8 @@ $fn$;
 revoke all on function dflow_prod.customer_number_allocate() from public, anon, authenticated, service_role;
 
 create trigger allocate_designflow_number
-  after insert or update of status on core.customer
-  for each row when (new.status in ('active', 'potential'))
+  after insert or update of status, customer_status on core.customer
+  for each row when (new.status in ('active', 'potential') and new.customer_status in ('ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER'))
   execute function dflow_prod.customer_number_allocate();
 
 -- An unused customer can still be deleted; one on an RFQ or sample cannot.
@@ -180,7 +183,7 @@ create trigger keep_used before delete on dflow_prod.customer_number
 
 insert into dflow_prod.customer_number (customer_id)
 select c.id from core.customer c
- where c.status in ('active', 'potential')
+ where c.status in ('active', 'potential') and c.customer_status in ('ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER')
  order by c.name
 on conflict (customer_id) where is_primary do nothing;
 
@@ -190,13 +193,13 @@ select
   (case when c.id is null or (not n.is_primary and n.legacy_name is not null) then n.legacy_name
         else coalesce(nullif(btrim(c.nickname), ''), nullif(btrim(c.display_name), ''), c.name)
    end)::varchar(255) as customers_name,
-  n.customers_email,
-  (case when c.status = 'potential' and n.legacy_name is null then 'POTENTIAL' end)::varchar(255) as customers_level,
+  null::varchar(255) as customers_email,
+  (case when c.customer_status = 'POTENTIAL_CUSTOMER' and n.legacy_name is null then 'POTENTIAL' end)::varchar(255) as customers_level,
   null::varchar(255) as customers_notes,
   null::varchar(255) as customers_passw,
   null::varchar(255) as customers_expire,
   (case when n.offer = 'always' then 'ACTIVE'
-        when n.offer = 'shared' and c.status in ('active', 'potential') then 'ACTIVE'
+        when n.offer = 'shared' and c.status in ('active', 'potential') and c.customer_status in ('ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER') then 'ACTIVE'
         else 'INACTIVE' end)::varchar(255) as customers_status,
   null::varchar(255) as customers_auditlog,
   (case when c.id is null then '0' else trim_scale(c.dilution)::text end)::varchar(255) as customers_dilution,
@@ -225,7 +228,7 @@ declare
   v_customer uuid;
   v_name text := nullif(btrim(regexp_replace(coalesce(new.customers_name, ''), '\s+', ' ', 'g')), '');
 begin
-  if concat(new.customers_lastname, new.customers_phonenum, new.customers_notes, new.customers_expire,
+  if concat(new.customers_email, new.customers_lastname, new.customers_phonenum, new.customers_notes, new.customers_expire,
             new.customers_subscription, new.customers_passw, new.customers_auditlog,
             new.customers_subleveladmin, new.customers_notificationsms, new.customers_notificationemail) <> '' then
     raise exception 'DesignFlow no longer keeps customer contact details. Record them in CRM.'
@@ -248,8 +251,7 @@ begin
             jsonb_build_object('source', 'designflow'))
     returning id into v_customer;
     update dflow_prod.customer_number
-       set customers_code = new.customers_code, customers_logo = new.customers_logo,
-           customers_email = new.customers_email
+       set customers_code = new.customers_code, customers_logo = new.customers_logo
      where customer_id = v_customer and is_primary
      returning customers_id into new.customers_id;
     new.customers_status := 'ACTIVE';
@@ -292,7 +294,7 @@ begin
 
   if new.customers_status is distinct from old.customers_status then
     if new.customers_status = 'ACTIVE' and v_customer is not null and not exists (
-         select 1 from core.customer where id = v_customer and status in ('active', 'potential')) then
+         select 1 from core.customer where id = v_customer and status in ('active', 'potential') and customer_status in ('ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER')) then
       raise exception 'Customer "%" is switched off in the shared customer list. Switch it on in CRM.', old.customers_name
         using errcode = 'check_violation';
     end if;
@@ -303,10 +305,9 @@ begin
   end if;
 
   update dflow_prod.customer_number
-     set customers_code = new.customers_code, customers_logo = new.customers_logo, customers_email = new.customers_email
+     set customers_code = new.customers_code, customers_logo = new.customers_logo
    where customers_id = old.customers_id
-     and (customers_code, customers_logo, customers_email)
-         is distinct from (new.customers_code, new.customers_logo, new.customers_email);
+     and (customers_code, customers_logo) is distinct from (new.customers_code, new.customers_logo);
   return new;
 end
 $fn$;
@@ -469,7 +470,7 @@ $function$;
 
 do $post$
 begin
-  if exists (select 1 from core.customer c where c.status in ('active', 'potential')
+  if exists (select 1 from core.customer c where c.status in ('active', 'potential') and c.customer_status in ('ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER')
                and not exists (select 1 from dflow_prod.customer_number n where n.customer_id = c.id and n.is_primary)) then
     raise exception '#4253: a shared customer has no DesignFlow number';
   end if;

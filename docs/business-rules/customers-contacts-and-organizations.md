@@ -111,6 +111,10 @@ either ignore the awkward rows or squeeze them to fit our system and method. Iko
 have to make sense.** Do not spend effort reconciling their production-order shapes to normal
 rules, and do not treat their outliers as a companywide data rule.
 
+## Factory status and sign-in lockout
+
+**Settled by Albert Hazan, 2026-12-20:** "the live item and tracking services can read factory status." The live item service and the sample-tracking service may read a Factory's status and its factory contacts' status so that a deactivated Factory is locked out of sign-in and access. This grants read of status only. It does not grant read of factory prices or any other factory data; those follow their own rules (see [Who may see factory prices](rfq-pricing.md#who-may-see-factory-prices)).
+
 ## Source authority
 
 - The CRM's own customer classification is authoritative for whether a company

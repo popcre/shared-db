@@ -28,15 +28,26 @@ begin
     end if;
   end loop;
 
-  insert into core.licensor (name, code) values ('Contract test licensor 836', 'Z9') returning id into v_lic;
-  insert into core.property (licensor_id, name, code) values (v_lic, 'Contract test property 836', 'Z9') returning id into v_prop;
+  -- Synthetic Master Data rows use the write guard's own one-write authorization.
+  insert into plm.licensing_write_authorization
+    (backend_pid, transaction_id, target_table, write_kind, plan_id, plan_hash, actor, protected_columns, expires_at)
+  values
+    (pg_backend_pid(), txid_current(), 'core.licensor', 'licensing_review_create', gen_random_uuid(), repeat('a', 64),
+     'issue-7847 synthetic contract', array['name','code','status'], clock_timestamp() + interval '1 minute'),
+    (pg_backend_pid(), txid_current(), 'core.property', 'licensing_review_create', gen_random_uuid(), repeat('b', 64),
+     'issue-7847 synthetic contract', array['licensor_id','name','code','status'], clock_timestamp() + interval '1 minute');
+  insert into core.licensor (name, code, status)
+  values ('Contract test licensor 836', 'ZL836', 'active') returning id into v_lic;
+  insert into core.property (licensor_id, name, code, status)
+  values (v_lic, 'Contract test property 836', 'ZP836', 'active') returning id into v_prop;
 
   -- No list at all is a gap, not an error.
   select count(*) into v_n from plm.property_character_candidates(v_prop);
   if v_n <> 0 then raise exception 'empty property returned % choices', v_n; end if;
 
   -- Single-brand licensor: its own list is offered, logos are not.
-  insert into core.character (licensor_id, name) values (v_lic, 'Test Hero 836'), (v_lic, 'Test Hero 836 Logo');
+  insert into core.character (licensor_id, name, code, status)
+  values (v_lic, 'Test Hero 836', 'ZC836A', 'active'), (v_lic, 'Test Hero 836 Logo', 'ZC836B', 'active');
   select count(*) into v_n from plm.property_character_candidates(v_prop);
   if v_n <> 1 then raise exception 'licensor list returned % choices, expected 1', v_n; end if;
 

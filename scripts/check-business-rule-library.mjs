@@ -69,8 +69,7 @@ if (failures.length) {
 // Advisory findability report (non-blocking; never changes exit status):
 // broken heading anchors and Settled topics/sections absent from application-map.md.
 const advisories = [];
-function headingAnchors(markdown) {
-  const anchors = new Set();
+function* headings(markdown) {
   const counts = new Map();
   for (const match of markdown.matchAll(/^#{1,6}\s+(.+?)\s*#*$/gm)) {
     const base = match[1]
@@ -83,15 +82,14 @@ function headingAnchors(markdown) {
     if (!base) continue;
     const seen = counts.get(base) || 0;
     counts.set(base, seen + 1);
-    anchors.add(seen === 0 ? base : `${base}-${seen}`);
+    yield { match, slug: seen === 0 ? base : `${base}-${seen}` };
   }
-  return anchors;
 }
 
 const anchorCache = new Map();
 function getAnchors(filePath) {
   if (!anchorCache.has(filePath)) {
-    anchorCache.set(filePath, headingAnchors(fs.readFileSync(filePath, 'utf8')));
+    anchorCache.set(filePath, new Set(Array.from(headings(fs.readFileSync(filePath, 'utf8')), h => h.slug)));
   }
   return anchorCache.get(filePath);
 }
@@ -120,12 +118,15 @@ for (const name of fs.readdirSync(library).filter((n) => n.endsWith('.md'))) {
     const status = body.match(/^\*\*Status:\*\* (.+)$/m)?.[1]?.trim();
     if (status === 'Settled' && appMapText && !appMapText.includes(name)) {
       advisories.push(`${name}: Settled topic not linked from application-map.md`);
-    } else if (status === 'Settled' && appMapText) {
-      for (const h of body.matchAll(/^##\s+(.+?)\s*#*$/gm)) {
-        const title = h[1].trim();
-        if (ignoredHeadings.has(title.toLowerCase())) continue;
-        const slug = title.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/ /g, '-');
-        if (slug && !appMapText.toLowerCase().includes(`${name.toLowerCase()}#${slug}`)) {
+    } else if (appMapText) {
+      const sections = [...headings(body)].filter(h => /^##\s/.test(h.match[0]));
+      for (const [i, { match, slug }] of sections.entries()) {
+        const title = match[1].trim().toLowerCase();
+        if (ignoredHeadings.has(title) || /^(unknowns?|proposed|historical|superseded|open questions?)\b/.test(title)) continue;
+        const section = body.slice(match.index, sections[i + 1]?.match.index);
+        const ruleStatus = section.match(/^\*\*(?:Status:(?:\*\*)?\s*)?(Settled|Proposed|Historical|Unknown)\b/m)?.[1];
+        if ((ruleStatus ?? status) !== 'Settled' && !/^settled\b/.test(title)) continue;
+        if (!appMapText.toLowerCase().includes(`${name.toLowerCase()}#${slug}`)) {
           advisories.push(`${name}#${slug}: Settled section not explicitly linked from application-map.md`);
         }
       }

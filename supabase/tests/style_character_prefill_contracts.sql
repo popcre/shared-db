@@ -1,0 +1,76 @@
+-- Contract for migration 20261226013500 (popcre/designflow-frontend#836):
+-- character lists and suggestions. Runs inside the usual rolled-back transaction.
+
+do $contract$
+declare
+  v_prop uuid;
+  v_lic uuid;
+  v_n int;
+  v_j jsonb;
+  f text;
+begin
+  foreach f in array array['plm.property_character_pick', 'plm.style_character_suggestion'] loop
+    if not (select relrowsecurity from pg_class where oid = f::regclass)
+       or has_table_privilege('anon', f, 'select') or has_table_privilege('authenticated', f, 'select') then
+      raise exception '% must be service_role only with RLS on', f;
+    end if;
+  end loop;
+  foreach f in array array[
+    'plm.property_character_candidates(uuid, boolean)', 'plm.style_characters_for_sku(text, uuid)',
+    'plm.save_style_characters(text, uuid, jsonb, text)',
+    'public.character_suggestion_queue(timestamptz, integer)', 'public.save_character_suggestion(jsonb)'] loop
+    if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then
+      raise exception 'anon/authenticated must not execute %', f;
+    end if;
+    if not exists (select 1 from pg_proc where oid = f::regprocedure and prosecdef
+                   and proconfig @> array['search_path=""']) then
+      raise exception '% must be SECURITY DEFINER with an empty search_path', f;
+    end if;
+  end loop;
+
+  insert into core.licensor (name, code) values ('Contract test licensor 836', 'Z9') returning id into v_lic;
+  insert into core.property (licensor_id, name, code) values (v_lic, 'Contract test property 836', 'Z9') returning id into v_prop;
+
+  -- No list at all is a gap, not an error.
+  select count(*) into v_n from plm.property_character_candidates(v_prop);
+  if v_n <> 0 then raise exception 'empty property returned % choices', v_n; end if;
+
+  -- Single-brand licensor: its own list is offered, logos are not.
+  insert into core.character (licensor_id, name) values (v_lic, 'Test Hero 836'), (v_lic, 'Test Hero 836 Logo');
+  select count(*) into v_n from plm.property_character_candidates(v_prop);
+  if v_n <> 1 then raise exception 'licensor list returned % choices, expected 1', v_n; end if;
+
+  -- Approved picks replace every other list.
+  insert into plm.property_character_pick (property_id, role, prompt_name, site_property_name, site_character_name, source, approved_by, approved_at)
+  values (v_prop, 'character', 'Picked Hero', 'Contract test property 836', 'Picked Hero ( Test )', 'licensing_team', 'contract test', now());
+  select count(*) into v_n from plm.property_character_candidates(v_prop) where prompt_name = 'Picked Hero';
+  if v_n <> 1 or (select count(*) from plm.property_character_candidates(v_prop)) <> 1 then
+    raise exception 'approved picks must replace other lists';
+  end if;
+
+  -- Model writes, person confirms, model can no longer change anything.
+  v_j := jsonb_build_object('sku', 'test836mvzz01', 'property_id', v_prop, 'status', 'suggested', 'input_hash', 'a',
+                            'picks', jsonb_build_array(jsonb_build_object('siteCharacterName', 'Picked Hero ( Test )')));
+  if not public.save_character_suggestion(v_j) then raise exception 'first suggestion refused'; end if;
+  if plm.style_characters_for_sku('TEST836MVZZ01', v_prop) ->> 'status' <> 'suggested' then
+    raise exception 'suggestion not readable';
+  end if;
+  perform plm.save_style_characters('TEST836MVZZ01', v_prop, '[]'::jsonb, 'contract person');
+  if public.save_character_suggestion(v_j || '{"status":"needs_review"}'::jsonb) then
+    raise exception 'model overwrote a person';
+  end if;
+  v_j := plm.style_characters_for_sku('TEST836MVZZ01', v_prop);
+  if v_j ->> 'status' <> 'confirmed' or v_j -> 'confirmed' <> '[]'::jsonb
+     or jsonb_array_length(v_j -> 'suggested') <> 1 then
+    raise exception 'confirmed answer or kept suggestion is wrong: %', v_j;
+  end if;
+
+  begin
+    perform plm.save_style_characters('TEST836MVZZ01', v_prop, '[{"x":1}]'::jsonb, 'contract person');
+    raise exception 'unnamed pick accepted';
+  exception when invalid_parameter_value then null;
+  end;
+
+  perform * from public.character_suggestion_queue(now() - interval '1 day', 5);
+end
+$contract$;

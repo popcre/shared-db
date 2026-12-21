@@ -105,8 +105,21 @@ jobs:
             gh run list --repo "$GITHUB_REPOSITORY" \
               --workflow shared-supabase-migrations.yml \
               --event workflow_dispatch \
-              --limit 20 --json databaseId,status 2>/tmp/lane-guard.err \
-              | jq -r '[.[] | select(.status != "completed") | .databaseId] | join(" ")'
+              --limit 20 --json databaseId,status,createdAt 2>/tmp/lane-guard.err \
+              | jq -r '.[] | select(.status != "completed") | "\(.databaseId) \(.status) \(.createdAt)"' \
+              | while read -r id status created; do
+                  # A ghost (docs/ghost-run-escape.md): queued past the 30-minute
+                  # dispatch grace with no job. It never runs; the selector already
+                  # ignores it (drop_ghost_runs), so the guard must too.
+                  created_s=$(date -u -d "$created" +%s 2>/dev/null || true)
+                  if [ "$status" = "queued" ] && [ -n "$created_s" ] \
+                     && [ $(( $(date -u +%s) - created_s )) -ge 1800 ] \
+                     && [ "$(gh run view "$id" --repo "$GITHUB_REPOSITORY" --json jobs 2>/dev/null | jq '.jobs | length' 2>/dev/null)" = "0" ]; then
+                    echo "ghost: ignoring run $id (queued since $created, no jobs)" >&2
+                    continue
+                  fi
+                  printf '%s ' "$id"
+                done | sed 's/ $//'
           }
           # #6493 Step 4: the completion nudge is sent from INSIDE the run it
           # reports, 10-25 s before that run turns "completed". Skipping on it

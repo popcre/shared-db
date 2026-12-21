@@ -9,7 +9,7 @@
   "contract_ref": "refs/db-contracts/7939/2",
   "contract_sha256": "7327cb51ff184ac3d3c0580f77cfc1f37101a832c34524a975b3df13c48bb5d2",
   "base_sha": "93fa0d82dce881fb4b642c68c4638fce3d1b2dc3",
-  "head_sha": "ffe0714248fe80b7a2710200ce1a624ddd635a93",
+  "head_sha": "cee6981fac60b6cddf75762623c89149332c74d5",
   "files_changed": [
     "supabase/migrations/20261226015205_marvel_style_guide_property.sql",
     "supabase/tests/style_character_prefill_contracts.sql",
@@ -32,7 +32,7 @@
     {
       "command": "bash scripts/check-sql.sh",
       "exit_code": 0,
-      "evidence": "Static SQL, version ordering and PL/pgSQL checks passed locally at ffe0714248fe80b7a2710200ce1a624ddd635a93."
+      "evidence": "Static SQL, version ordering and PL/pgSQL checks passed locally at cee6981fac60b6cddf75762623c89149332c74d5."
     }
   ],
   "assumptions_resolved": [

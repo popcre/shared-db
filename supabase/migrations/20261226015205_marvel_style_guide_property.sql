@@ -119,7 +119,7 @@ as $function$
               then min(r.opa_property_id) end
   from public.sku_style_guide_links k
   left join plm.marvel_asgard_style_guide g
-    on k.source_system = 'marvel_asgard' and g.source_guide_key = k.source_style_guide_key
+    on k.source_system = 'marvel_asgard' and g.source_identity_key = k.source_style_guide_key
   left join plm.marvel_asgard_guide_opa_property_resolution r
     on r.asgard_style_guide_id = g.id and r.status = 'confirmed'
   where k.sku = upper(btrim(p_sku))

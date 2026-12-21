@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "work_issue": 7939,
-  "generation": 2,
+  "generation": 3,
   "evidence_parent": {
     "work_issue": 7939,
-    "generation": 1,
-    "contract_sha256": "91a2fd31073337abc410c6a57d3e931e62af7bcbdec1f9ab674260c5010fab68"
+    "generation": 2,
+    "contract_sha256": "7327cb51ff184ac3d3c0580f77cfc1f37101a832c34524a975b3df13c48bb5d2"
   },
   "work_type": "structural",
   "route": "claim-first",
@@ -16,18 +16,18 @@
   "branch": "claude/marvel-style-guide-property",
   "worktree": "D:/repos/shared-db-wt-char-fix",
   "allowed_paths": [
-    "supabase/migrations/20261226015205_marvel_style_guide_property.sql",
+    "supabase/migrations/20261226015306_marvel_style_guide_property.sql",
     "supabase/tests/style_character_prefill_contracts.sql",
     "supabase/tests/sku_style_guide_links_contracts.sql",
-    ".agent/work/7939/2/contract.json",
-    ".agent/work/7939/2/completion.json"
+    ".agent/work/7939/3/contract.json",
+    ".agent/work/7939/3/completion.json"
   ],
   "file_writes": [
-    "supabase/migrations/20261226015205_marvel_style_guide_property.sql",
+    "supabase/migrations/20261226015306_marvel_style_guide_property.sql",
     "supabase/tests/style_character_prefill_contracts.sql",
     "supabase/tests/sku_style_guide_links_contracts.sql",
-    ".agent/work/7939/2/contract.json",
-    ".agent/work/7939/2/completion.json"
+    ".agent/work/7939/3/contract.json",
+    ".agent/work/7939/3/completion.json"
   ],
   "db_reads": [
     "table public.sku_style_guide_links",

@@ -1,5 +1,5 @@
 ---
-summary: "POP's standard terms (owner ruling 2026-12-21): the one exact word for each set business term, its meaning, the words not to use for it, and the rule that settles it."
+summary: "POP standard terms (owner, 2026-12-21): the exact word for each set business term, its meaning, words not to use, and the rule that settles it."
 kind: living
 status: current
 read-when: naming a POP business term such as Core Product Type in any reply, issue, document, screen or brief, or checking which word is the standard one

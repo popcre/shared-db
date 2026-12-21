@@ -16,7 +16,8 @@ customer receipt, also checks the relevant OPS links below.
 
 For ordinary requests, start with the decision, including who qualifies, what
 is excluded, and what a record proves. The application list is a starting
-point. Match the task below even if the app is missing. Follow all relevant
+point. Name things only with the [standard terms](standard-terms.md). Match
+the task below even if the app is missing. Follow all relevant
 links and check authority at the specific heading. A proposed overview can
 contain settled decisions. Use live evidence for individual transactions.
 When adding a decision, index the words staff actually use here, and keep
@@ -40,6 +41,8 @@ the decision and its authority in one topic.
 
 | If the work touches... | Read |
 |---|---|
+| Standard terms, terminology, glossary, which word to use, what a POP term means, Core Product Type and the words not to use for it | [Use only the standard term](standard-terms.md#use-only-the-standard-term) · [Products and descriptions](standard-terms.md#products-and-descriptions) · [Licensing and approvals](standard-terms.md#licensing-and-approvals) · [Orders and shipping terms](standard-terms.md#orders-and-shipping-terms) · [Samples](standard-terms.md#samples) · [RFQ and customs](standard-terms.md#rfq-and-customs) · [Core Product Type](merchandise-and-product-taxonomy.md#product-description-per-merchandise-group-combination-core-product-type) |
+| Growth chart, canvas growth chart | [Canvas growth charts are "Printed canvas art"](merchandise-and-product-taxonomy.md#canvas-growth-charts-are-printed-canvas-art--settled-owner-ruling-by-albert-hazan-2026-12-21) |
 | Dim Code and pack variants | [Dim Codes, pack variants, and possible EDI multipliers](erp-orders-and-source-meaning-part-2.md#dim-codes-pack-variants-and-possible-edi-multipliers) |
 | CRM customer link, ERP vs CRM customers | [ERP vs CRM customer scope](customers-contacts-and-organizations.md#erp-vs-crm-customer-scope) · [Linking CRM customers to ColdLion](customers-contacts-and-organizations.md#linking-crm-customers-to-coldlion) |
 | Contract royalty rate, minimum guarantee amount, CMF, sell-off or contract dates | [Licensing contract terms (royalty, FOB, CMF, term, channels)](licensing-master-data.md#licensing-contract-terms-royalty-fob-cmf-term-channels) |

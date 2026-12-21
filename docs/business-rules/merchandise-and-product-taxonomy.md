@@ -92,7 +92,8 @@ to this system.
 Also 2026-11-29: Spruce Licensed is the inverse of POP — it "cannot contain any wall art,
 tabletop decor or clocks". The Product Types screen marks a type unavailable in a
 division whose categories exclude it. "Canvas growth chart" is not a product type: it is
-printed canvas wall art whose artwork is a growth chart (POP).
+printed canvas wall art whose artwork is a growth chart (POP). Its exact Core Product Type is
+[Printed canvas art](#canvas-growth-charts-are-printed-canvas-art--settled-owner-ruling-by-albert-hazan-2026-12-21) (2026-12-21).
 
 So licensed-versus-generic is decided by the division, and the two licensed
 divisions split the categories between them with no overlap: POP takes the
@@ -332,7 +333,8 @@ A wrong description is worse than none.
 
 - A person may override the description on an item; a machine never overwrites a human
   correction.
-- The screen label is **"Core Product Type"** — distinct from MG01, which this topic also
+- The screen label is **"Core Product Type"**, the only term to use for it
+  ([standard terms](standard-terms.md)) — distinct from MG01, which this topic also
   calls Product Type (§ Business hierarchy). The code name is `product_description`.
 - Items created before 2025-05-01 receive their combination's *published* description
   later, under the same verification; their wording is not used to regenerate anything.
@@ -355,6 +357,19 @@ A wrong description is worse than none.
 
 The 2025-05-01 boundary above is the product-description population boundary. It is a
 different date and purpose from the May 14, 2025 item-learning boundary in this topic.
+
+### Canvas growth charts are "Printed canvas art" — Settled, owner ruling by Albert Hazan, 2026-12-21
+<!-- kb-decision {"id":"shared-db.canvas-growth-chart-core-product-type","kind":"rule","scope":"canvas-growth-chart-core-product-type","authority":"owner","date":"2026-12-21","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#canvas-growth-charts-are-printed-canvas-art--settled-owner-ruling-by-albert-hazan-2026-12-21","terms":["Core Product Type","growth chart","canvas","Printed canvas art","artwork"],"bindings":[],"includes":["Canvas growth charts have the Core Product Type Printed canvas art"],"excludes":["Growth chart as a Core Product Type for canvas","Treating Printed canvas art as incomplete because the artwork is a growth chart"],"exception_to":[],"supersedes":[]} -->
+
+Albert's exact words, about 5:16 PM EST:
+
+> "canvas growth charts are "Printed canvas art". Growth Chart only describes the artwork printed on the canvas"
+
+- "Printed canvas art" is the complete, correct Core Product Type for a canvas growth chart, even when the item's spec page says "Printed canvas growth chart".
+- "Growth chart" belongs in the description of the artwork, never in the Core Product Type.
+- The ruling covers canvas only. It does not say what a growth chart on another material is.
+
+Source record: [shared-db#7926](https://github.com/popcre/shared-db/issues/7926).
 
 ## Assembled item descriptions (designers pick parts)
 

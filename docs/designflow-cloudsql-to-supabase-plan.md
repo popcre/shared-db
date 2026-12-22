@@ -24,6 +24,33 @@ Parent: [#4248](https://github.com/popcre/shared-db/issues/4248). Children: Phas
 
 Phase 5 (added): move `customers`, `artists`, characters (`properties_and_characters`), `Factory` and `users` into canonical `core.*` tables readable by every application, with compatibility for DesignFlow during transition, after Step 2 is stable.
 
+## Per-table move groups: required guard in every copy migration (#7760)
+
+The first group (20261225192728) compared the `dflow_prod` and `plm` column sets, but its
+insert lists were fixed, so a column added to both sides would have passed and silently
+taken its default in `plm`. Every later copy migration must also run this **before any
+delete or insert**, with one row per table repeating that table's insert column list:
+
+```sql
+do $lists$
+declare v_bad text;
+begin
+  with l(t, cols) as (values
+    ('TableName', array['id','name'])
+  )
+  select string_agg(l.t, ', ') into v_bad from l
+  where array(select c collate "C" from unnest(l.cols) c order by 1)
+        is distinct from
+        array(select column_name::text collate "C" from information_schema.columns
+              where table_schema = 'plm' and table_name = l.t and is_generated = 'NEVER'
+              order by 1);
+  if v_bad is not null then
+    raise exception 'insert column list differs from the live columns: %', v_bad;
+  end if;
+end
+$lists$;
+```
+
 ---
 
 Production Cloud SQL → Supabase multi-schema migration

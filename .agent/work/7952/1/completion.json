@@ -9,7 +9,7 @@
   "contract_ref": "refs/db-contracts/7952/1",
   "contract_sha256": "289f5a7bfef81cdde8b30f84d013067d2b988d8f3759268895b17d5d001364a8",
   "base_sha": "7297b80d0f505609baf9f8840017d7899e8df2dc",
-  "head_sha": "2b0b5d5bc5d5ee87091e308f3660e419e3d0aea3",
+  "head_sha": "efdb660be19f8fa568f69ef700630aac47a9aab0",
   "files_changed": [
     "supabase/migrations/20261226015407_character_suggestion_queue_speed.sql"
   ],
@@ -25,7 +25,7 @@
     {
       "command": "bash scripts/check-sql.sh",
       "exit_code": 0,
-      "evidence": "Static SQL and version ordering checks passed locally at 2b0b5d5bc5d5ee87091e308f3660e419e3d0aea3."
+      "evidence": "Static SQL and version ordering checks passed locally at efdb660be19f8fa568f69ef700630aac47a9aab0."
     }
   ],
   "assumptions_resolved": [

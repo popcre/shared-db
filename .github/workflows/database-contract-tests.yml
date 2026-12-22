@@ -594,6 +594,15 @@ jobs:
           PASS1_BAD=$(wc -l < "$RUNNER_TEMP/failed-migrations.txt" | tr -d ' ')
           OK=0; BAD=0; SKIPPED=0
           : > "$RUNNER_TEMP/failed-migrations-pass2.txt"
+          # Every ordering-repair query, worked out once before the loop. Asking per
+          # file re-parsed all migrations each time and was most of this step.
+          if ! python scripts/check_pass2_routine_supersession.py "$RUNNER_TEMP/failed-migrations.txt" \
+               --migrations-dir supabase/migrations \
+               --applied-migrations "$RUNNER_TEMP/applied-migrations.txt" \
+               --plan-dir "$RUNNER_TEMP/pass2-plan"; then
+            echo "::error::could not calculate pass-2 ordering repairs" >&2
+            exit 2
+          fi
           while read -r base; do
             [ -n "$base" ] || continue
             # UNIT6_RETIRED_SKIP_BEGIN: exact never-installed source only, not all retirements.
@@ -644,9 +653,7 @@ jobs:
             # BASELINE's body -- putting that back after 20260901142825 undid its
             # forward repair and broke two effective-count contracts that looked
             # unrelated to it.
-            if ! SNAPSHOT_QUERY=$(python scripts/check_pass2_routine_supersession.py "$m" \
-                 --migrations-dir supabase/migrations \
-                 --applied-migrations "$RUNNER_TEMP/applied-migrations.txt"); then
+            if ! SNAPSHOT_QUERY=$(cat "$RUNNER_TEMP/pass2-plan/$base.query"); then
               echo "::error::could not calculate pass-2 ordering repair for $base" >&2
               exit 2
             fi
@@ -678,8 +685,6 @@ jobs:
                 "insert into supabase_migrations.schema_migrations (version, name)
                  values ('${base%%_*}', '$base') on conflict (version) do nothing;" \
                 >> "$RUNNER_TEMP/ledger-init.log" 2>&1
-              # Proven now, so a still-older pass-2 file later in this loop may
-              # legitimately snapshot and restore what this file just installed.
               echo "$base" >> "$RUNNER_TEMP/applied-migrations.txt"
             else
               BAD=$((BAD+1))

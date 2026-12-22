@@ -9,6 +9,8 @@ read-when: "planning or checking DesignFlow production Cloud SQL to Supabase cut
 
 **Status:** ADOPTED by the owner on 2026-10-13. Author: Uma (plan dated 2 October 2026), reproduced below unchanged after the owner decisions.
 
+Table inventory: [move groups](designflow-dflow-prod-move-groups-20261105.md) and [table index](designflow-table-index.md).
+
 ## Owner decisions (Albert Hazan, chat 2026-10-13)
 
 - Verbatim: "yes adopt Uma's plan, keep samples together, create the issues".

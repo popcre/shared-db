@@ -678,3 +678,27 @@ jobs:
 
       - name: Check tracked files against the public data venue rules
         run: node --test scripts/public-data-venue.test.mjs
+
+  # Lives outside tools-offline-tests.yml on purpose (#7637): a guard inside the
+  # file it diagnoses cannot start when that file does not parse.
+  workflow-yaml-guard:
+    name: Workflow YAML guard
+    if: contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Refuse conflict markers and unparseable workflow YAML
+        run: |
+          set -euo pipefail
+          node scripts/check-workflow-yaml.mjs
+
+      - name: Prove both guards' decision logic offline
+        run: |
+          set -euo pipefail
+          node --test scripts/check-workflow-yaml.test.mjs scripts/db-flow/lane-watchdog.test.mjs

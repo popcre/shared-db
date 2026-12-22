@@ -615,25 +615,3 @@ jobs:
         env:
           DAM_BATCH_ANCHOR_DOCKER: '1'
         run: python -m unittest -v scripts/test_dam_batched_semantic_anchors.py
-
-  workflow-yaml-guard:
-    name: Workflow YAML guard
-    if: ${{ !inputs.lane }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Refuse conflict markers and unparseable workflow YAML
-        run: |
-          set -euo pipefail
-          node scripts/check-workflow-yaml.mjs
-
-      - name: Prove both guards' decision logic offline
-        run: |
-          set -euo pipefail
-          node --test scripts/check-workflow-yaml.test.mjs scripts/db-flow/lane-watchdog.test.mjs

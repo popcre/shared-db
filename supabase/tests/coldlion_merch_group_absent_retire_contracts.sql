@@ -101,16 +101,18 @@ begin
   -- B: proof of a complete pull. Each broken proof retires nothing.
   for v_case in
     select * from (values
-      ('failed run', 'status = ''failed'''),
+      ('failed run', 'status = ''failed'', error_message = ''contract'''),
       ('filtered request', 'request_params = jsonb_set(request_params, ''{requests,0,active}'', ''"Y"'')'),
       ('not a full snapshot', 'request_params = request_params - ''fullSnapshot'''),
       ('row count mismatch', 'rows_unchanged = rows_unchanged + 1'),
-      ('stale run', 'finished_at = now() - interval ''49 hours'''),
+      ('stale run', 'started_at = started_at - interval ''48 hours'', finished_at = finished_at - interval ''48 hours'''),
       ('bad http status', 'http_status = 500')
     ) c(name, change)
   loop
     begin
-      execute format('update coldlion.sync_run set %s where id = %L', v_case.change, v_run2);
+      -- every merch-group run ages together, so the newest one stays newest
+      execute format('update coldlion.sync_run set %s where id = %L or (%L = ''stale run'' and id = %L)',
+                     v_case.change, v_run2, v_case.name, v_run1);
       v_r := plm.sync_core_merch_group_from_coldlion(true);
       if v_r->>'complete_pull' is distinct from 'false' or v_r->>'retired' is distinct from '0' then
         raise exception 'B: % still counted as a complete pull: %', v_case.name, v_r - 'retire_keys' - 'kept';

@@ -24,6 +24,7 @@ declare
   v_skipped_cells bigint := 0;
   v_retire_keys jsonb := '[]'::jsonb;
   v_kept jsonb := '[]'::jsonb;
+  v_held jsonb := '[]'::jsonb;
 begin
   if to_regclass('coldlion.merch_group_detail') is null or not exists (
     select 1 from coldlion.merch_group_detail where last_seen_at > now() - interval '3 days'
@@ -118,16 +119,17 @@ begin
 
   -- Switch off values ColdLion no longer has (#7835; owner ruling 2026-12-21).
   -- One statement, so a load committing meanwhile cannot mix two snapshots.
-  -- Nothing is switched off unless the newest pull is proven complete; a
-  -- division and type that lost more than 10% of its values (and more than one)
-  -- is left alone, and more than 25 candidates in all changes nothing.
+  -- Nothing is switched off unless the newest pull is proven complete and under
+  -- 48 hours old; a division and type that lost more than 10% of its values (and
+  -- more than one) is left alone, and more than 25 candidates in all changes
+  -- nothing. MG05/MG06 (licensor, property) are never touched here.
   with run as (
     select r.id
     from (select * from coldlion.sync_run s
           where s.endpoint='/merchGroupDetails' and s.company_code='EDGEHOME'
           order by s.started_at desc limit 1) r
     where r.status='succeeded'
-      and r.finished_at > now()-interval '3 days'
+      and r.finished_at > now()-interval '48 hours'
       and r.http_status=200
       and r.request_params->>'fullSnapshot'='true'
       -- any request filter beyond the company means a partial list
@@ -141,7 +143,7 @@ begin
       -- the item list that decides what is carried is not a short one
       and (select i.rows_fetched from coldlion.sync_run i
            where i.endpoint='/items' and i.company_code='EDGEHOME' and i.status='succeeded'
-             and i.finished_at > now()-interval '3 days'
+             and i.finished_at > now()-interval '48 hours'
            order by i.started_at desc limit 1)
           >= 0.9 * (select max(i.rows_fetched) from coldlion.sync_run i
                     where i.endpoint='/items' and i.company_code='EDGEHOME' and i.status='succeeded'
@@ -158,6 +160,7 @@ begin
     from core.merch_group g
     where g.level=4 and g.metadata->>'source_identity' like 'L4|EDGEHOME|%'
       and g.metadata->>'active' is distinct from 'N' and exists(select 1 from run)
+      and split_part(g.metadata->>'source_identity','|',4) not in ('05','06')
   ), absent as materialized (
     select o.* from ours o
     where not exists(select 1 from snap s where s.dv=o.dv and s.mt=o.mt and s.cat=o.cat and s.code=o.code)
@@ -222,6 +225,12 @@ begin
      where p_apply and g.id=v.id and v.keep_reason is null
        and (select count(*) from verdict x where x.keep_reason is null) <= 25
     returning g.id
+  ), held as (
+    select a.dv||'/'||a.mt||'/'||a.cat||'/'||a.code as key
+    from absent a join cell c on c.dv=a.dv and c.mt=a.mt where c.short
+    union
+    select key from verdict
+    where keep_reason is null and (select count(*) from verdict x where x.keep_reason is null) > 25
   )
   select exists(select 1 from run),
          (select count(*) from verdict where keep_reason is null),
@@ -229,12 +238,28 @@ begin
          (select count(*) from cell where short and missing>0),
          (select coalesce(jsonb_agg(key order by key),'[]'::jsonb) from verdict where keep_reason is null),
          (select coalesce(jsonb_agg(jsonb_build_object('key',key,'reason',keep_reason) order by key),'[]'::jsonb)
-            from verdict where keep_reason is not null)
-    into v_proof, v_would_retire, v_retired, v_skipped_cells, v_retire_keys, v_kept;
+            from verdict where keep_reason is not null),
+         (select coalesce(jsonb_agg(key order by key),'[]'::jsonb) from held)
+    into v_proof, v_would_retire, v_retired, v_skipped_cells, v_retire_keys, v_kept, v_held;
+
+  -- A limit held something back: say so once per set of values.
+  if p_apply and v_held<>'[]'::jsonb and not exists(
+    select 1 from plm.taxonomy_sync_alert a
+    where a.source_name='coldlion_core_merch_group_sync' and a.acknowledged_at is null
+      and a.payload->'codes'=v_held
+  ) then
+    perform plm.record_taxonomy_sync_alert(
+      'warning', 'coldlion_core_merch_group_sync',
+      'retire_limit: '||jsonb_array_length(v_held)||' merch-group value(s) absent from ColdLion were NOT switched off because a safety limit was passed',
+      null, null, (now() at time zone 'utc')::date, false,
+      jsonb_build_object('codes',v_held,'reason','retire_limit','coldlion_run_id',v_run_id,
+        'human_response_owner','Albert Hazan',
+        'first_response','Check ColdLion is complete for these values; never switch them off by hand to silence this.'));
+  end if;
 
   return jsonb_build_object('entity','merch_group','applied',p_apply,'inserted_l1_l3',inserted_l1_l3,'inserted_l4',inserted_l4,'updated_l4',updated_l4,
     'complete_pull',v_proof,'would_retire',v_would_retire,'retired',v_retired,'retire_held',v_would_retire>25,
-    'skipped_short_cells',v_skipped_cells,'retire_keys',v_retire_keys,'kept',v_kept);
+    'skipped_short_cells',v_skipped_cells,'held_keys',v_held,'retire_keys',v_retire_keys,'kept',v_kept);
 end
 $function$;
 

@@ -30,14 +30,14 @@ begin
 
   insert into coldlion.merch_group_header (company_code, division_code, mg_type_code, mg_type_desc, run_id, fetched_at, source_hash, first_seen_at, last_seen_at)
   select 'EDGEHOME', d, t, 'Contract', v_run1, now(), repeat('a', 64), now(), now()
-  from unnest(array['CW001', 'EH001', 'SP001']) d cross join unnest(array['02', '03', '97']) t
+  from unnest(array['CW001', 'EH001', 'SP001']) d cross join unnest(array['02', '03', '05', '06', '97']) t
   on conflict do nothing;
 
   -- First complete pull: CW001/02 has 100 values plus the ones that will later
   -- disappear; EH001/03 has 13; CW001/97 has 430; SP001 has one.
   insert into coldlion.merch_group_detail (company_code, division_code, mg_type_code, mg_code, mg_category, mg_desc, active, run_id, fetched_at, source_hash, first_seen_at, last_seen_at)
   select 'EDGEHOME', c.d, c.t, p || c.stem || n, 'Wall', 'fixture', 'Y', v_run1, now() - interval '2 hours', repeat('b', 64), now() - interval '2 hours', now() - interval '2 hours'
-  from (values ('CW001', '02', 'P', 100), ('EH001', '03', 'E', 13), ('CW001', '97', 'M', 430), ('SP001', '02', 'S', 1)) c(d, t, stem, k)
+  from (values ('CW001', '02', 'P', 100), ('EH001', '03', 'E', 13), ('CW001', '97', 'M', 430), ('SP001', '02', 'S', 1), ('CW001', '05', 'L', 20), ('CW001', '06', 'R', 20)) c(d, t, stem, k)
   cross join lateral generate_series(1, c.k) n;
   insert into coldlion.merch_group_detail (company_code, division_code, mg_type_code, mg_code, mg_category, mg_desc, active, run_id, fetched_at, source_hash, first_seen_at, last_seen_at)
   select 'EDGEHOME', 'CW001', '02', p || s, 'Wall', 'fixture', 'Y', v_run1, now() - interval '2 hours', repeat('c', 64), now() - interval '2 hours', now() - interval '2 hours'
@@ -77,7 +77,7 @@ begin
    where d.run_id = v_run1
      and d.mg_code like p || '%'
      and d.mg_code not in (p || 'UNUSED', p || 'LINKED', p || 'DFITEM', p || 'DFON', p || 'CLCAT', p || 'CARRIED', p || 'OTHCAT')
-     and d.mg_code not in (p || 'E1', p || 'E2', p || 'E3')
+     and d.mg_code not in (p || 'E1', p || 'E2', p || 'E3', p || 'L1', p || 'R1')
      and d.mg_code !~ ('^' || p || 'M([1-9]|[12][0-9]|30)$');
   insert into coldlion.merch_group_detail (company_code, division_code, mg_type_code, mg_code, mg_category, mg_desc, active, run_id, fetched_at, source_hash, first_seen_at, last_seen_at)
   values ('EDGEHOME', 'CW001', '02', p || 'OTHCAT', 'Tabletop', 'fixture', 'Y', v_run2, now() - interval '1 hour', repeat('f', 64), now() - interval '1 hour', now() - interval '1 hour');
@@ -89,6 +89,12 @@ begin
      or v_r->>'retired' is distinct from '0' or v_r->>'retire_held' is distinct from 'true' then
     raise exception 'A: the more-than-25 brake failed: %', v_r - 'retire_keys' - 'kept';
   end if;
+  -- The held values are reported once, however often the run repeats.
+  perform plm.sync_core_merch_group_from_coldlion(true);
+  if (select count(*) from plm.taxonomy_sync_alert
+      where source_name = 'coldlion_core_merch_group_sync' and jsonb_array_length(payload->'codes') = 35) is distinct from 1 then
+    raise exception 'A: the held values were not reported exactly once';
+  end if;
   update core.merch_group set metadata = metadata || '{"active":"N"}'
   where metadata->>'source_identity' like 'L4|EDGEHOME|CW001|97|%';
 
@@ -99,7 +105,7 @@ begin
       ('filtered request', 'request_params = jsonb_set(request_params, ''{requests,0,active}'', ''"Y"'')'),
       ('not a full snapshot', 'request_params = request_params - ''fullSnapshot'''),
       ('row count mismatch', 'rows_unchanged = rows_unchanged + 1'),
-      ('stale run', 'finished_at = now() - interval ''4 days'''),
+      ('stale run', 'finished_at = now() - interval ''49 hours'''),
       ('bad http status', 'http_status = 500')
     ) c(name, change)
   loop
@@ -173,6 +179,16 @@ begin
   v_r := plm.sync_core_merch_group_from_coldlion(true);
   if v_r->>'retired' is distinct from '0' or v_r->>'updated_l4' is distinct from '0' then
     raise exception 'F: second run changed rows again: %', v_r - 'retire_keys' - 'kept';
+  end if;
+  if (select count(*) from plm.taxonomy_sync_alert
+      where source_name = 'coldlion_core_merch_group_sync' and jsonb_array_length(payload->'codes') = 3) is distinct from 1 then
+    raise exception 'F: the short division was not reported exactly once';
+  end if;
+  -- MG05/MG06 (licensor, property) are never switched off by this step.
+  if (select count(*) from core.merch_group
+      where metadata->>'source_identity' in ('L4|EDGEHOME|CW001|05|Wall|' || p || 'L1', 'L4|EDGEHOME|CW001|06|Wall|' || p || 'R1')
+        and metadata->>'active' = 'Y') is distinct from 2 then
+    raise exception 'F: an MG05/MG06 value was switched off';
   end if;
 
   -- G: the value comes back with ColdLion's own flag and loses the retirement mark.

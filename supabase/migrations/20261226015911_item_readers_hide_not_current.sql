@@ -223,12 +223,18 @@ BEGIN
     GROUP BY lower(regexp_replace(trim(name), '\s+', ' ', 'g'))
   ),
   plm_item_matches AS (
-    SELECT upper(trim(coalesce(style_number, item_number))) AS normalized_sku, CASE WHEN count(*) = 1 THEN min(id::text)::uuid END AS id, count(*) AS candidate_count
-    FROM plm.item AS candidate
-    WHERE coalesce(style_number, item_number) IS NOT NULL AND trim(coalesce(style_number, item_number)) <> ''
-      AND (NOT EXISTS (SELECT 1 FROM plm.item_not_current nc WHERE nc.id = candidate.id)
-           OR EXISTS (SELECT 1 FROM plm.style_tracker_item_bridge lb WHERE lb.plm_item_id = candidate.id))
-    GROUP BY upper(trim(coalesce(style_number, item_number)))
+    SELECT normalized_sku,
+      CASE WHEN count(*) FILTER (WHERE is_current) = 1 THEN (min(id::text) FILTER (WHERE is_current))::uuid END AS id,
+      count(*) FILTER (WHERE is_current) AS candidate_count,
+      CASE WHEN count(*) = 1 THEN min(id::text)::uuid END AS any_id,
+      count(*) AS any_count
+    FROM (
+      SELECT upper(trim(coalesce(style_number, item_number))) AS normalized_sku, candidate.id,
+        NOT EXISTS (SELECT 1 FROM plm.item_not_current nc WHERE nc.id = candidate.id) AS is_current
+      FROM plm.item AS candidate
+      WHERE coalesce(style_number, item_number) IS NOT NULL AND trim(coalesce(style_number, item_number)) <> ''
+    ) numbered
+    GROUP BY normalized_sku
   ),
   row_values AS (
     SELECT
@@ -288,7 +294,7 @@ BEGIN
       CASE WHEN licensor_res.resolution_type = 'canonical' AND licensor_res.target_schema = 'core' AND licensor_res.target_table = 'licensor' THEN licensor_res.target_id ELSE public_lic.id END AS public_licensor_id,
       CASE WHEN licensor_res.resolution_type = 'canonical' AND licensor_res.target_schema = 'core' AND licensor_res.target_table = 'licensor' THEN licensor_res.target_id ELSE core_lic.id END AS core_licensor_id,
       CASE WHEN factory_res.resolution_type = 'canonical' AND factory_res.target_schema = 'core' AND factory_res.target_table = 'factory' THEN factory_res.target_id ELSE factory.id END AS factory_id,
-      CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_schema = 'plm' AND sku_res.target_table = 'item' THEN sku_res.target_id ELSE coalesce(plm_item.id, content_item.id) END AS plm_item_id,
+      CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_schema = 'plm' AND sku_res.target_table = 'item' THEN sku_res.target_id ELSE coalesce(CASE WHEN own_hidden.id IS NULL THEN plm_item.id ELSE plm_item.any_id END, content_item.id) END AS plm_item_id,
       sku_res.local_value AS local_sku_value,
       customer_res.local_value AS local_customer_value,
       licensor_res.local_value AS local_licensor_value,
@@ -299,7 +305,7 @@ BEGIN
       coalesce(public_lic.candidate_count, 0) AS public_licensor_candidates,
       coalesce(core_lic.candidate_count, 0) AS core_licensor_candidates,
       coalesce(factory.candidate_count, 0) AS factory_candidates,
-      coalesce(nullif(content_item.candidate_count, 0), plm_item.candidate_count, 0) AS plm_item_candidates,
+      coalesce(nullif(content_item.candidate_count, 0), CASE WHEN own_hidden.id IS NULL THEN plm_item.candidate_count ELSE plm_item.any_count END, 0) AS plm_item_candidates,
       fuzzy_customer.suggestion AS fuzzy_customer_suggestion,
       fuzzy_licensor.suggestion AS fuzzy_licensor_suggestion,
       fuzzy_factory.suggestion AS fuzzy_factory_suggestion
@@ -312,6 +318,7 @@ BEGIN
     LEFT JOIN factory_matches factory ON factory.normalized_name = r.factory_norm
     LEFT JOIN plm_item_matches plm_item ON plm_item.normalized_sku = r.sku_norm
     LEFT JOIN plm.style_tracker_item_bridge existing_bridge ON existing_bridge.style_tracker_row_id = r.id
+    LEFT JOIN plm.item_not_current own_hidden ON own_hidden.id = existing_bridge.plm_item_id
     LEFT JOIN plm.legacy_erp_item_identity existing_erp ON existing_erp.id = existing_bridge.erp_item_id
     LEFT JOIN LATERAL (
       WITH scored AS (
@@ -325,8 +332,7 @@ BEGIN
            (nullif(trim(existing_erp.mg06_code), '') is not null and upper(trim(existing_erp.mg06_code)) = upper(trim(p.raw ->> 'merchGroup06')))::int) AS score
         FROM plm.item p
         WHERE existing_erp.id is not null
-          AND (NOT EXISTS (SELECT 1 FROM plm.item_not_current nc WHERE nc.id = p.id)
-           OR EXISTS (SELECT 1 FROM plm.style_tracker_item_bridge lb WHERE lb.plm_item_id = p.id))
+          AND (own_hidden.id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM plm.item_not_current nc WHERE nc.id = p.id))
           AND upper(trim(p.item_number)) = upper(trim(existing_erp.external_id))
       ), ranked AS (
         SELECT id, score, dense_rank() over (order by score desc) AS score_rank
@@ -336,7 +342,7 @@ BEGIN
              CASE WHEN max(score) > 0 THEN count(*)::bigint ELSE 0::bigint END AS candidate_count
       FROM ranked
       WHERE score_rank = 1
-    ) content_item ON plm_item.candidate_count > 1
+    ) content_item ON CASE WHEN own_hidden.id IS NULL THEN plm_item.candidate_count ELSE plm_item.any_count END > 1
     LEFT JOIN plm.style_tracker_value_resolution sku_res ON sku_res.field_key = 'sku' AND sku_res.normalized_value = r.sku_norm
     LEFT JOIN plm.style_tracker_value_resolution customer_res ON customer_res.field_key = 'customer' AND customer_res.normalized_value = r.customer_norm
     LEFT JOIN plm.style_tracker_value_resolution licensor_res ON licensor_res.field_key = 'licensor' AND licensor_res.normalized_value = r.licensor_norm

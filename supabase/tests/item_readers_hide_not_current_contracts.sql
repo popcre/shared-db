@@ -82,7 +82,8 @@ begin
   -- new row for a moved number links to the live item.
   insert into public.style_tracker_rows (source_workbook_id, source_sheet, source_row_number, tracker_type, sku)
   values (p, 'License.Style', 1, 'licensed', p || 'GONE'),
-         (p, 'License.Style', 2, 'licensed', p || 'MOVE');
+         (p, 'License.Style', 2, 'licensed', p || 'MOVE'),
+         (p, 'License.Style', 3, 'licensed', p || 'GONE');
   insert into plm.style_tracker_item_bridge (style_tracker_row_id, source_workbook_id, source_sheet, tracker_type, plm_item_id)
   select id, p, source_sheet, tracker_type, v_gone from public.style_tracker_rows where source_workbook_id = p and sku = p || 'GONE';
   perform plm.refresh_style_tracker_item_bridge();
@@ -93,6 +94,12 @@ begin
       or (r.sku = p || 'MOVE' and b.plm_item_id = v_moved));
   if v_rows <> 2 then
     raise exception 'tracker linking is wrong (% of 2)', v_rows;
+  end if;
+  -- Another row's link never makes a hidden item a candidate for a new row.
+  if exists (select 1 from public.style_tracker_rows r
+             join plm.style_tracker_item_bridge b on b.style_tracker_row_id = r.id
+             where r.source_workbook_id = p and r.source_row_number = 3 and b.plm_item_id is not null) then
+    raise exception 'a new tracker row was linked to a hidden item';
   end if;
 end
 $contract$;

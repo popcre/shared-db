@@ -1,4 +1,5 @@
 -- Work issue popcre/shared-db#7952 (version 20261226015407). popcre/designflow-frontend#836.
+-- derived-from: 20261226015306
 -- Same rows, less work: list hashes and the guide's character names are each worked out once per call.
 -- Rollback: re-run both bodies from 20261226015306.
 

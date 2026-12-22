@@ -48,7 +48,10 @@ permissions:
 jobs:
   sync:
     concurrency:
-      group: sync-shared-db-${{ vars.LANE_EPOCH || '0' }}
+      # One queue per consumer. A group shared by the whole matrix let GitHub
+      # keep one running and one pending job and cancel the other seven mirrors
+      # on every push (#7637).
+      group: sync-shared-db-${{ matrix.target }}-${{ vars.LANE_EPOCH || '0' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     # A manual workflow_dispatch takes whatever ref the caller names; without

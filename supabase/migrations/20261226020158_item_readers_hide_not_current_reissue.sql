@@ -3,7 +3,7 @@
 -- and no longer on ColdLion's item list. ColdLion's own inactive items stay.
 -- plm.item_not_current is the single definition. Nothing is written or removed;
 -- history readers (orders, tracker view, linked items) are not changed.
--- Reissue of 20261226015911 (plus the saved-match fix of #8038): that header named a base that exists
+-- Reissue of 20261226015911 (plus the hidden-match fixes of #8038 and #8039): that header named a base that exists
 -- only on the DesignFlow sandbox, so the preview guard refused it before any write (run 51242366892).
 -- derived-from: 20261225120502
 -- derived-from: 20261029213845
@@ -188,11 +188,28 @@ DECLARE
 BEGIN
   SELECT count(*) INTO v_before FROM plm.style_tracker_item_bridge;
 
-  WITH erp_matches AS (
-    SELECT upper(trim(style_number)) AS normalized_sku, CASE WHEN count(*) = 1 THEN min(id::text)::uuid END AS id, count(*) AS candidate_count
-    FROM plm.legacy_erp_item_identity
-    WHERE style_number IS NOT NULL AND trim(style_number) <> ''
-    GROUP BY upper(trim(style_number))
+  WITH hidden_numbers AS MATERIALIZED (
+    -- Item numbers that exist only as rows that are not current items.
+    SELECT upper(trim(i.item_number)) AS number_norm
+    FROM plm.item i LEFT JOIN plm.item_not_current nc ON nc.id = i.id
+    GROUP BY upper(trim(i.item_number))
+    HAVING bool_and(nc.id IS NOT NULL)
+  ),
+  legacy_numbered AS MATERIALIZED (
+    -- A legacy ERP record of such a number is not offered to a new row (#8039).
+    SELECT l.id, upper(trim(l.style_number)) AS normalized_sku, h.number_norm IS NOT NULL AS hidden
+    FROM plm.legacy_erp_item_identity l
+    LEFT JOIN hidden_numbers h ON h.number_norm = upper(trim(l.external_id))
+  ),
+  erp_matches AS (
+    SELECT normalized_sku,
+      CASE WHEN count(*) FILTER (WHERE NOT hidden) = 1 THEN (min(id::text) FILTER (WHERE NOT hidden))::uuid END AS id,
+      count(*) FILTER (WHERE NOT hidden) AS candidate_count,
+      CASE WHEN count(*) = 1 THEN min(id::text)::uuid END AS any_id,
+      count(*) AS any_count
+    FROM legacy_numbered
+    WHERE normalized_sku IS NOT NULL AND normalized_sku <> ''
+    GROUP BY normalized_sku
   ),
   style_group_matches AS (
     SELECT upper(trim(sku)) AS normalized_sku, min(id::text)::uuid AS id, count(*) AS candidate_count
@@ -290,7 +307,13 @@ BEGIN
   resolved AS (
     SELECT
       r.*,
-      CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_schema = 'public' AND sku_res.target_table = 'erp_items_current' THEN sku_res.target_id ELSE erp.id END AS erp_item_id,
+      -- A row already linked to hidden history is matched as before; any other row
+      -- takes neither a saved nor an automatic legacy match to a hidden number.
+      CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_schema = 'public' AND sku_res.target_table = 'erp_items_current'
+             AND (own_hidden.id IS NOT NULL OR own_erp.hidden OR NOT coalesce(saved_erp.hidden, false))
+           THEN sku_res.target_id
+           ELSE coalesce(CASE WHEN own_hidden.id IS NULL AND NOT coalesce(own_erp.hidden, false) THEN erp.id ELSE erp.any_id END,
+                         CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_table = 'erp_items_current' THEN existing_bridge.erp_item_id END) END AS erp_item_id,
       CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_schema = 'public' AND sku_res.target_table = 'style_groups' THEN sku_res.target_id ELSE sg.id END AS style_group_id,
       CASE WHEN customer_res.resolution_type = 'canonical' AND customer_res.target_schema = 'core' AND customer_res.target_table = 'customer' THEN customer_res.target_id ELSE company.id END AS company_id,
       CASE WHEN licensor_res.resolution_type = 'canonical' AND licensor_res.target_schema = 'core' AND licensor_res.target_table = 'licensor' THEN licensor_res.target_id ELSE public_lic.id END AS public_licensor_id,
@@ -307,7 +330,7 @@ BEGIN
       customer_res.local_value AS local_customer_value,
       licensor_res.local_value AS local_licensor_value,
       factory_res.local_value AS local_factory_value,
-      coalesce(erp.candidate_count, 0) AS erp_candidates,
+      coalesce(CASE WHEN own_hidden.id IS NULL AND NOT coalesce(own_erp.hidden, false) THEN erp.candidate_count ELSE erp.any_count END, 0) AS erp_candidates,
       coalesce(sg.candidate_count, 0) AS style_group_candidates,
       coalesce(company.candidate_count, 0) AS company_candidates,
       coalesce(public_lic.candidate_count, 0) AS public_licensor_candidates,
@@ -328,6 +351,7 @@ BEGIN
     LEFT JOIN plm.style_tracker_item_bridge existing_bridge ON existing_bridge.style_tracker_row_id = r.id
     LEFT JOIN plm.item_not_current own_hidden ON own_hidden.id = existing_bridge.plm_item_id
     LEFT JOIN plm.legacy_erp_item_identity existing_erp ON existing_erp.id = existing_bridge.erp_item_id
+    LEFT JOIN legacy_numbered own_erp ON own_erp.id = existing_bridge.erp_item_id
     LEFT JOIN LATERAL (
       WITH scored AS (
         SELECT p.id,
@@ -352,6 +376,7 @@ BEGIN
       WHERE score_rank = 1
     ) content_item ON CASE WHEN own_hidden.id IS NULL THEN plm_item.candidate_count ELSE plm_item.any_count END > 1
     LEFT JOIN plm.style_tracker_value_resolution sku_res ON sku_res.field_key = 'sku' AND sku_res.normalized_value = r.sku_norm
+    LEFT JOIN legacy_numbered saved_erp ON sku_res.target_table = 'erp_items_current' AND saved_erp.id = sku_res.target_id
     LEFT JOIN plm.style_tracker_value_resolution customer_res ON customer_res.field_key = 'customer' AND customer_res.normalized_value = r.customer_norm
     LEFT JOIN plm.style_tracker_value_resolution licensor_res ON licensor_res.field_key = 'licensor' AND licensor_res.normalized_value = r.licensor_norm
     LEFT JOIN plm.style_tracker_value_resolution factory_res ON factory_res.field_key = 'factory' AND factory_res.normalized_value = r.factory_norm

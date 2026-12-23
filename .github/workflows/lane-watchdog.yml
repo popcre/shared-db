@@ -49,7 +49,7 @@ concurrency:
 
 jobs:
   # The workflow YAML guard job (pull request / merge group) moved to
-  # tools-offline-tests.yml as `workflow-yaml-guard` (#7597).
+  # pr-guards.yml as `workflow-yaml-guard` (#7597, #7637).
 
   watchdog:
     name: Lane watchdog

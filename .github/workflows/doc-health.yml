@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  DOC_HEALTH_TOOLKIT_REF: 97292fe727755841523a75a7b6a5cc3585245225
+  DOC_HEALTH_TOOLKIT_REF: de893d04017b67c77c7015c01c70937bd9123892
 
 jobs:
   route:

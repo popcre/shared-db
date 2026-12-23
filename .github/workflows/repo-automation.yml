@@ -223,9 +223,35 @@ jobs:
           node-version: '22'
       - name: Prove the alarm before trusting it
         run: node --test scripts/db-flow/no-progress-alarm.test.mjs scripts/flow-snapshot.test.mjs
+      # The promotion-lane half runs the promotion selector. Without the
+      # selector's caches and the production ledger it cannot finish inside the
+      # script's 6-minute limit (#5602). Restore only: the trigger owns and
+      # saves all three, and an absent ledger list is reported as cannot-measure.
+      - name: Restore the production ledger the trigger last read
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/production-ledger.json
+          key: promotion-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: promotion-ledger-v1-
+      - name: Restore the workflow-run cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/promotion-run-cache.json
+          key: promotion-run-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: promotion-run-cache-v1-
+      - name: Restore the selector PR cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/promotion-pr-cache.json
+          key: promotion-pr-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: promotion-pr-cache-v1-
       - name: Raise the alarm on a new stall
         env:
           GH_TOKEN: ${{ github.token }}
+          PRODUCTION_LEDGER_FILE: ${{ runner.temp }}/production-ledger.json
+          PROMOTION_PR_CACHE_FILE: ${{ runner.temp }}/promotion-pr-cache.json
+          PROMOTION_RUN_CACHE_FILE: ${{ runner.temp }}/promotion-run-cache.json
+          PYTHONUNBUFFERED: '1'
           POST_ISSUE: ${{ inputs.post_issue }}
           NOW: ${{ inputs.now }}
           STAGED_LABEL: ${{ inputs.staged_label }}

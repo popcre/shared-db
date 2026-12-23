@@ -1223,7 +1223,7 @@ jobs:
           MAIN_SHA: ${{ inputs.commit_sha }}
         run: |
           set -euo pipefail
-          ARTIFACTS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100")"
+          ARTIFACTS="$(node "$GITHUB_WORKSPACE/scripts/gh-read.mjs" api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100")"
           COUNT="$(jq --arg name "preview-migration-apply-${MAIN_SHA}" '[.artifacts[] | select(.name == $name and .expired == false)] | length' <<<"$ARTIFACTS")"
           if [ "$COUNT" != 1 ]; then
             echo "::error::ENGINEER ACTION REQUIRED: expected one unexpired preview evidence artifact for exact main, found ${COUNT}. Nothing was dispatched." >&2
@@ -1348,13 +1348,13 @@ jobs:
             # Recovery only: the proven merge hash must still be the live PR's
             # merge commit and an ancestor of exact main. Every gate below is the
             # same one the merged lane passes.
-            LIVE_MERGE_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${SOURCE_PR}" --jq 'if .merged == true then .merge_commit_sha else "" end')"
+            LIVE_MERGE_SHA="$(node "$GITHUB_WORKSPACE/scripts/gh-read.mjs" api "repos/${GITHUB_REPOSITORY}/pulls/${SOURCE_PR}" --jq 'if .merged == true then .merge_commit_sha else "" end')"
             if [ "$LIVE_MERGE_SHA" != "$RECOVERED_MERGE_SHA" ] || ! git merge-base --is-ancestor "$RECOVERED_MERGE_SHA" "$MAIN_SHA"; then
               echo "::error::ENGINEER ACTION REQUIRED: the recovered merge hash is not the live merge commit of source PR ${SOURCE_PR} on exact main. Nothing was dispatched." >&2
               exit 2
             fi
           fi
-          SOURCE_HEAD="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${SOURCE_PR}" --jq '.head.sha')"
+          SOURCE_HEAD="$(node "$GITHUB_WORKSPACE/scripts/gh-read.mjs" api "repos/${GITHUB_REPOSITORY}/pulls/${SOURCE_PR}" --jq '.head.sha')"
           if ! [[ "$SOURCE_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::ENGINEER ACTION REQUIRED: source PR has no exact head. Nothing was dispatched." >&2
             exit 2
@@ -1362,7 +1362,7 @@ jobs:
           # popcre/ai-devops#2172 stage C2: the merged PR's merge commit on exact
           # main plus the preview evidence is the source of truth; the guarded-merge
           # authorization status is no longer read.
-          SOURCE_MERGE_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${SOURCE_PR}" --jq 'if .merged == true then .merge_commit_sha else "" end')"
+          SOURCE_MERGE_SHA="$(node "$GITHUB_WORKSPACE/scripts/gh-read.mjs" api "repos/${GITHUB_REPOSITORY}/pulls/${SOURCE_PR}" --jq 'if .merged == true then .merge_commit_sha else "" end')"
           if ! [[ "$SOURCE_MERGE_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$SOURCE_MERGE_SHA" "$MAIN_SHA"; then
             echo "::error::ENGINEER ACTION REQUIRED: source PR ${SOURCE_PR} has no merge commit on exact main. Nothing was dispatched." >&2
             exit 2

@@ -5,9 +5,10 @@
 -- Reversal: audit action 'merge_saved_for_reversal', reason starting '#7835 E1';
 -- old_snapshot holds the customer row and its referring rows per table.
 --
--- If the referring-row counts differ from the reviewed snapshot, nothing is
--- merged and a warning is raised. It deliberately does not fail: a failed
--- migration would stop every other production promotion behind it.
+-- APPLIED DOES NOT MEAN MERGED. If the referring-row counts differ from the
+-- reviewed snapshot, nothing is merged and one audit row with action
+-- 'merge_declined' records the expected and actual counts. It deliberately does
+-- not fail: a failed migration would stop every other production promotion.
 
 set lock_timeout = '5s';
 set statement_timeout = '120s';
@@ -55,6 +56,12 @@ begin
 
   if v_found <> 3 or v_actual <> c_expected
      or not exists (select 1 from core.customer where id = c_survivor) then
+    insert into app.db_data_admin_audit_event
+      (operation_id, entity_type, entity_id, action, reason, succeeded, error_code, error_detail)
+    values (v_operation, 'customer', c_survivor, 'merge_declined',
+            '#7835 E1 Dollar Tree merge declined: counts differ from the reviewed snapshot', false,
+            'snapshot_mismatch', jsonb_build_object('expected_duplicates', 3, 'actual_duplicates', v_found,
+                                                    'expected_rows', c_expected, 'actual_rows', v_actual));
     raise warning '#7835 E1: NOT merged, counts differ from the reviewed snapshot (duplicates %, rows %)', v_found, v_actual;
     return;
   end if;

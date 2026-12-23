@@ -1,4 +1,5 @@
 -- derived-from: none
+-- catalog-verification: no-op data only, moves one existing tracker row; the block raises unless exactly one Generic row results.
 -- #7835: move the Style Tracker row for EHT8RCASU01 from Licensed to Generic.
 -- Owner, Albert Hazan, chat, 2026-12-18: "EHT8RCASU01 is an isolated case where we
 -- originally designed it to be Subaru licensed (CW001) but in the end took the logo

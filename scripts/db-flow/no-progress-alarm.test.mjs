@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { FALLBACK_LABEL, FALLBACK_TITLE, LEGACY_FALLBACK_TITLE, alarmKey, findOrCreateFallback, latestSnapshotFromComments, main, parsePromotionTrace, postedKeys, promotionStalls, runAlarm, runResume } from './no-progress-alarm.mjs'
+import { readFileSync } from 'node:fs'
+import { FALLBACK_LABEL, FALLBACK_TITLE, LEDGER_MAX_AGE_MINUTES, LEGACY_FALLBACK_TITLE, alarmKey, ledgerState, staleClaims, findOrCreateFallback, latestSnapshotFromComments, main, parsePromotionTrace, postedKeys, promotionStalls, runAlarm, runResume } from './no-progress-alarm.mjs'
 import { claimActivity, gatherLiveInput } from '../flow-snapshot.mjs'
 
 const T0 = '2026-09-16T08:00:00.000Z'
-// Claim #10 was last touched exactly ten days before 10:00 on the 16th, so it turns stale then.
-const STALE = [{ issue: 10, last_activity_at: '2026-09-06T10:00:00.000Z' }]
+// Claim #10 was last touched exactly two days before 10:00 on the 16th, so it turns stale then.
+const STALE = [{ issue: 10, last_activity_at: '2026-09-14T10:00:00.000Z' }]
 function input({ events = [{ event_id: 'e1', event_type: 'dispatched', work_issue: 11, timestamp: T0 }] } = {}) {
   return {
     marker: { issue: 900, status: 'active', route_id: 'route-1' },
@@ -34,13 +35,13 @@ function io(state = input(), promotion = null, claims = state.outcome_events.len
   }
 }
 
-test('a claim idle for 10 days fires exactly one alarm naming blocker and unblock action', () => {
+test('a claim idle for 2 days fires exactly one alarm naming blocker and unblock action', () => {
   const fake = io()
   assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T09:59:00.000Z' }, fake).status, 'quiet')
   const fired = runAlarm({ repo: 'r', now: '2026-09-16T10:01:00.000Z' }, fake)
   assert.equal(fired.status, 'posted'); assert.equal(fired.target, 900); assert.deepEqual(fired.stalled, [10])
-  assert.match(fake.posts[0].body, /#10 has been `claim_idle` for 14401 minutes/)
-  assert.match(fake.posts[0].body, /Unblock: a fresh session may take the claim over/)
+  assert.match(fake.posts[0].body, /#10 has been `claim_idle` for 2881 minutes/)
+  assert.match(fake.posts[0].body, /Unblock: the claim holder finishes or releases it/)
   assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T10:31:00.000Z' }, fake).status, 'already-posted')
   assert.equal(fake.posts.length, 1)
 })
@@ -66,13 +67,57 @@ test('issue 5602 ledger records raise nothing while the claim is active or absen
   assert.equal(fake.posts.length, 0)
 })
 
-test('issue 5602 claim activity is the latest update on the claim or an open work issue it names', () => {
-  const claims = [{ issue: 10, work_issues: [11] }, { issue: 12, work_issues: [] }]
-  const open = [{ number: 10, updated_at: '2026-09-01T00:00:00Z' }, { number: 11, updated_at: '2026-09-15T00:00:00Z' }, { number: 12, updated_at: '2026-09-02T00:00:00Z' }]
-  assert.deepEqual(claimActivity(claims, open), [
-    { issue: 10, last_activity_at: '2026-09-15T00:00:00.000Z' },
-    { issue: 12, last_activity_at: '2026-09-02T00:00:00.000Z' },
+test('issue 5602 claim activity is the claim or its own pull request, never a shared work issue', () => {
+  const claims = [{ issue: 10, work_issues: [99] }, { issue: 12, work_issues: [99] }, { issue: 13, work_issues: [] }]
+  const open = [
+    { number: 10, updated_at: '2026-09-01T00:00:00Z', body: '```db-claim\nversion: 20261226000001\n```' },
+    { number: 12, updated_at: '2026-09-02T00:00:00Z', body: 'version: 20261226000002' },
+    { number: 13, updated_at: '2026-09-03T00:00:00Z', body: 'data only' },
+    { number: 99, updated_at: '2026-09-16T00:00:00Z' },
+  ]
+  const pulls = [
+    { updated_at: '2026-09-15T00:00:00Z', in_merge_queue: true, paths: ['supabase/migrations/20261226000001_a.sql'], title: 'a', body: 'see #12' },
+    { updated_at: '2026-09-04T00:00:00Z', in_merge_queue: false, paths: [], title: 'data (#13)', body: null },
+  ]
+  assert.deepEqual(claimActivity(claims, open, pulls), [
+    { issue: 10, last_activity_at: '2026-09-15T00:00:00.000Z', in_merge_queue: true },
+    { issue: 12, last_activity_at: '2026-09-02T00:00:00.000Z', in_merge_queue: false },
+    { issue: 13, last_activity_at: '2026-09-04T00:00:00.000Z', in_merge_queue: false },
   ])
+})
+
+test('issue 5602 a claim is stale after 2 idle days unless its pull request is in the merge queue', () => {
+  const now = '2026-09-16T10:00:00.000Z'
+  const claim = (issue, last, queued = false) => ({ issue, last_activity_at: last, in_merge_queue: queued })
+  const rows = staleClaims([claim(1, '2026-09-14T10:00:00.000Z'), claim(2, '2026-09-14T10:01:00.000Z'), claim(3, '2026-09-01T00:00:00.000Z', true)], { now })
+  assert.deepEqual(rows.map((row) => row.work_issue), [1])
+})
+
+test('issue 5602 a missing or old saved ledger list is cannot-measure and names its age', () => {
+  const now = Date.parse('2026-09-16T12:00:00.000Z')
+  const written = (minutesAgo) => () => ({ mtimeMs: now - minutesAgo * 60000 })
+  assert.deepEqual(ledgerState('f', now, written(LEDGER_MAX_AGE_MINUTES)), { age_minutes: LEDGER_MAX_AGE_MINUTES, problem: null })
+  assert.match(ledgerState('f', now, written(LEDGER_MAX_AGE_MINUTES + 1)).problem, /ledger list is 481 minutes old/)
+  assert.match(ledgerState('f', now, () => { throw new Error('ENOENT') }).problem, /no saved production ledger list/)
+  const stale = promotionInput({ error: ledgerState('f', now, written(900)).problem, ledger_age_minutes: 900 })
+  const fake = io(input({ events: [] }), stale)
+  fake.gatherLiveInput = () => ({ input: input({ events: [] }), sessionStarted: null })
+  const fired = runAlarm({ repo: 'r', now: '2026-09-16T12:00:00.000Z', postIssue: 3027 }, fake)
+  assert.equal(fired.status, 'posted'); assert.equal(fired.ledger_age_minutes, 900)
+  assert.match(fake.posts[0].body, /ledger list is 900 minutes old/)
+})
+
+test('issue 5602 saving the ledger list is the trigger job\u2019s last, bounded, non-failing step', () => {
+  const workflow = (name) => readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const trigger = workflow('automatic-production-trigger.yml')
+  const job = trigger.slice(trigger.indexOf('\n  trigger:'), trigger.indexOf('\n  recheck:'))
+  const last = job.slice(job.lastIndexOf('\n      - name: '))
+  assert.match(last, /Save the production ledger for the no-progress alarm/)
+  assert.match(last, /if: always\(\) && steps\.selector\.outcome != 'skipped'\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n/)
+  assert.match(last, /path: \$\{\{ runner\.temp \}\}\/production-ledger\.json\n/)
+  const alarm = workflow('repo-automation.yml')
+  assert.match(alarm, /restore-keys: promotion-ledger-v1-/)
+  assert.match(alarm, /PRODUCTION_LEDGER_FILE: \$\{\{ runner\.temp \}\}\/production-ledger\.json/)
 })
 
 test('issue 5602 an alarm that cannot measure says so again the next day instead of going quiet', () => {
@@ -145,7 +190,7 @@ test('with no claim-first session identity the alarm still evaluates stalls and 
   assert.equal(asked, 0, 'a quiet run touches no fallback issue')
   const fired = runAlarm({ repo: 'r', now: '2026-09-16T10:01:00.000Z' }, fake)
   assert.equal(fired.status, 'posted'); assert.equal(fired.target, 4242); assert.equal(fired.marker, 'none'); assert.deepEqual(fired.stalled, [10]); assert.equal(fired.comment_url, 'u1')
-  assert.match(fake.posts[0].body, /#10 has been `claim_idle` for 14401 minutes/)
+  assert.match(fake.posts[0].body, /#10 has been `claim_idle` for 2881 minutes/)
   assert.match(fake.posts[0].body, /No claim-first session identity resolved/)
   assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T10:31:00.000Z' }, fake).status, 'already-posted')
   assert.equal(fake.posts.length, 1)

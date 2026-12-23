@@ -274,7 +274,10 @@ begin
       'designflow_items', (select jsonb_agg(jsonb_build_object('id', d.legacy_item_id, 'item', d.canonical_item_id))
                              from plm.designflow_item d join zz7835_pair p on p.old_id = d.canonical_item_id),
       'order_lines', (select jsonb_agg(jsonb_build_object('id', l.id, 'item', l.item_id))
-                        from plm.production_order_line l join zz7835_pair p on p.old_id = l.item_id)),
+                        from plm.production_order_line l join zz7835_pair p on p.old_id = l.item_id),
+      'prices', (select jsonb_agg(to_jsonb(x)) from plm.item_price x join zz7835_pair p on p.old_id = x.item_id),
+      'custom_values', (select jsonb_agg(to_jsonb(x)) from plm.item_custom_value x join zz7835_pair p on p.old_id = x.item_id),
+      'merch_groups', (select jsonb_agg(to_jsonb(x)) from plm.item_merch_group x join zz7835_pair p on p.old_id = x.item_id)),
     '#7835 ghost repoint (owner approval 2026-12-18)', true;
 
   update plm.style_tracker_item_bridge b set plm_item_id = p.new_id from zz7835_pair p where b.plm_item_id = p.old_id;
@@ -287,5 +290,12 @@ begin
    where c.plm_item_id = p.old_id;
   update plm.designflow_item d set canonical_item_id = p.new_id from zz7835_pair p where d.canonical_item_id = p.old_id;
   update plm.production_order_line l set item_id = p.new_id from zz7835_pair p where l.item_id = p.old_id;
+  -- The DesignFlow record's own values travel with it, unless the live item already has its own.
+  update plm.item_price x set item_id = p.new_id from zz7835_pair p
+   where x.item_id = p.old_id and not exists (select 1 from plm.item_price y where y.item_id = p.new_id);
+  update plm.item_custom_value x set item_id = p.new_id from zz7835_pair p
+   where x.item_id = p.old_id and not exists (select 1 from plm.item_custom_value y where y.item_id = p.new_id);
+  update plm.item_merch_group x set item_id = p.new_id from zz7835_pair p
+   where x.item_id = p.old_id and not exists (select 1 from plm.item_merch_group y where y.item_id = p.new_id);
 end
 $repoint$;

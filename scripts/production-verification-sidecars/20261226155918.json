@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "migration_version": "20261226155918",
-  "migration_sha256": "140cb11491db5356019863312b92d340e3d25e728f24bcbd21741fe488d454b3",
+  "migration_sha256": "01e4a917c2eed6ce8003d5ef527ca5ad22c9598a0905320d658b77bb4480e22e",
   "marker_schema_version": 1,
   "marker_reviews": [
     {

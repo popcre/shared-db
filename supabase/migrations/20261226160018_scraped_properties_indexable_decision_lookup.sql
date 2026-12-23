@@ -10,6 +10,8 @@
 --
 -- To reverse: re-create the function from 20261116120100 in a new migration.
 
+-- derived-from: 20261116120100
+
 set lock_timeout = '5s';
 
 CREATE OR REPLACE FUNCTION api.db_data_admin_scraped_properties(p_search text DEFAULT NULL::text, p_cursor text DEFAULT NULL::text, p_page_size integer DEFAULT NULL::integer)

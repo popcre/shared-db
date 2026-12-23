@@ -5,7 +5,7 @@
 //   --resume --issue N [--repo r] [--max-age-minutes M]
 //
 // --alarm reads the live claim-first state (scripts/flow-snapshot.mjs), and when an
-// open claim is stale (no activity for 10 days), a ready request has waited unadmitted, or
+// open claim is stale (no activity on it or its pull request for 2 days), a ready request has waited unadmitted, or
 // nothing closed in four hours, posts ONE comment naming each stuck outcome, its blocker and the unblock action,
 // with the sealed snapshot attached. It is transition-only: the alarm key covers the stalled
 // set and the zero-closure flag, and a key already posted on the target issue is never
@@ -29,7 +29,7 @@
 // 2026-11-05 signature), on a Queue Hygiene Report run that concluded failure
 // ("the instrument could not run" must never be silence), and names the freeze
 // complaint whenever a promotion merge freeze has been live over 15 minutes.
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import os from 'node:os'
@@ -54,7 +54,7 @@ const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 
 // What is normally waiting on an outcome that sits in each state, and who moves it.
 export const UNBLOCK = Object.freeze({
-  claim_idle: ['the open claim and its work issues have had no activity for 10 days', 'a fresh session may take the claim over or release it (docs/decisions/2026-11-02-idle-claim-takeover-10-days.md)'],
+  claim_idle: ['the open claim and its pull request have had no activity for 2 days, and other sessions are blocked from its objects', 'the claim holder finishes or releases it; another session may take it over once idle 10 days (docs/decisions/2026-11-02-idle-claim-takeover-10-days.md)'],
   requested: ['ready structural request never entered the outcome ledger', 'claim owner admits it (records entered and classified) or sets its db-work-scope status to blocked with the reason'],
   entered: ['not yet classified', 'claim owner classifies the work and records classified'],
   classified: ['no worker dispatched', 'claim owner starts implementation or records blocked with the reason'],
@@ -83,8 +83,12 @@ export const UNBLOCK = Object.freeze({
 export const PROMOTION_HELD_ALARM_MINUTES = 60
 export const STARVED_LANE_MINUTES = 60
 export const FREEZE_COMPLAINT_MINUTES = 15
-// Settled ruling (2026-11-02): a claim idle for 10 days may be taken over.
-export const STALE_CLAIM_MINUTES = 10 * 24 * 60
+// An open claim blocks other sessions from its objects, so it is named after 2 idle days.
+// This only reports; takeover still follows the 10-day ruling (2026-11-02).
+export const STALE_CLAIM_MINUTES = 2 * 24 * 60
+// Oldest production ledger list the alarm will measure from (#5602). The trigger saves one on
+// each real run; its hourly cron actually fires hours apart, so a shorter limit cries wolf.
+export const LEDGER_MAX_AGE_MINUTES = 8 * 60
 // An alarm that cannot measure repeats once in each window instead of going quiet.
 export const BLIND_REPEAT_MINUTES = 24 * 60
 
@@ -170,12 +174,22 @@ export function promotionStalls(promotion, now) {
   return rows
 }
 
+/** The restored ledger list's age. The cache restore keeps the time the trigger wrote the file. */
+export function ledgerState(file, nowMs = Date.now(), stat = statSync) {
+  let written
+  try { written = stat(file).mtimeMs } catch { return { age_minutes: null, problem: 'no saved production ledger list was restored, so the promotion lane was not measured' } }
+  const age = Math.max(0, Math.round((nowMs - written) / 60000))
+  return { age_minutes: age, problem: age > LEDGER_MAX_AGE_MINUTES
+    ? `the saved production ledger list is ${age} minutes old (limit ${LEDGER_MAX_AGE_MINUTES}); the promotion trigger has not saved a newer one, so the promotion lane was not measured`
+    : null }
+}
+
 /** Open claims that are really stale, as alarm rows. Pure. */
 export function staleClaims(claimActivity = [], { now }) {
   return claimActivity.flatMap((claim) => {
     const at = Date.parse(claim.last_activity_at)
     const minutes = Math.floor((Date.parse(now) - at) / 60000)
-    return minutes >= STALE_CLAIM_MINUTES
+    return minutes >= STALE_CLAIM_MINUTES && !claim.in_merge_queue
       ? [{ work_issue: claim.issue, state: 'claim_idle', last_transition_at: new Date(at).toISOString(), minutes_since_transition: minutes }]
       : []
   }).sort((a, b) => b.minutes_since_transition - a.minutes_since_transition || a.work_issue - b.work_issue)
@@ -242,20 +256,22 @@ export function runAlarm({ repo, now, postIssue = null, stagedLabel = null, dryR
   const output = { ...raw, zero_closures_4h: raw.zero_closures_4h && Date.parse(now) - earliest >= ZERO_CLOSURE_WINDOW_MINUTES * 60000 }
   // Promotion-lane stalls (plan §9 3.2/3.3) join the same comment and the same
   // transition-only key; read-only state only.
-  output.stalled_outcomes = [...output.stalled_outcomes, ...promotionStalls(io.gatherPromotionInput(repo), now)]
+  const promotionInput = io.gatherPromotionInput(repo)
+  output.stalled_outcomes = [...output.stalled_outcomes, ...promotionStalls(promotionInput, now)]
+  const measured = promotionInput?.ledger_age_minutes === undefined ? {} : { ledger_age_minutes: promotionInput.ledger_age_minutes }
   if (output.stalled_outcomes.some((row) => row.state === 'instrument_down')) {
     output.blind_window = Math.floor(Date.parse(now) / (BLIND_REPEAT_MINUTES * 60000))
   }
   const marker = input.marker ? input.marker.issue : 'none'
-  if (!output.stalled_outcomes.length && !output.zero_closures_4h) return { status: 'quiet', marker, active_outcomes: output.active_outcomes, snapshot_id: output.snapshot?.snapshot_id ?? null }
+  if (!output.stalled_outcomes.length && !output.zero_closures_4h) return { status: 'quiet', ...measured, marker, active_outcomes: output.active_outcomes, snapshot_id: output.snapshot?.snapshot_id ?? null }
   const key = alarmKey(output)
   const target = postIssue ?? input.marker?.issue ?? (dryRun ? 'fallback' : io.fallbackIssue(repo))
-  if (target !== 'fallback' && postedKeys(io.issueComments(repo, target)).has(key)) return { status: 'already-posted', marker, alarm_key: key, target }
+  if (target !== 'fallback' && postedKeys(io.issueComments(repo, target)).has(key)) return { status: 'already-posted', ...measured, marker, alarm_key: key, target }
   const body = renderAlarm({ output, key, now, stagedLabel })
   if (dryRun) return { status: 'would-post', marker, alarm_key: key, target, body }
   const posted = io.postComment(repo, target, body)
   if (!posted?.html_url) throw new Error(`alarm comment on #${target} was not confirmed`)
-  return { status: 'posted', marker, alarm_key: key, target, comment_url: posted.html_url,
+  return { status: 'posted', ...measured, marker, alarm_key: key, target, comment_url: posted.html_url,
     stalled: output.stalled_outcomes.filter((r) => r.lane !== 'promotion').map((r) => r.work_issue),
     promotion: output.stalled_outcomes.filter((r) => r.lane === 'promotion').map((r) => `${r.state}:${r.display}`),
     zero_closures_4h: output.zero_closures_4h }
@@ -324,7 +340,11 @@ export const liveIo = {
   // instrument row — silence is never the outcome.
   gatherPromotionInput(repo) {
     const result = { trace: { held: [], exhausted: [], action: null }, last_apply_success_at: null, hygiene_run: null, freeze: null, error: null }
-    try {
+    // Set only by the workflow; a local run has no saved list and uses run evidence.
+    const ledger = process.env.PRODUCTION_LEDGER_FILE ? ledgerState(process.env.PRODUCTION_LEDGER_FILE) : null
+    if (ledger) result.ledger_age_minutes = ledger.age_minutes
+    if (ledger?.problem) result.error = ledger.problem
+    else try {
       const python = ['python', 'python3'].find((name) => {
         try { execFileSync(name, ['--version'], { stdio: 'ignore' }); return true } catch { return false }
       })

@@ -183,15 +183,6 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: node scripts/write-production-ledger.mjs "$RUNNER_TEMP/production-ledger.json"
-      # #5602: the no-progress alarm restores this instead of reading production
-      # itself. Migration version numbers only.
-      - name: Save the production ledger for the no-progress alarm
-        if: steps.lane_guard.outputs.skipped != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/production-ledger.json
-          key: promotion-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
       # #6493 Step 1b: merged-PR API facts (merged_at, migration files) cached
       # between runs. Discovery only -- holds, attempts and the ledger are
       # re-read every run. A miss or corrupt cache is a full (slow) scan.
@@ -236,6 +227,17 @@ jobs:
         with:
           path: ${{ runner.temp }}/promotion-run-cache.json
           key: promotion-run-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      # #5602: the no-progress alarm restores this instead of reading production
+      # itself. The file is a list of migration version numbers, nothing else.
+      # Last on purpose and bounded: it can never fail, delay or change a promotion.
+      - name: Save the production ledger for the no-progress alarm
+        if: always() && steps.selector.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/production-ledger.json
+          key: promotion-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
   # #6493 Step 4b backstop, independent of GitHub cron (the '23 * * * *'
   # schedule fires hours apart in practice). When the selector dispatched

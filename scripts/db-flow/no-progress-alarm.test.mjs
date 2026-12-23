@@ -323,3 +323,10 @@ test('a quiet promotion lane changes nothing: no comment and legacy alarms keep 
   assert.equal(fake.posts.length, 0)
   assert.deepEqual(promotionStalls(promotionInput(), '2026-09-16T12:00:00.000Z'), [])
 })
+
+test('issue 5602 a selector that could not read the production ledger is a cannot-measure row, not a quiet lane', () => {
+  const trace = parsePromotionTrace('wait: production ledger unreadable\nrecheck: scheduled\n')
+  const rows = promotionStalls(promotionInput({ trace }), '2026-09-16T12:00:00.000Z')
+  assert.deepEqual(rows.map((row) => row.state), ['instrument_down'])
+  assert.match(rows[0].detail, /could not read the production ledger/)
+})

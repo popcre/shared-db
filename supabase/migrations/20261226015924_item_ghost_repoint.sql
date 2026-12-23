@@ -10,8 +10,14 @@
 set lock_timeout = '5s';
 set statement_timeout = '180s';
 
-create temporary table zz7835_pair (old_id uuid primary key, new_id uuid not null) on commit drop;
-insert into zz7835_pair values
+do $repoint$
+declare
+  v_sweep timestamptz;
+  v_operation uuid := gen_random_uuid();
+  v_skipped jsonb;
+begin
+  create temporary table zz7835_pair (old_id uuid primary key, new_id uuid not null) on commit drop;
+  insert into zz7835_pair values
   ('0714d513-6ac8-4ab6-afb0-028f6b85de67','0c9b6242-779a-46bc-9c5a-dd7e4346667c'),
   ('077a416d-6cba-40ea-a491-bb060127d2fc','14c31c8d-70c5-45ec-aad0-85f44285584c'),
   ('0af2a163-5059-4434-ab32-19841acb6b85','b99d6878-5aa9-4305-ad60-0867d3bcde53'),
@@ -213,12 +219,6 @@ insert into zz7835_pair values
   ('dbbc4867-18bd-4d62-b2d8-6cfbb9c56d58','e1758fa2-35d7-4426-9433-fa1ef4e358c5'),
   ('f191fd4a-2828-4f3b-b6f6-dd845fc298ca','9ebd367b-59b9-4fe2-b794-2eb6e37994c3');
 
-do $repoint$
-declare
-  v_sweep timestamptz;
-  v_operation uuid := gen_random_uuid();
-  v_skipped jsonb;
-begin
   if not exists (select 1 from plm.item i join zz7835_pair p on p.old_id = i.id) then
     raise notice '#7835: this database holds none of the listed items';
     return;

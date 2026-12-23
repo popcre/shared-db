@@ -2,7 +2,7 @@
 -- marker. PERMANENT DATA CHANGE; runs only when this file is promoted.
 -- No value or row id appears here. source_hash / source_row_sha256 are left
 -- unchanged: they identify the original incoming row. A database without the
--- value does nothing; more than one row in any table refuses.
+-- value does nothing; anything but the one value in one row per table refuses.
 -- derived-from: 20261226015912
 
 set lock_timeout = '5s';
@@ -18,8 +18,16 @@ begin
   select count(*) into v_guide from plm.wb_style_guide_normalized t where t::text ~ c_re;
   select count(*) into v_link from plm.wb_asset_style_guide_normalized t where t::text ~ c_re;
   select count(*) into v_sl2 from plm.wb_starlabs2_property_style_guide t where t::text ~ c_re;
-  if greatest(v_guide, v_link, v_sl2) > 1 then
-    raise exception '#7506: expected at most one row per table, found %/%/%; refusing', v_guide, v_link, v_sl2;
+  if (v_guide, v_link, v_sl2) not in ((0, 0, 0), (1, 1, 1)) then
+    raise exception '#7506: expected the three known rows (1/1/1) or none, found %/%/%; refusing', v_guide, v_link, v_sl2;
+  end if;
+  -- The three rows must hold one and the same address.
+  if (select count(distinct lower(m[1]))
+        from (select t::text as x from plm.wb_style_guide_normalized t where t::text ~ c_re
+              union all select t::text from plm.wb_asset_style_guide_normalized t where t::text ~ c_re
+              union all select t::text from plm.wb_starlabs2_property_style_guide t where t::text ~ c_re) rows_found,
+             lateral regexp_matches(rows_found.x, c_re, 'g') m) > 1 then
+    raise exception '#7506: the rows hold different addresses; refusing';
   end if;
 
   -- A marker row already in the same key scope would silently absorb this one.

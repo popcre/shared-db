@@ -595,7 +595,7 @@ def write_plan(listing: Path, migrations_dir: Path, applied: set[str], plan_dir:
     plan_dir.mkdir(parents=True)
     for name in names:
         migration = migrations_dir / name
-        if migration.is_file():  # the replay itself reports a missing file
+        if migration.is_file():  # the replay itself reports an absent file
             (plan_dir / f"{name}.query").write_text(
                 repair_query(migration, migrations_dir, applied), encoding="utf-8")
     return 0

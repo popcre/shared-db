@@ -973,6 +973,12 @@ FOREIGN_TARGET_MIGRATIONS = {
         "issue": "#7735",
         "note": "Claim #7735. DesignFlow China QC workspace, sandbox half: plm.prod_order_shipment, plm.prod_order_shipment_item, plm.prod_order_qc_photo + isolated qc role category on dflow.\"Roles\" (popcre/designflow-frontend#853). Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261225182201, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
     },
+    "20261226015915": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#7548",
+        "note": "Claim #8025. Sandbox-only test data (marked app.profile and one test reminder) for the factory approval uploader check. No structure change. Its own self-check refuses to run where dflow_prod exists. No production or preview half; never promote.",
+    },
     "20261226015814": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

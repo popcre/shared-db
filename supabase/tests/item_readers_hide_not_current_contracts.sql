@@ -85,7 +85,7 @@ begin
          (p, 'License.Style', 2, 'licensed', p || 'MOVE'),
          (p, 'License.Style', 3, 'licensed', p || 'GONE');
   insert into plm.style_tracker_item_bridge (style_tracker_row_id, source_workbook_id, source_sheet, tracker_type, plm_item_id)
-  select id, p, source_sheet, tracker_type, v_gone from public.style_tracker_rows where source_workbook_id = p and sku = p || 'GONE';
+  select id, p, source_sheet, tracker_type, v_gone from public.style_tracker_rows where source_workbook_id = p and source_row_number = 1;
   perform plm.refresh_style_tracker_item_bridge();
   select count(*) into v_rows
   from public.style_tracker_rows r join plm.style_tracker_item_bridge b on b.style_tracker_row_id = r.id

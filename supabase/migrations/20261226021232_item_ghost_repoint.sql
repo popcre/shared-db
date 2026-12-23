@@ -12,11 +12,13 @@ set statement_timeout = '180s';
 
 do $repoint$
 declare
+  v_run_id uuid;
   v_sweep timestamptz;
   v_operation uuid := gen_random_uuid();
   v_skipped jsonb;
   v_left jsonb := '{}';
-  v_count bigint;
+  v_prices bigint;
+  v_custom bigint;
   v_why jsonb;
   v_moves jsonb;
   -- old item id -> live item id
@@ -229,14 +231,40 @@ begin
     return;
   end if;
 
-  -- The latest day on which most of ColdLion's item list was seen (a full sweep,
-  -- never a small catch-up run).
-  select date_trunc('day', last_seen_at) into v_sweep
-    from coldlion.item_header
-   group by 1
-  having count(*) * 2 > (select count(*) from coldlion.item_header)
-   order by 1 desc
-   limit 1;
+  -- Keep the snapshot and the relink checks valid through the moves.
+  lock table coldlion.sync_run, coldlion.item_header, plm.item in share mode;
+  lock table plm.designflow_item, plm.item_merch_group, plm.item_custom_value,
+             plm.item_price, plm.licensing_attachment in share row exclusive mode;
+
+  -- Check the latest attempt, never fall back past a failed or partial pull.
+  select r.id, r.started_at into v_run_id, v_sweep
+    from (select * from coldlion.sync_run
+           where endpoint = '/items' and company_code = 'EDGEHOME'
+           order by started_at desc limit 1) r
+   where r.status = 'succeeded' and r.http_status = 200
+     and r.finished_at > now() - interval '48 hours'
+     and r.request_params ->> 'fullSnapshot' = 'true'
+     and r.division_code is null and r.window_from is null and r.window_to is null
+     and jsonb_array_length(r.request_params -> 'requests') > 0
+     and not exists (select 1 from jsonb_array_elements(r.request_params -> 'requests') q
+                      where q ->> 'companyCode' is distinct from 'EDGEHOME'
+                         or q - 'companyCode' - 'page' - 'size' <> '{}'::jsonb)
+     and r.rows_inserted + r.rows_updated + r.rows_unchanged =
+         (select count(*) from coldlion.item_header h where h.run_id = r.id and h.company_code = 'EDGEHOME')
+     and (select count(distinct h.division_code) from coldlion.item_header h
+           where h.run_id = r.id and h.division_code in ('CW001', 'EH001', 'SP001')) = 3
+     and r.rows_fetched >= 0.9 * (select max(i.rows_fetched) from coldlion.sync_run i
+                                    where i.endpoint = '/items' and i.company_code = 'EDGEHOME'
+                                      and i.status = 'succeeded' and i.started_at > now() - interval '30 days');
+
+  -- Check the reviewed totals before removing skipped pairs. A skipped pair
+  -- keeps its own values without changing the counts for the other pairs.
+  select count(*) into v_prices from plm.item_price x
+    join jsonb_each_text(v_map) m on x.item_id = m.key::uuid
+   where not exists (select 1 from plm.item_price y where y.item_id = m.value::uuid);
+  select count(*) into v_custom from plm.item_custom_value x
+    join jsonb_each_text(v_map) m on x.item_id = m.key::uuid
+   where not exists (select 1 from plm.item_custom_value y where y.item_id = m.value::uuid);
 
   select jsonb_agg(jsonb_build_object('old_id', q.old_id, 'new_id', q.new_id, 'why', q.why))
     into v_why
@@ -244,13 +272,37 @@ begin
       select p.old_id, p.new_id,
              case
                when o.id is null or n.id is null then 'item missing'
-               when v_sweep is null then 'no full sweep on record'
+               when v_run_id is null then 'no full sweep on record'
+               when (o.source_system = 'coldlion' and n.source_system = 'coldlion'
+                     and upper(btrim(o.item_number)) = upper(btrim(n.item_number))
+                     and btrim(n.item_number) <> ''
+                     and o.source_id = 'EDGEHOME|' || (o.raw ->> 'divisionCode') || '|' || o.item_number
+                     and n.source_id = 'EDGEHOME|' || (n.raw ->> 'divisionCode') || '|' || n.item_number
+                     and o.raw ->> 'divisionCode' <> n.raw ->> 'divisionCode'
+                     and n.raw ->> 'divisionCode' in ('CW001', 'EH001', 'SP001')
+                     and n.raw ->> 'nonInventoryItem' = 'N') is not true then 'item identity or division changed'
                when exists (select 1 from coldlion.item_header h
                              where h.company_code || '|' || h.division_code || '|' || h.item_no = o.source_id
-                               and h.last_seen_at >= v_sweep - interval '2 days') then 'old key is listed again'
+                               and (h.run_id = v_run_id or h.last_seen_at >= v_sweep - interval '2 days')) then 'old key is listed again'
                when not exists (select 1 from coldlion.item_header h
                                  where h.company_code || '|' || h.division_code || '|' || h.item_no = n.source_id
-                                   and h.last_seen_at >= v_sweep) then 'new key is not listed'
+                                   and h.run_id = v_run_id) then 'new key is not listed'
+               when exists (select 1 from plm.designflow_item d where d.canonical_item_id = p.old_id
+                             and (d.match_disposition = 'eligible'
+                                  and upper(btrim(d.legacy_item_number)) = upper(btrim(n.item_number))
+                                  and n.raw ->> 'divisionCode' = plm.designflow_product_type_division(n.raw ->> 'merchGroup01')
+                                  and (select count(*) from plm.item c where c.source_system = 'coldlion'
+                                        and upper(btrim(c.item_number)) = upper(btrim(n.item_number))
+                                        and c.raw ->> 'divisionCode' = n.raw ->> 'divisionCode') = 1
+                                 ) is not true) then 'DesignFlow relink is not eligible'
+               when exists (select 1 from plm.licensing_attachment a where a.item_id in (p.old_id, p.new_id))
+                 then 'item has licensing attachments'
+               when exists (select 1 from plm.item_price x where x.item_id = p.old_id)
+                and (v_prices <> 32 or exists (select 1 from plm.item_price y where y.item_id = p.new_id))
+                 then 'prices cannot move'
+               when exists (select 1 from plm.item_custom_value x where x.item_id = p.old_id)
+                and (v_custom <> 43 or exists (select 1 from plm.item_custom_value y where y.item_id = p.new_id))
+                 then 'custom values cannot move'
                when exists (select 1 from plm.designflow_item a
                               join plm.designflow_item b on b.canonical_item_id = p.new_id
                              where a.canonical_item_id = p.old_id) then 'both have a DesignFlow item'
@@ -296,28 +348,10 @@ begin
            else c.external_id end
     from (select m.key::uuid as old_id, m.value::uuid as new_id from jsonb_each_text(v_map) m) p join plm.item n on n.id = p.new_id
    where c.plm_item_id = p.old_id;
+  update plm.item_price x set item_id = m.value::uuid from jsonb_each_text(v_map) m where x.item_id = m.key::uuid;
+  update plm.item_custom_value x set item_id = m.value::uuid from jsonb_each_text(v_map) m where x.item_id = m.key::uuid;
   update plm.designflow_item d set canonical_item_id = p.new_id from (select m.key::uuid as old_id, m.value::uuid as new_id from jsonb_each_text(v_map) m) p where d.canonical_item_id = p.old_id;
   update plm.production_order_line l set item_id = p.new_id from (select m.key::uuid as old_id, m.value::uuid as new_id from jsonb_each_text(v_map) m) p where l.item_id = p.old_id;
-  -- DesignFlow screens reach these values through the moved record, so prices and
-  -- custom values follow it, only where the live item has none and only when the
-  -- count is the reviewed one (32 and 43).
-  select count(*) into v_count from plm.item_price x join (select m.key::uuid as old_id, m.value::uuid as new_id from jsonb_each_text(v_map) m) p on p.old_id = x.item_id
-   where not exists (select 1 from plm.item_price y where y.item_id = p.new_id);
-  if v_count = 32 then
-    update plm.item_price x set item_id = p.new_id from (select m.key::uuid as old_id, m.value::uuid as new_id from jsonb_each_text(v_map) m) p
-     where x.item_id = p.old_id and not exists (select 1 from plm.item_price y where y.item_id = p.new_id);
-  else
-    v_left := v_left || jsonb_build_object('prices', jsonb_build_object('expected', 32, 'actual', v_count));
-  end if;
-
-  select count(*) into v_count from plm.item_custom_value x join (select m.key::uuid as old_id, m.value::uuid as new_id from jsonb_each_text(v_map) m) p on p.old_id = x.item_id
-   where not exists (select 1 from plm.item_custom_value y where y.item_id = p.new_id);
-  if v_count = 43 then
-    update plm.item_custom_value x set item_id = p.new_id from (select m.key::uuid as old_id, m.value::uuid as new_id from jsonb_each_text(v_map) m) p
-     where x.item_id = p.old_id and not exists (select 1 from plm.item_custom_value y where y.item_id = p.new_id);
-  else
-    v_left := v_left || jsonb_build_object('custom_values', jsonb_build_object('expected', 43, 'actual', v_count));
-  end if;
 
   -- Merch-group codes are per division and ColdLion decides them: a row moves only
   -- if it matches what ColdLion holds for the live item in its own division.

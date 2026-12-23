@@ -8,6 +8,7 @@
 -- customer today.
 --
 -- Rollback: archive.customer_import_356 keeps every row.
+-- derived-from: 20260722163000, 20260717160023, 20261106144600, 20261226014705
 begin;
 
 create table archive.customer_import_356 as table plm.customer_import;

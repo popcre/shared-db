@@ -6,7 +6,11 @@
 --   * it was seen in a ColdLion read before (never an item still waiting for
 --     its SKU, a reference number or a DesignFlow-only entry);
 --   * two complete item-list reads, 4 to 48 hours apart, both miss it;
---   * the separate item-detail read has not seen it for 48 hours.
+--   * the daily master read of the item list (coldlion.item_header) has not seen
+--     it for 48 hours;
+--   * the item-detail read of the last 48 hours did not return it either. That
+--     loader does not land a detail row without a list row; it names it on its
+--     run (request_params ->> 'orphanedWithoutItemHeader').
 -- More than 50 at once: none, with an alert that repeats daily. EP001 is out of
 -- scope. If ColdLion lists the item again, the import writes ColdLion's own
 -- status back. Open work never stops it; it is counted and reported.
@@ -102,6 +106,13 @@ begin
                         and h.division_code = split_part(i.source_id, '|', 2)
                         and h.item_no = split_part(i.source_id, '|', 3)
                         and h.last_seen_at > now() - interval '48 hours')
+     and not exists (select 1
+                       from coldlion.sync_run dr,
+                            jsonb_array_elements(coalesce(dr.request_params -> 'orphanedWithoutItemHeader', '[]'::jsonb)) o
+                      where dr.started_at > now() - interval '48 hours'
+                        and dr.company_code = split_part(i.source_id, '|', 1)
+                        and o ->> 'divisionCode' = split_part(i.source_id, '|', 2)
+                        and o ->> 'itemNo' = split_part(i.source_id, '|', 3))
      -- Proof it was once in ColdLion.
      and (exists (select 1 from ingest.raw_record rr
                    where rr.source_system = 'coldlion' and rr.source_table = 'items' and rr.source_id = i.source_id)

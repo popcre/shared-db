@@ -23,6 +23,7 @@ insert into plm.item (item_number, status, source_system, source_id, coldlion_mi
   ('GONE', 'active', 'coldlion', 'EDGEHOME|ZZ7835|GONE', now() - interval '6 hours'),
   ('NEVERSEEN', 'active', 'coldlion', 'EDGEHOME|ZZ7835|NEVERSEEN', now() - interval '6 hours'),
   ('INDETAIL', 'active', 'coldlion', 'EDGEHOME|ZZ7835|INDETAIL', now() - interval '6 hours'),
+  ('ONLYDETAIL', 'active', 'coldlion', 'EDGEHOME|ZZ7835|ONLYDETAIL', now() - interval '6 hours'),
   ('FIRSTMISS', 'active', 'coldlion', 'EDGEHOME|ZZ7835|FIRSTMISS', null),
   ('TOOSOON', 'active', 'coldlion', 'EDGEHOME|ZZ7835|TOOSOON', now() - interval '1 hour'),
   ('OLDDIV', 'active', 'coldlion', 'EDGEHOME|EP001|OLDDIV', now() - interval '6 hours'),
@@ -30,7 +31,13 @@ insert into plm.item (item_number, status, source_system, source_id, coldlion_mi
 
 insert into ingest.raw_record (sync_run_id, source_system, source_table, source_id, record_hash, payload)
 select '7835b000-0000-0000-0000-000000000001', 'coldlion', 'items', 'EDGEHOME|' || d || '|' || n, 'x', '{}'
-  from (values ('ZZ7835', 'GONE'), ('ZZ7835', 'INDETAIL'), ('ZZ7835', 'FIRSTMISS'), ('ZZ7835', 'TOOSOON'), ('EP001', 'OLDDIV')) v(d, n);
+  from (values ('ZZ7835', 'GONE'), ('ZZ7835', 'INDETAIL'), ('ZZ7835', 'FIRSTMISS'), ('ZZ7835', 'TOOSOON'), ('EP001', 'OLDDIV'), ('ZZ7835', 'ONLYDETAIL')) v(d, n);
+-- Missed by both list reads but still returned by the item-detail read, which
+-- names it on its run instead of landing it.
+update coldlion.sync_run
+   set company_code = 'EDGEHOME', started_at = now(),
+       request_params = '{"orphanedWithoutItemHeader":[{"divisionCode":"ZZ7835","itemNo":"ONLYDETAIL","itemPkey":"1"}]}'
+ where id = '7835b000-0000-0000-0000-000000000009';
 
 -- The held item qualifies in every way GONE does; only the hold keeps it active.
 insert into plm.item (item_number, status, source_system, source_id)
@@ -67,8 +74,8 @@ begin
   assert v_gone = 'inactive', 'the deleted item stayed active';
   assert (select status from plm.item where source_id = 'EDGEHOME|CW001|VSZ66NBNX01') = 'active',
          'the held item was switched off';
-  assert (select count(*) from plm.item where item_number in ('NEVERSEEN', 'INDETAIL', 'FIRSTMISS', 'TOOSOON', 'OLDDIV', 'LISTED1')
-                                           and status = 'active') = 6, 'a protected item was retired';
+  assert (select count(*) from plm.item where item_number in ('NEVERSEEN', 'INDETAIL', 'ONLYDETAIL', 'FIRSTMISS', 'TOOSOON', 'OLDDIV', 'LISTED1')
+                                           and status = 'active') = 7, 'a protected item was retired';
   assert (select coldlion_missing_since from plm.item where item_number = 'FIRSTMISS') is not null, 'first miss not recorded';
   assert (select coldlion_missing_since from plm.item where item_number = 'LISTED1') is null, 'listed item stayed marked';
   assert exists (select 1 from app.db_data_admin_audit_event

@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FALLBACK_LABEL, FALLBACK_TITLE, LEGACY_FALLBACK_TITLE, alarmKey, findOrCreateFallback, latestSnapshotFromComments, main, parsePromotionTrace, postedKeys, promotionStalls, runAlarm, runResume } from './no-progress-alarm.mjs'
-import { gatherLiveInput } from '../flow-snapshot.mjs'
+import { claimActivity, gatherLiveInput } from '../flow-snapshot.mjs'
 
 const T0 = '2026-09-16T08:00:00.000Z'
+// Claim #10 was last touched exactly ten days before 10:00 on the 16th, so it turns stale then.
+const STALE = [{ issue: 10, last_activity_at: '2026-09-06T10:00:00.000Z' }]
 function input({ events = [{ event_id: 'e1', event_type: 'dispatched', work_issue: 11, timestamp: T0 }] } = {}) {
   return {
     marker: { issue: 900, status: 'active', route_id: 'route-1' },
@@ -12,11 +14,11 @@ function input({ events = [{ event_id: 'e1', event_type: 'dispatched', work_issu
     outcome_events: events,
   }
 }
-function io(state = input(), promotion = null) {
+function io(state = input(), promotion = null, claims = state.outcome_events.length ? STALE : []) {
   const comments = new Map(), posts = []
   return {
     posts, comments,
-    gatherLiveInput: () => ({ input: state, sessionStarted: null }),
+    gatherLiveInput: () => ({ input: state, sessionStarted: null, claimActivity: claims }),
     // Quiet by default: no holds, no exhausted changes, an apply within the
     // hour, a green hygiene report and no freeze. Canary tests override.
     gatherPromotionInput: () => promotion ?? {
@@ -32,13 +34,13 @@ function io(state = input(), promotion = null) {
   }
 }
 
-test('an outcome without a transition for over 120 minutes fires exactly one alarm naming blocker and unblock action', () => {
+test('a claim idle for 10 days fires exactly one alarm naming blocker and unblock action', () => {
   const fake = io()
   assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T09:59:00.000Z' }, fake).status, 'quiet')
   const fired = runAlarm({ repo: 'r', now: '2026-09-16T10:01:00.000Z' }, fake)
-  assert.equal(fired.status, 'posted'); assert.equal(fired.target, 900); assert.deepEqual(fired.stalled, [11])
-  assert.match(fake.posts[0].body, /#11 has been `dispatched` for 121 minutes/)
-  assert.match(fake.posts[0].body, /Unblock: check the worker session/)
+  assert.equal(fired.status, 'posted'); assert.equal(fired.target, 900); assert.deepEqual(fired.stalled, [10])
+  assert.match(fake.posts[0].body, /#10 has been `claim_idle` for 14401 minutes/)
+  assert.match(fake.posts[0].body, /Unblock: a fresh session may take the claim over/)
   assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T10:31:00.000Z' }, fake).status, 'already-posted')
   assert.equal(fake.posts.length, 1)
 })
@@ -55,16 +57,34 @@ test('issue 3148 a ready request that never entered the ledger is named in the a
   assert.equal(fake.posts.length, 1)
 })
 
-test('issue 3158 a request that entered the ledger but has no owning claim still alarms', () => {
-  const fake = io(input({ events: [] }))
-  const unclaimedEvents = [{ event_id: 'u1', event_type: 'entered', work_issue: 3160, timestamp: '2026-09-16T12:00:00.000Z' }]
-  fake.gatherLiveInput = () => ({ input: input({ events: [] }), sessionStarted: null, unentered: [], unclaimedEvents })
-  assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T12:30:00.000Z' }, fake).status, 'quiet')
-  const fired = runAlarm({ repo: 'r', now: '2026-09-16T12:31:00.000Z' }, fake)
-  assert.equal(fired.status, 'posted'); assert.deepEqual(fired.stalled, [3160])
-  assert.match(fake.posts[0].body, /#3160 has been `entered` for 31 minutes/)
-  assert.match(fake.posts[0].body, /Unblock: claim owner classifies/)
-  assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T13:01:00.000Z' }, fake).status, 'already-posted')
+test('issue 5602 ledger records raise nothing while the claim is active or absent', () => {
+  const old = [{ event_id: 'u1', event_type: 'dispatched', work_issue: 3298, timestamp: '2026-07-01T00:00:00.000Z' }]
+  const fake = io()
+  fake.gatherLiveInput = () => ({ input: input(), sessionStarted: null, unentered: [], unclaimedEvents: old,
+    claimActivity: [{ issue: 10, last_activity_at: '2026-09-16T08:00:00.000Z' }] })
+  assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T11:00:00.000Z' }, fake).status, 'quiet')
+  assert.equal(fake.posts.length, 0)
+})
+
+test('issue 5602 claim activity is the latest update on the claim or an open work issue it names', () => {
+  const claims = [{ issue: 10, work_issues: [11] }, { issue: 12, work_issues: [] }]
+  const open = [{ number: 10, updated_at: '2026-09-01T00:00:00Z' }, { number: 11, updated_at: '2026-09-15T00:00:00Z' }, { number: 12, updated_at: '2026-09-02T00:00:00Z' }]
+  assert.deepEqual(claimActivity(claims, open), [
+    { issue: 10, last_activity_at: '2026-09-15T00:00:00.000Z' },
+    { issue: 12, last_activity_at: '2026-09-02T00:00:00.000Z' },
+  ])
+})
+
+test('issue 5602 an alarm that cannot measure says so again the next day instead of going quiet', () => {
+  const fake = io(input({ events: [] }), promotionInput({ error: 'the promotion selector --dry-run trace could not be read (spawnSync python ETIMEDOUT)' }))
+  fake.gatherLiveInput = () => ({ input: input({ events: [] }), sessionStarted: null })
+  const at = (now) => runAlarm({ repo: 'r', now, postIssue: 3027 }, fake).status
+  assert.equal(at('2026-09-16T01:00:00.000Z'), 'posted')
+  assert.equal(at('2026-09-16T23:30:00.000Z'), 'already-posted')
+  assert.equal(at('2026-09-17T00:00:00.000Z'), 'posted')
+  assert.equal(at('2026-09-17T00:30:00.000Z'), 'already-posted')
+  assert.equal(fake.posts.length, 2)
+  assert.match(fake.posts[1].body, /cannot measure that part of the lane/)
 })
 
 test('an untrusted comment carrying the alarm key cannot suppress the alarm', () => {
@@ -81,7 +101,7 @@ test('zero closures alone fires only once outcomes have existed for the whole fo
     { event_id: 'e1', event_type: 'entered', work_issue: 11, timestamp: T0 },
     { event_id: 'e2', event_type: 'classified', work_issue: 11, timestamp: '2026-09-16T11:50:00.000Z' },
   ]
-  const fake = io(input({ events }))
+  const fake = io(input({ events }), null, [])
   assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T11:55:00.000Z' }, fake).status, 'quiet')
   const fired = runAlarm({ repo: 'r', now: '2026-09-16T12:05:00.000Z' }, fake)
   assert.equal(fired.status, 'posted'); assert.deepEqual(fired.stalled, []); assert.equal(fired.zero_closures_4h, true)
@@ -124,8 +144,8 @@ test('with no claim-first session identity the alarm still evaluates stalls and 
   assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T09:59:00.000Z' }, fake).status, 'quiet')
   assert.equal(asked, 0, 'a quiet run touches no fallback issue')
   const fired = runAlarm({ repo: 'r', now: '2026-09-16T10:01:00.000Z' }, fake)
-  assert.equal(fired.status, 'posted'); assert.equal(fired.target, 4242); assert.equal(fired.marker, 'none'); assert.deepEqual(fired.stalled, [11]); assert.equal(fired.comment_url, 'u1')
-  assert.match(fake.posts[0].body, /#11 has been `dispatched` for 121 minutes/)
+  assert.equal(fired.status, 'posted'); assert.equal(fired.target, 4242); assert.equal(fired.marker, 'none'); assert.deepEqual(fired.stalled, [10]); assert.equal(fired.comment_url, 'u1')
+  assert.match(fake.posts[0].body, /#10 has been `claim_idle` for 14401 minutes/)
   assert.match(fake.posts[0].body, /No claim-first session identity resolved/)
   assert.equal(runAlarm({ repo: 'r', now: '2026-09-16T10:31:00.000Z' }, fake).status, 'already-posted')
   assert.equal(fake.posts.length, 1)

@@ -269,6 +269,15 @@ function checkSummary(rollup = []) {
 // Exit 3 from the marker resolver, or a resolved marker with no route, means no orchestrator is running.
 export const NO_ORCHESTRATOR = /marker did not resolve \(exit 3\)|claim-first session identity did not resolve \(exit 3\)|no open routable claim-first session identity/
 
+/** Latest GitHub activity on each open claim: the claim issue or any open work issue it names (#5602). */
+export function claimActivity(claims, openIssues) {
+  const updated = new Map(openIssues.map((issue) => [Number(issue.number), Date.parse(issue.updated_at)]))
+  return claims.flatMap((claim) => {
+    const times = [claim.issue, ...claim.work_issues].map((n) => updated.get(Number(n))).filter(Number.isFinite)
+    return times.length ? [{ issue: claim.issue, last_activity_at: new Date(Math.max(...times)).toISOString() }] : []
+  })
+}
+
 // allowNoMarker: the no-progress alarm must still evaluate stalls with no orchestrator, so it gets
 // marker: null. Every other caller keeps refusing, and any other read failure still throws.
 export function gatherLiveInput(repo, io = defaultIo, { allowNoMarker = false } = {}) {
@@ -315,6 +324,7 @@ export function gatherLiveInput(repo, io = defaultIo, { allowNoMarker = false } 
     },
     sessionStarted: resolved?.routing?.started ?? null,
     // Kept out of `input` so the sealed snapshot digest is unchanged.
+    claimActivity: claimActivity(claims, issues),
     unentered,
     unclaimedEvents,
   }

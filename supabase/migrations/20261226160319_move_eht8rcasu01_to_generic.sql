@@ -12,14 +12,11 @@
 -- Rollback (forward fix): set tracker_type 'licensed', source_sheet 'License.Style',
 -- source_row_number 12328 on the same id and drop the special_customer key.
 
-begin;
-set local lock_timeout = '5s';
-set local statement_timeout = '60s';
-
 do $move$
 declare
   v_row public.style_tracker_rows%rowtype;
 begin
+  perform set_config('lock_timeout', '5s', true);
   select * into v_row from public.style_tracker_rows
    where id = '8186bafc-5613-4877-8d04-71b7186cd8de' for update;
   if not found or v_row.tracker_type = 'generic' then
@@ -49,5 +46,3 @@ begin
     raise exception '#7835: EHT8RCASU01 is not exactly one Generic row after the move';
   end if;
 end $move$;
-
-commit;

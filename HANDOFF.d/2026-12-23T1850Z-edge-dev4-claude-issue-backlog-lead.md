@@ -130,55 +130,55 @@ All are finished and none holds a claim. "Last PR" is the last one from that age
 - **Asked to do:** #7951, #7947, #7946, #7530, #7566, #7637, #6790, #7965; later #8043.
 - **Did:** last PR [#8044](https://github.com/popcre/shared-db/pull/8044) (c47eb72db), proven in a live promotion.
 - **Found:** the 1,000-run limit behind #8046.
-- **Workspace:** finished, clean, merged; safe to clean.
+- **Workspace:** finished, clean, merged; the repo's cleanup tool still holds it as recently used, so let that tool remove it later.
 - **Did not do:** the other hidden proofs in #8046, which came up at the end.
 
 ### PROMOTION (agent-a308aabb83874142d)
 - **Asked to do:** #6797, #7622, #7477, #7081, #6493, #5602.
 - **Did:** last PR [#7988](https://github.com/popcre/shared-db/pull/7988).
-- **Workspace:** finished, clean, merged; safe to clean.
+- **Workspace:** finished, clean, merged; the repo's cleanup tool still holds it as recently used, so let that tool remove it later.
 - **Did not do:** #6493 (waits for live proof); #5602 stays open by design.
 
 ### DAM (agent-a251ed81e355ef7c1)
 - **Asked to do:** #7208, #7169, #7165, #7163, #7065, #7007, #7003, #6815, #6809.
 - **Did:** last PR [#7973](https://github.com/popcre/shared-db/pull/7973). None of its issues is open.
-- **Workspace:** finished, clean, merged; safe to clean.
+- **Workspace:** finished, clean, merged; the repo's cleanup tool still holds it as recently used, so let that tool remove it later.
 
 ### HTS (agent-a8ad808b08173d871)
 - **Asked to do:** #7914, #7569, #7567, #7571, #7528, #5447.
 - **Did:** last PR [#7995](https://github.com/popcre/shared-db/pull/7995).
 - **Found:** measurements on #7528; only a first call is slow.
-- **Workspace:** finished, clean, merged; safe to clean.
+- **Workspace:** finished, clean, merged; the repo's cleanup tool still holds it as recently used, so let that tool remove it later.
 - **Did not do:** #7528 (needs a new approach) and #5447 (one evidence item).
 
 ### FACTORY (agent-a665effc5207c8315)
 - **Asked to do:** #7749, #7576, #7560, #7548, #7618.
 - **Did:** [#7979](https://github.com/popcre/shared-db/pull/7979), [#7997](https://github.com/popcre/shared-db/pull/7997), [#7986](https://github.com/popcre/shared-db/pull/7986), all live; four issues closed.
-- **Workspace:** finished, clean, merged; safe to clean.
+- **Workspace:** finished, clean, merged; the repo's cleanup tool still holds it as recently used, so let that tool remove it later.
 - **Did not do:** note 4 of #7560, because applied migrations are never edited; #7548 needed DesignFlow work.
 
 ### DFLOW-DB (agent-ab30ef9d9ce735465)
 - **Asked to do:** #7091, #7085, #7162, #7552, #7728, #7503, #7760, #7611, #6851, #7926, #4217, #4251, #4253, #4248.
 - **Did:** last PR [#7990](https://github.com/popcre/shared-db/pull/7990).
-- **Workspace:** finished, clean, merged; safe to clean.
+- **Workspace:** finished, clean, merged; the repo's cleanup tool still holds it as recently used, so let that tool remove it later.
 - **Did not do:** Uma's four issues, and #7926, which another chat holds.
 
 ### LICENSING (agent-a5a57992052f36293)
 - **Asked to do:** #7878, #6854, #7835, #3881, #7506, #7496, #2541, #6208, #3298, #7214.
 - **Did:** assessments on the issues still open; handed #7835, #6854, #3881 and #7506 to LICENSING-2.
-- **Workspace:** finished, clean, no branch, nothing unpushed; safe to clean.
+- **Workspace:** finished, clean, no branch, nothing unpushed; the repo's cleanup tool still holds it as recently used, so let that tool remove it later.
 - **Did not do:** #7496, #2541, #6208, #3298, #7214, for the reasons on each.
 
 ### LICENSING-2 (agent-ad8177fa559a2ea1d)
 - **Asked to do:** finish #7835, #6854, #3881, #7506.
 - **Did:** the live list in section 3; last PR #8068. The other three issues are closed.
-- **Workspace:** finished, clean, merged; safe to clean.
+- **Workspace:** finished, clean, merged; the repo's cleanup tool still holds it as recently used, so let that tool remove it later.
 - **Did not do:** the CNXFA merge and landing tombstones (Albert's words did not cover them); switching on the nightly step (needs the second read).
 
 ### DOCS (agent-a217aed5bf5c53a79)
 - **Asked to do:** #6221, #5993, #6999, #5886, #7129 and PR 7614.
 - **Did:** retired replaced handoffs; last PR [#7999](https://github.com/popcre/shared-db/pull/7999).
-- **Workspace:** finished, clean, merged; safe to clean.
+- **Workspace:** finished, clean, merged; the repo's cleanup tool still holds it as recently used, so let that tool remove it later.
 - **Did not do:** #7129 (not due before December 24); #5886 is a standing report.
 
 ### Review runners (agent-a6e2dc7e43fbfae94)
@@ -188,5 +188,5 @@ All are finished and none holds a claim. "Last PR" is the last one from that age
 ### Factory reminders (agent-a0e34c7352faea2e8)
 - **Asked to do:** the DesignFlow half of #7548.
 - **Did:** designflow-backend 1102, live; diagnosed the refused uploads.
-- **Workspace:** separate copies in temporary storage, clean; everything still wanted is pushed. Two local commits belong to the abandoned PR 8026.
+- **Workspace:** separate copies in temporary storage, clean; everything is pushed, including the abandoned branch of PR 8026.
 - **Did not do:** an issue or fix for the Chinese upload message; it was only suggested.

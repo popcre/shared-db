@@ -21,7 +21,7 @@ set statement_timeout = '2min';
 do $$
 begin
   if to_regnamespace('dflow_prod') is not null then
-    raise exception '#7548/20261226015915 self-check: schema dflow_prod exists here — refusing; nothing was written'
+    raise exception '#7548/20261226015926 self-check: schema dflow_prod exists here — refusing; nothing was written'
       using errcode = 'feature_not_supported';
   end if;
 end $$;
@@ -34,7 +34,7 @@ declare
 begin
   if to_regclass('dflow.users') is null or to_regclass('app.profile') is null
      or to_regclass('app.notification') is null then
-    raise exception '#7548/20261226015915 self-check: dflow.users, app.profile or app.notification is missing'
+    raise exception '#7548/20261226015926 self-check: dflow.users, app.profile or app.notification is missing'
       using errcode = 'feature_not_supported';
   end if;
 
@@ -57,7 +57,7 @@ begin
 
   raise notice '#7548 matching active sandbox accounts: %', cardinality(v_emails);
   if cardinality(v_emails) > 3 then
-    raise exception '#7548/20261226015915 self-check: % accounts match; refusing to add test data', cardinality(v_emails)
+    raise exception '#7548/20261226015926 self-check: % accounts match; refusing to add test data', cardinality(v_emails)
       using errcode = 'feature_not_supported';
   end if;
 

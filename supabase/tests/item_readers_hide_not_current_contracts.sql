@@ -71,11 +71,11 @@ begin
     raise exception 'plm.item_missing_attribution is wrong';
   end if;
 
-  -- New-item auto-add offers LIVE and CLOFF only; never the hidden GONE and EP.
+  -- New-item auto-add offers LIVE, CLOFF and the live MOVE row; never the hidden three.
   select eligible_count into v_after
   from public.sync_new_items_into_style_tracker(true, '2026-11-30'::timestamptz);
-  if v_after - v_before <> 2 then
-    raise exception 'auto-add offers % new rows, expected 2', v_after - v_before;
+  if v_after - v_before <> 3 then
+    raise exception 'auto-add offers % new rows, expected 3', v_after - v_before;
   end if;
 
   -- History: a tracker row already linked to a hidden item keeps its link, and a

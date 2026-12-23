@@ -226,7 +226,7 @@ jobs:
       # The promotion-lane half runs the promotion selector. Without the
       # selector's caches and the production ledger it cannot finish inside the
       # script's 6-minute limit (#5602). Restore only: the trigger owns and
-      # saves all three, and a missing ledger is reported as cannot-measure.
+      # saves all three, and an absent ledger list is reported as cannot-measure.
       - name: Restore the production ledger the trigger last read
         uses: actions/cache/restore@v4
         with:

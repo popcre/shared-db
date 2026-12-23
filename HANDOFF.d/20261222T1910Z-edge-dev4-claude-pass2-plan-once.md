@@ -11,11 +11,11 @@ Plan: [plan_pass2-plan-once.md](../plan_pass2-plan-once.md). Read its STATUS tab
 
 **Goal.** Make the required database check more than a minute faster while catching the same problems.
 
-**Done.** The change is built, unit-tested and trialled on throwaway databases. It is pushed on
-branch `claude/pass2-plan-once` with no pull request. Evidence is in plan section 6.
+**Done.** The change is built, unit-tested and trialled on throwaway databases (plan section 6). It
+is open as pull request #7987, held by the session "shared-db resolve github issues" (2dca280f).
 
-**Not done.** Nothing has landed. Next is plan step 1, then step 2. GLM reviewed the plan on
-2026-12-22; the code needed no change and the landing steps were corrected.
+**Not done.** It has not merged and there is no live proof. The plan's STATUS table is the
+authority on what is next.
 
 **Do not retry.** The per-call cache and splitting the job were both rejected (plan section 7).
 

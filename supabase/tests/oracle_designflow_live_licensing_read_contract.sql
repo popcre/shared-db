@@ -1,4 +1,4 @@
--- Contract for migration 20261226160318 (#4253): oracle_directory_reader reads
+-- Contract for migration 20261226163400 (#4253): oracle_directory_reader reads
 -- exactly the listed columns of four live DesignFlow tables and writes nothing.
 -- Tables absent on this target are skipped.
 

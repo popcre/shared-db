@@ -2,14 +2,12 @@
 -- status and items from DesignFlow's live tables. Its present sources,
 -- plm.licensing_status and plm.designflow_item, stopped on 2026-11-24.
 -- Column-limited and read-only. Shared preview does not hold every one of these
--- tables, so each is guarded. Rollback: revoke these grants, drop the policies.
-
-begin;
-set lock_timeout = '5s';
-set statement_timeout = '5min';
+-- tables, so each is guarded. One DO statement, so it is atomic by itself. Rollback: revoke these grants, drop the policies.
 
 do $$
 begin
+  perform set_config('lock_timeout', '5s', true);
+
   if to_regnamespace('dflow_prod') is null then
     return;
   end if;
@@ -48,5 +46,3 @@ begin
       for select to oracle_directory_reader using (true);
   end if;
 end $$;
-
-commit;

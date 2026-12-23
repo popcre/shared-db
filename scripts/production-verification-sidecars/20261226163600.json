@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "migration_version": "20261226163400",
-  "migration_sha256": "47aacdcfb1b624938eba5e40fe4155bc9fc4e0ec11b789f9174aa64b9cd5d437",
+  "migration_version": "20261226163600",
+  "migration_sha256": "9e800a3b538e345e80a700557129a46056fe974d43258a0846c87289b156d8a9",
   "checks": [
     {
       "id": "oracle_designflow_live_licensing_read",

@@ -1,10 +1,10 @@
--- Contract for migration 20261226163400 (#4253): oracle_directory_reader reads
+-- Contract for migration 20261226163600 (#4253): oracle_directory_reader reads
 -- exactly the listed columns of four live DesignFlow tables and writes nothing.
 -- Tables absent on this target are skipped.
 
 -- CI loads the dflow_prod tables after the migrations, when its guards have
 -- already skipped them. Replay the idempotent migration before checking.
-\ir ../migrations/20261226163400_oracle_designflow_live_licensing_read.sql
+\ir ../migrations/20261226163600_oracle_designflow_live_licensing_read.sql
 
 do $contract$
 declare

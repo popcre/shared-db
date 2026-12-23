@@ -2,15 +2,16 @@
 --
 -- Only the lookup in page_creative_decision changes: its CASE predicate becomes an
 -- equality on source_property_id plus a side condition. Everything else is the
--- definition from 20261116120100, including security definer, search_path and grants.
+-- live definition from 20260911222514 (20261116120100 is the sandbox-only copy of the
+-- same text), including security definer, search_path and grants.
 --
 -- Checked read-only on production 2026-12-23: identical results on all 4 pages
 -- (3,062 rows); the lookup drops from about 1.5 s to 0.2 s per full page using the
 -- index the table already has, so no index is added.
 --
--- To reverse: re-create the function from 20261116120100 in a new migration.
+-- To reverse: re-create the function with the text in 20261116120100 in a new migration.
 
--- derived-from: 20261116120100
+-- derived-from: 20260911222514
 
 set lock_timeout = '5s';
 

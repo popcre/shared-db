@@ -17,23 +17,23 @@ set statement_timeout = '60s';
 
 do $merge$
 declare
-  c_survivor constant uuid := '62f9b22e-ea1a-4011-bcb4-21fbfb7134b9';
-  c_loser constant uuid := '4f28548b-d124-487c-9655-068d2034465a';
+  c_survivor constant uuid := (select id from core.factory where code = 'CNJDK' for update);
+  c_loser constant uuid := (select id from core.factory where code = 'DF174' for update);
   v_operation constant uuid := gen_random_uuid();
   v_before core.factory%rowtype;
   v_ref record;
   v_count bigint;
 begin
-  if not exists (select 1 from core.factory where id = c_loser) then
+  if c_loser is null then
     raise notice '#7835: this database does not hold the record to merge';
     return;
   end if;
 
-  select * into v_before from core.factory where id = c_survivor for update;
+  select * into v_before from core.factory where id = c_survivor;
   if not found or v_before.status::text <> 'active' or v_before.designflow_vendor_id is distinct from 179 then
     raise exception '#7835: CNJDK is missing, not active, or no longer linked to DesignFlow factory 179';
   end if;
-  perform 1 from core.factory where id = c_loser and designflow_vendor_id = 174 for update;
+  perform 1 from core.factory where id = c_loser and designflow_vendor_id = 174;
   if not found then
     raise exception '#7835: DF174 is no longer linked to DesignFlow factory 174';
   end if;

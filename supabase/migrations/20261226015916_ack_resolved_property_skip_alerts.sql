@@ -1,4 +1,4 @@
--- Work issue popcre/shared-db#6854 (version 20261226015809). DATA ONLY, no structure, permission, policy or trigger change.
+-- Work issue popcre/shared-db#6854 (version 20261226015916). DATA ONLY, no structure, permission, policy or trigger change.
 -- Acknowledges the three open 'coldlion_core_property_sync' skip alerts whose codes are now resolved.
 -- Without this the newest open row is reported again as a new issue every time the old one is closed
 -- (tools/report-coldlion-property-skip-alert.mjs reads every unacknowledged row).
@@ -16,7 +16,7 @@ select plm.acknowledge_taxonomy_sync_alert(
          a.id,
          jsonb_build_object(
            'actor_type', 'automation',
-           'actor', 'shared-db migration 20261226015809',
+           'actor', 'shared-db migration 20261226015916',
            'on_behalf_of', 'shared-db maintainers',
            'reason', 'Each code has an active shared property under its licensor, or is not an active MG06 value in a licensed division.',
            'evidence', 'popcre/shared-db#6854; owner request of 2026-12-22 to resolve open issues'))

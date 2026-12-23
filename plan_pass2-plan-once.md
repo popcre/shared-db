@@ -1,14 +1,14 @@
 ---
 summary: "Plan to work out the contract-test replay pass-2 repairs once instead of 633 times, cutting that step from about 130 s to 54 s"
 kind: plan
-status: open
+status: done
 read-when: changing database-contract-tests.yml pass 2 or check_pass2_routine_supersession.py, or speeding up the contract-test check
 ---
 
 # Plan: work out the pass-2 ordering repairs once
 
 Tracking issue: [#7965](https://github.com/popcre/shared-db/issues/7965).
-Session handoff: [HANDOFF.d/20261222T1910Z-edge-dev4-claude-pass2-plan-once.md](HANDOFF.d/20261222T1910Z-edge-dev4-claude-pass2-plan-once.md).
+Session handoff: retired 2026-12-23, when the live proof passed.
 
 ## STATUS
 
@@ -16,12 +16,11 @@ Session handoff: [HANDOFF.d/20261222T1910Z-edge-dev4-claude-pass2-plan-once.md](
 |---|---|---|
 | 0. Design, build and trial | ✅ done 2026-12-22 | Code: branch `claude/pass2-plan-once`, commit `af897bf89`. Trial: run [51142735492](https://github.com/popcre/shared-db/actions/runs/51142735492), harness on branch `throwaway/pass2-trial` commit `7419b0324` |
 | 1. Refresh the branch and re-prove it | ✅ done 2026-12-22 | Commit `c7c68da18`; real check run [51189245401](https://github.com/popcre/shared-db/actions/runs/51189245401) passed: pass 1 84 s, pass 2 53 s |
-| 2. Land it | 🟡 partial | Pull request [#7987](https://github.com/popcre/shared-db/pull/7987) is open, not queued. Step 2 items 1 and 2 are done in commit `7491b4f78`; start at item 3 |
-| 3. Live proof and clean-up | ⬜ open | |
+| 2. Land it | ✅ done 2026-12-22 | Pull request [#7987](https://github.com/popcre/shared-db/pull/7987), merge `10afed58c` |
+| 3. Live proof and clean-up | ✅ done 2026-12-23 | Runs [51251725439](https://github.com/popcre/shared-db/actions/runs/51251725439) 81 s / 51 s, [51252082562](https://github.com/popcre/shared-db/actions/runs/51252082562) 62 s / 43 s, [51253200557](https://github.com/popcre/shared-db/actions/runs/51253200557) 100 s / 64 s (pass 1 / pass 2). First promotion after the merge: #7977, preview route, run [51252647950](https://github.com/popcre/shared-db/actions/runs/51252647950) |
 
-**A fresh session starts at step 2.** The design is settled; do not re-derive it. The session
-"shared-db resolve github issues" (2dca280f) took the work over on #7965 on 2026-12-22. Check
-there before touching the branch, so two sessions never edit it at once.
+**Nothing is left to do.** Trial branch `throwaway/pass2-trial` is deleted (its last commit was
+`7419b0324`). The figures and the next slow steps are recorded on #7965.
 
 Reviewed on 2026-12-22 by GLM, then by Gemini Neon High. Both found the design correct. Steps 1
 to 3 and section 13 were corrected after those reviews.

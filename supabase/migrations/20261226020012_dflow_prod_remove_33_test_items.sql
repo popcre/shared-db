@@ -88,6 +88,10 @@ begin
     raise exception '#939 test items: % of the 33 items are there under the expected numbers; refusing', v_n;
   end if;
 
+  if not exists (select from dflow_prod."itemHeader" where btrim(item_num_id) = 'VSZ14NBHN01' and item_active_status = 'Y') then
+    raise exception '#939 test items: active replacement VSZ14NBHN01 missing; refusing to inactivate VSZ14NBNE01';
+  end if;
+
   -- Hold the parent rows, so no child row can arrive between the comparison and the delete.
   perform 1 from dflow_prod."itemHeader" t where t.item_id_pk = any (v_headers) for update;
   perform 1 from plm.item t where t.id = any (v_items) for update;

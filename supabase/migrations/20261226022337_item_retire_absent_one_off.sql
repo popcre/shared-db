@@ -4,8 +4,8 @@
 --
 -- A fixed list of 229 items, checked live 2026-12-23: seen in ColdLion before and
 -- not since 2026-12-09. An item is skipped and recorded when ColdLion lists it
--- again, when it has an order line, quote, sample or licensing step, when it is
--- already inactive or gone, or when it is VSZ66NBNX01 (held, open question).
+-- again, prior membership is unproven, it is already inactive or gone, or it is
+-- VSZ66NBNX01 (held, open question). Linked work is reported with the retirement.
 -- Only plm.item.status changes; DesignFlow item records are not touched.
 --
 -- To reverse: restore status from old_snapshot of the audit row with action
@@ -252,6 +252,8 @@ declare
   v_take uuid[];
   v_skipped jsonb;
   v_changed integer;
+  v_items jsonb;
+  v_linked jsonb;
 begin
   if (select count(distinct x) from unnest(v_ids) x) <> 229 then
     raise exception '#7835: the list is not 229 distinct ids';
@@ -260,6 +262,22 @@ begin
   if not exists (select 1 from plm.item where id = any (v_ids)) then
     raise notice '#7835: this database holds none of the listed items';
     return;
+  end if;
+
+  -- Keep the verified list stable through the update. Fail for retry so a
+  -- partial import cannot consume the one-off migration.
+  lock table plm.item_import in share mode;
+  if not coalesce((
+    select r.status = 'succeeded' and r.started_at >= v_since
+       and r.started_at > now() - interval '48 hours'
+       and r.metadata ->> 'absence_judged' = 'true'
+       and r.metadata ->> 'total_elements' = (select count(*)::text from plm.item_import)
+       and exists (select 1 from plm.item_import)
+      from ingest.sync_run r
+     where r.source_system = 'coldlion' and r.source_name = 'item_taxonomy_resolver'
+     order by r.started_at desc limit 1
+  ), false) then
+    raise exception '#7835: a complete current ColdLion item list is required';
   end if;
 
   perform 1 from plm.item where id = any (v_ids) order by id for update;
@@ -291,37 +309,65 @@ begin
                           and o ->> 'divisionCode' = split_part(i.source_id, '|', 2)
                           and o ->> 'itemNo' = split_part(i.source_id, '|', 3))
             then 'ColdLion lists it again'
-          when exists (select 1 from plm.production_order_line x where x.item_id = i.id)
-            then 'has an order line'
-          when exists (select 1 from plm.rfq_item x where x.item_id = i.id)
-            or exists (select 1 from plm.designflow_item d
-                         join dflow_prod."RFQItem" x on x."rfqItem_source_item_id"::text = d.legacy_item_id::text
-                        where d.canonical_item_id = i.id)
-            then 'has a quote'
-          when exists (select 1 from plm.designflow_item d
-                         join dflow_prod.sample x on x.item_id_fk = d.legacy_item_id
-                        where d.canonical_item_id = i.id)
-            then 'has a sample'
-          when exists (select 1 from plm.licensing_status x
-                        where x.item_id = i.id
-                           or x.designflow_item_id in (select d.legacy_item_id from plm.designflow_item d
-                                                        where d.canonical_item_id = i.id))
-            then 'has a licensing step'
+          when i.source_system is distinct from 'coldlion'
+            or (not exists (select 1 from ingest.raw_record rr
+                             where rr.source_system = 'coldlion' and rr.source_table = 'items'
+                               and rr.source_id = i.source_id)
+                and not exists (select 1 from coldlion.item_header h
+                                 where h.company_code = split_part(i.source_id, '|', 1)
+                                   and h.division_code = split_part(i.source_id, '|', 2)
+                                   and h.item_no = split_part(i.source_id, '|', 3)
+                                   and h.last_seen_at < v_since))
+            then 'no prior ColdLion membership'
         end as why
         from unnest(v_ids) l(id)
         left join plm.item i on i.id = l.id) q;
 
+  -- Linked work per item, reported beside the retirement.
+  with work as materialized (
+    select i.id, i.source_id, i.status, i.updated_at,
+           (select count(*) from plm.production_order_line l where l.item_id = i.id) as order_lines,
+           (select count(*) from plm.rfq_item q where q.item_id = i.id)
+             + (select count(*) from plm.designflow_item d
+                  join dflow_prod."RFQItem" q on q."rfqItem_source_item_id"::text = d.legacy_item_id::text
+                 where d.canonical_item_id = i.id) as quotes,
+           (select count(*) from plm.designflow_item d
+              join dflow_prod.sample s on s.item_id_fk = d.legacy_item_id
+             where d.canonical_item_id = i.id) as samples,
+           (select count(*) from plm.licensing_status ls
+             where ls.item_id = i.id
+                or ls.designflow_item_id in (select d.legacy_item_id from plm.designflow_item d
+                                              where d.canonical_item_id = i.id)) as licensing_steps
+      from plm.item i
+     where i.id = any (v_take))
+  select coalesce(jsonb_agg(to_jsonb(work) order by id), '[]'::jsonb),
+         jsonb_build_object(
+           'order_lines', count(*) filter (where order_lines > 0),
+           'quotes', count(*) filter (where quotes > 0),
+           'samples', count(*) filter (where samples > 0),
+           'licensing_steps', count(*) filter (where licensing_steps > 0))
+    into v_items, v_linked from work;
+
   insert into app.db_data_admin_audit_event
     (operation_id, entity_type, entity_id, action, old_snapshot, reason, succeeded)
-  select v_operation, 'item', v_operation, 'one_off_retire_saved_for_reversal',
-         jsonb_build_object('items', coalesce(jsonb_agg(jsonb_build_object(
-           'id', i.id, 'source_id', i.source_id, 'status', i.status, 'updated_at', i.updated_at) order by i.id), '[]'::jsonb)),
-         '#7835 one-off: ColdLion no longer lists these items (owner ruling 2026-12-22)', true
-    from plm.item i
-   where i.id = any (v_take);
+  values (v_operation, 'item', v_operation, 'one_off_retire_saved_for_reversal',
+          jsonb_build_object('items', v_items),
+          '#7835 one-off: ColdLion no longer lists these items (owner ruling 2026-12-22)', true);
 
   update plm.item set status = 'inactive' where id = any (v_take);
   get diagnostics v_changed = row_count;
+
+  if exists (select 1 from jsonb_each_text(v_linked) e where e.value::int > 0) then
+    perform plm.record_taxonomy_sync_alert(
+      'warning', 'coldlion_item_retirement',
+      'retired_with_open_work: ' || v_changed || ' item(s) ColdLion deleted were made inactive. Items with linked work: '
+        || 'order lines ' || (v_linked ->> 'order_lines') || ', quotes ' || (v_linked ->> 'quotes')
+        || ', samples ' || (v_linked ->> 'samples') || ', licensing steps ' || (v_linked ->> 'licensing_steps')
+        || '. The item list is in app.db_data_admin_audit_event, operation ' || v_operation,
+      null, null, (now() at time zone 'utc')::date, false,
+      jsonb_build_object('reason', 'retired_with_open_work', 'linked', v_linked, 'human_response_owner', 'Albert Hazan',
+        'first_response', 'Tell whoever holds the open order, quote, sample or licensing step.'));
+  end if;
 
   if v_skipped is not null then
     insert into app.db_data_admin_audit_event

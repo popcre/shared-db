@@ -202,13 +202,16 @@ BEGIN
     LEFT JOIN hidden_numbers h ON h.number_norm = upper(trim(l.external_id))
   ),
   erp_matches AS (
-    SELECT normalized_sku,
-      CASE WHEN count(*) FILTER (WHERE NOT hidden) = 1 THEN (min(id::text) FILTER (WHERE NOT hidden))::uuid END AS id,
-      count(*) FILTER (WHERE NOT hidden) AS candidate_count,
-      CASE WHEN count(*) = 1 THEN min(id::text)::uuid END AS any_id,
-      count(*) AS any_count
+    SELECT normalized_sku, CASE WHEN count(*) = 1 THEN min(id::text)::uuid END AS id, count(*) AS candidate_count
     FROM legacy_numbered
-    WHERE normalized_sku IS NOT NULL AND normalized_sku <> ''
+    WHERE NOT hidden AND normalized_sku <> ''
+    GROUP BY normalized_sku
+  ),
+  erp_history AS (
+    -- Every legacy record, for a row already linked to hidden history.
+    SELECT normalized_sku, CASE WHEN count(*) = 1 THEN min(id::text)::uuid END AS id, count(*) AS candidate_count
+    FROM legacy_numbered
+    WHERE normalized_sku <> ''
     GROUP BY normalized_sku
   ),
   style_group_matches AS (
@@ -312,7 +315,7 @@ BEGIN
       CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_schema = 'public' AND sku_res.target_table = 'erp_items_current'
              AND (own_hidden.id IS NOT NULL OR own_erp.hidden OR NOT coalesce(saved_erp.hidden, false))
            THEN sku_res.target_id
-           ELSE coalesce(CASE WHEN own_hidden.id IS NULL AND NOT coalesce(own_erp.hidden, false) THEN erp.id ELSE erp.any_id END,
+           ELSE coalesce(CASE WHEN own_hidden.id IS NULL AND NOT coalesce(own_erp.hidden, false) THEN erp.id ELSE erp_all.id END,
                          CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_table = 'erp_items_current' THEN existing_bridge.erp_item_id END) END AS erp_item_id,
       CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_schema = 'public' AND sku_res.target_table = 'style_groups' THEN sku_res.target_id ELSE sg.id END AS style_group_id,
       CASE WHEN customer_res.resolution_type = 'canonical' AND customer_res.target_schema = 'core' AND customer_res.target_table = 'customer' THEN customer_res.target_id ELSE company.id END AS company_id,
@@ -330,7 +333,7 @@ BEGIN
       customer_res.local_value AS local_customer_value,
       licensor_res.local_value AS local_licensor_value,
       factory_res.local_value AS local_factory_value,
-      coalesce(CASE WHEN own_hidden.id IS NULL AND NOT coalesce(own_erp.hidden, false) THEN erp.candidate_count ELSE erp.any_count END, 0) AS erp_candidates,
+      coalesce(CASE WHEN own_hidden.id IS NULL AND NOT coalesce(own_erp.hidden, false) THEN erp.candidate_count ELSE erp_all.candidate_count END, 0) AS erp_candidates,
       coalesce(sg.candidate_count, 0) AS style_group_candidates,
       coalesce(company.candidate_count, 0) AS company_candidates,
       coalesce(public_lic.candidate_count, 0) AS public_licensor_candidates,
@@ -342,6 +345,7 @@ BEGIN
       fuzzy_factory.suggestion AS fuzzy_factory_suggestion
     FROM row_values r
     LEFT JOIN erp_matches erp ON erp.normalized_sku = r.sku_norm
+    LEFT JOIN erp_history erp_all ON erp_all.normalized_sku = r.sku_norm
     LEFT JOIN style_group_matches sg ON sg.normalized_sku = r.sku_norm
     LEFT JOIN company_matches company ON company.normalized_name = r.customer_norm
     LEFT JOIN public_licensor_matches public_lic ON public_lic.normalized_name = r.licensor_norm

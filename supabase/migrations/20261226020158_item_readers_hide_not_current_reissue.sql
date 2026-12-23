@@ -3,7 +3,7 @@
 -- and no longer on ColdLion's item list. ColdLion's own inactive items stay.
 -- plm.item_not_current is the single definition. Nothing is written or removed;
 -- history readers (orders, tracker view, linked items) are not changed.
--- Reissue of 20261226015911 with identical executable SQL: that header named a base that exists
+-- Reissue of 20261226015911 (plus the saved-match fix of #8038): that header named a base that exists
 -- only on the DesignFlow sandbox, so the preview guard refused it before any write (run 51242366892).
 -- derived-from: 20261225120502
 -- derived-from: 20261029213845
@@ -296,7 +296,13 @@ BEGIN
       CASE WHEN licensor_res.resolution_type = 'canonical' AND licensor_res.target_schema = 'core' AND licensor_res.target_table = 'licensor' THEN licensor_res.target_id ELSE public_lic.id END AS public_licensor_id,
       CASE WHEN licensor_res.resolution_type = 'canonical' AND licensor_res.target_schema = 'core' AND licensor_res.target_table = 'licensor' THEN licensor_res.target_id ELSE core_lic.id END AS core_licensor_id,
       CASE WHEN factory_res.resolution_type = 'canonical' AND factory_res.target_schema = 'core' AND factory_res.target_table = 'factory' THEN factory_res.target_id ELSE factory.id END AS factory_id,
-      CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_schema = 'plm' AND sku_res.target_table = 'item' THEN sku_res.target_id ELSE coalesce(CASE WHEN own_hidden.id IS NULL THEN plm_item.id ELSE plm_item.any_id END, content_item.id) END AS plm_item_id,
+      -- A saved SKU match to a hidden item is not taken up by a new row (#8038);
+      -- the row is matched as usual and an existing link is otherwise kept.
+      CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_schema = 'plm' AND sku_res.target_table = 'item'
+             AND (own_hidden.id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM plm.item_not_current nc WHERE nc.id = sku_res.target_id))
+           THEN sku_res.target_id
+           ELSE coalesce(CASE WHEN own_hidden.id IS NULL THEN plm_item.id ELSE plm_item.any_id END, content_item.id,
+                         CASE WHEN sku_res.resolution_type = 'canonical' AND sku_res.target_table = 'item' THEN existing_bridge.plm_item_id END) END AS plm_item_id,
       sku_res.local_value AS local_sku_value,
       customer_res.local_value AS local_customer_value,
       licensor_res.local_value AS local_licensor_value,

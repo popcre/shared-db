@@ -3,7 +3,7 @@
 -- No value or row id appears here. source_hash / source_row_sha256 are left
 -- unchanged: they identify the original incoming row. A database without the
 -- value does nothing; anything but the one value in one row per table refuses.
--- derived-from: 20261226015912
+-- derived-from: 20261226020618
 
 set lock_timeout = '5s';
 set statement_timeout = '60s';
@@ -22,11 +22,19 @@ begin
     raise exception '#7506: expected the three known rows (1/1/1) or none, found %/%/%; refusing', v_guide, v_link, v_sl2;
   end if;
   -- The three rows must hold one and the same address.
-  if (select count(distinct lower(m[1]))
-        from (select t::text as x from plm.wb_style_guide_normalized t where t::text ~ c_re
-              union all select t::text from plm.wb_asset_style_guide_normalized t where t::text ~ c_re
-              union all select t::text from plm.wb_starlabs2_property_style_guide t where t::text ~ c_re) rows_found,
-             lateral regexp_matches(rows_found.x, c_re, 'g') m) > 1 then
+  -- Compared as parsed values: in serialized text an escape would join the address.
+  if (with raws as (
+        select t.raw from plm.wb_style_guide_normalized t where t::text ~ c_re
+        union all select t.raw from plm.wb_asset_style_guide_normalized t where t::text ~ c_re),
+      nodes as (select v.node from raws, lateral jsonb_path_query(raws.raw, 'strict $.**') as v(node)),
+      texts as (
+        select t.label as s from plm.wb_style_guide_normalized t where t::text ~ c_re
+        union all select t.fallback_key from plm.wb_style_guide_normalized t where t::text ~ c_re
+        union all select t.style_guide_name from plm.wb_starlabs2_property_style_guide t where t::text ~ c_re
+        union all select nodes.node #>> '{}' from nodes where jsonb_typeof(nodes.node) = 'string'
+        union all select k.key from nodes,
+          lateral jsonb_object_keys(case when jsonb_typeof(nodes.node) = 'object' then nodes.node else '{}'::jsonb end) as k(key))
+      select count(distinct lower(m[1])) from texts, lateral regexp_matches(texts.s, c_re, 'g') m) > 1 then
     raise exception '#7506: the rows hold different addresses; refusing';
   end if;
 
@@ -47,10 +55,10 @@ begin
   update plm.wb_style_guide_normalized t
      set label = plm.wb_screen_contact(label),
          fallback_key = plm.wb_screen_contact(fallback_key),
-         raw = plm.wb_screen_contact(raw::text)::jsonb
+         raw = plm.wb_screen_contact_json(raw)
    where t::text ~ c_re;
   update plm.wb_asset_style_guide_normalized t
-     set raw = plm.wb_screen_contact(raw::text)::jsonb
+     set raw = plm.wb_screen_contact_json(raw)
    where t::text ~ c_re;
   update plm.wb_starlabs2_property_style_guide t
      set style_guide_name = plm.wb_screen_contact(style_guide_name)

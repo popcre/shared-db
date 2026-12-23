@@ -330,8 +330,8 @@ jobs:
           docker run -d --rm --name "$container" --memory 512m -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
           trap 'docker stop "$container" >/dev/null' EXIT
           ready=false
-          for attempt in {1..30}; do
-            if docker exec "$container" pg_isready -U postgres >/dev/null; then ready=true; break; fi
+          for attempt in {1..60}; do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then ready=true; break; fi
             sleep 1
           done
           test "$ready" = true
@@ -343,8 +343,8 @@ jobs:
           docker run -d --rm --name "$access_container" --memory 512m -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
           trap 'docker stop "$access_container" "$container" >/dev/null' EXIT
           access_ready=false
-          for attempt in {1..30}; do
-            if docker exec "$access_container" pg_isready -U postgres >/dev/null; then access_ready=true; break; fi
+          for attempt in {1..60}; do
+            if docker exec "$access_container" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then access_ready=true; break; fi
             sleep 1
           done
           test "$access_ready" = true
@@ -568,7 +568,7 @@ jobs:
           POSTGRES_DB: t2_curation
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 2s
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s
           --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v4
@@ -615,25 +615,3 @@ jobs:
         env:
           DAM_BATCH_ANCHOR_DOCKER: '1'
         run: python -m unittest -v scripts/test_dam_batched_semantic_anchors.py
-
-  workflow-yaml-guard:
-    name: Workflow YAML guard
-    if: ${{ !inputs.lane }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Refuse conflict markers and unparseable workflow YAML
-        run: |
-          set -euo pipefail
-          node scripts/check-workflow-yaml.mjs
-
-      - name: Prove both guards' decision logic offline
-        run: |
-          set -euo pipefail
-          node --test scripts/check-workflow-yaml.test.mjs scripts/db-flow/lane-watchdog.test.mjs

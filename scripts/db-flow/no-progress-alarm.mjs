@@ -96,6 +96,8 @@ const HELD_LINE_RE = /^held: PR #(\d+) by (.+?); later PRs still promote$/
 const EXHAUSTED_LINE_RE = /^exhausted: PR #(\d+) (out of .+?); later PRs still promote$/
 const ENGINEER_LINE_RE = /^::error title=(ENGINEER ACTION REQUIRED: .+?)::(PR #(\d+) .+)$/
 const ACTION_RE = /^(dispatch|wait|idle): /
+// The selector stops here without looking at the queue, so nothing was measured.
+const NO_LEDGER_LINE = 'wait: production ledger unreadable'
 
 export function parsePromotionTrace(stdout) {
   const held = new Map(), exhausted = new Map(), lines = String(stdout ?? '').split(/\r?\n/)
@@ -117,7 +119,8 @@ export function parsePromotionTrace(stdout) {
       action = match[1]
     }
   }
-  return { held: [...held.values()], exhausted: [...exhausted.values()], action }
+  return { held: [...held.values()], exhausted: [...exhausted.values()], action,
+    ...(lines.includes(NO_LEDGER_LINE) ? { unmeasured: 'the promotion selector could not read the production ledger' } : {}) }
 }
 
 /** The promotion-lane stall rows for one tick. Pure: `promotion` is whatever
@@ -127,9 +130,10 @@ export function promotionStalls(promotion, now) {
   const at = Date.parse(now)
   const { trace = { held: [], exhausted: [], action: null }, last_apply_success_at = null,
     hygiene_run = null, freeze = null, error = null } = promotion ?? {}
-  if (error) {
+  const blind = error ?? trace.unmeasured
+  if (blind) {
     rows.push({ lane: 'promotion', state: 'instrument_down', work_issue: 0,
-      display: 'the promotion lane evaluator', minutes_since_transition: null, detail: error })
+      display: 'the promotion lane evaluator', minutes_since_transition: null, detail: blind })
   }
   for (const held of trace.held) {
     if (held.minutes > PROMOTION_HELD_ALARM_MINUTES) {

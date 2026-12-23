@@ -1,4 +1,4 @@
--- Work issue popcre/shared-db#8033 (version 20261226020258, supersedes 20261226020012). DATA ONLY, no structure, permission, policy or trigger change.
+-- Work issue popcre/shared-db#8033 (version 20261226020922, supersedes 20261226020012). DATA ONLY, no structure, permission, policy or trigger change.
 -- popcre/designflow-frontend#939, decision 18. ColdLion deleted 38 items. Of these:
 --   * 33 are tests or placeholders and are deleted here;
 --   * 4 (VSZ14NBNE01, 3BC101C, 117T3MV, 17P1GF1) are made inactive, never deleted;

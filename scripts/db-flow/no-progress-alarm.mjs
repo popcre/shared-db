@@ -5,11 +5,12 @@
 //   --resume --issue N [--repo r] [--max-age-minutes M]
 //
 // --alarm reads the live claim-first state (scripts/flow-snapshot.mjs), and when an
-// owned outcome has had no stage transition for more than 120 minutes, or nothing closed in
-// four hours, posts ONE comment naming each stuck outcome, its blocker and the unblock action,
+// open claim is stale (no activity for 10 days), a ready request has waited unadmitted, or
+// nothing closed in four hours, posts ONE comment naming each stuck outcome, its blocker and the unblock action,
 // with the sealed snapshot attached. It is transition-only: the alarm key covers the stalled
 // set and the zero-closure flag, and a key already posted on the target issue is never
-// reposted. Without --post-issue the target is the live claim-first session identity; when no marker
+// reposted, except that an alarm which cannot measure says so again once a day.
+// Ledger records alone never raise a row (#5602). Without --post-issue the target is the live claim-first session identity; when no marker
 // resolves, stalls are still evaluated and the alarm goes to one stable fallback issue, created
 // once. A run that can neither evaluate nor post exits non-zero.
 //
@@ -53,6 +54,7 @@ const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 
 // What is normally waiting on an outcome that sits in each state, and who moves it.
 export const UNBLOCK = Object.freeze({
+  claim_idle: ['the open claim and its work issues have had no activity for 10 days', 'a fresh session may take the claim over or release it (docs/decisions/2026-11-02-idle-claim-takeover-10-days.md)'],
   requested: ['ready structural request never entered the outcome ledger', 'claim owner admits it (records entered and classified) or sets its db-work-scope status to blocked with the reason'],
   entered: ['not yet classified', 'claim owner classifies the work and records classified'],
   classified: ['no worker dispatched', 'claim owner starts implementation or records blocked with the reason'],
@@ -69,7 +71,7 @@ export const UNBLOCK = Object.freeze({
   promotion_held: ['a blocking review finding holds this merged change', 'resolve or dismiss the named review finding with written justification (reviews are advisory, 2026-10-29) and let the queue pick the change up'],
   promotion_exhausted: ['the change exhausted its automatic promotion attempts', 'investigate the failure, fix the migration or its dependencies, and re-dispatch through the normal promotion path (the stuck-change tracking issue owns the detail)'],
   promotion_starved: ['merged candidates exist but nothing has applied in over an hour', 'inspect the promotion queue — holds, pin refusals and the freeze — then re-dispatch or repair; see the selector trace'],
-  instrument_down: ['the daily Queue Hygiene Report itself could not run', 'repair the report (exit 2 means it could not read) and re-dispatch it; silence is never a clean queue'],
+  instrument_down: ['this alarm cannot measure that part of the lane', 'repair the named instrument (exit 2 means it could not read) and re-run it; silence is never a clean queue'],
   freeze_wedged: ['a promotion merge freeze has been live over 15 minutes and merges are paused', 'check the go-live run; the run\'s end releases the freeze, or release it with the documented command for its source PR'],
 })
 
@@ -81,6 +83,10 @@ export const UNBLOCK = Object.freeze({
 export const PROMOTION_HELD_ALARM_MINUTES = 60
 export const STARVED_LANE_MINUTES = 60
 export const FREEZE_COMPLAINT_MINUTES = 15
+// Settled ruling (2026-11-02): a claim idle for 10 days may be taken over.
+export const STALE_CLAIM_MINUTES = 10 * 24 * 60
+// An alarm that cannot measure repeats once in each window instead of going quiet.
+export const BLIND_REPEAT_MINUTES = 24 * 60
 
 // The selector's stdout trace (plan §9 3.2: "run --dry-run and read its trace;
 // do not make the selector write anything"). Only its own lines are read: the
@@ -160,6 +166,17 @@ export function promotionStalls(promotion, now) {
   return rows
 }
 
+/** Open claims that are really stale, as alarm rows. Pure. */
+export function staleClaims(claimActivity = [], { now }) {
+  return claimActivity.flatMap((claim) => {
+    const at = Date.parse(claim.last_activity_at)
+    const minutes = Math.floor((Date.parse(now) - at) / 60000)
+    return minutes >= STALE_CLAIM_MINUTES
+      ? [{ work_issue: claim.issue, state: 'claim_idle', last_transition_at: new Date(at).toISOString(), minutes_since_transition: minutes }]
+      : []
+  }).sort((a, b) => b.minutes_since_transition - a.minutes_since_transition || a.work_issue - b.work_issue)
+}
+
 export function alarmKey(alarms) {
   // Claim-first rows key exactly as they always have (a key derivation change
   // would repost every live alarm once); promotion rows join as their own
@@ -167,7 +184,8 @@ export function alarmKey(alarms) {
   const claimFirst = alarms.stalled_outcomes.filter((row) => row.lane !== 'promotion').map((row) => row.work_issue).sort((a, b) => a - b)
   const promotion = alarms.stalled_outcomes.filter((row) => row.lane === 'promotion').map((row) => `${row.state}:${row.work_issue}`).sort()
   const base = { stalled: claimFirst, zero_closures_4h: alarms.zero_closures_4h }
-  return sha256(canonicalJson(promotion.length ? { ...base, promotion } : base))
+  const blind = alarms.blind_window === undefined ? {} : { blind_window: alarms.blind_window }
+  return sha256(canonicalJson(promotion.length ? { ...base, promotion, ...blind } : base))
 }
 
 export function renderAlarm({ output, key, now, stagedLabel = null }) {
@@ -204,23 +222,26 @@ export const postedKeys = (comments) => new Set(comments.filter(trustedComment).
 
 export function runAlarm({ repo, now, postIssue = null, stagedLabel = null, dryRun = false }, io) {
   // Read failures other than "no orchestrator" throw here, so the CLI exits 1.
-  const { input, sessionStarted, unentered = [], unclaimedEvents = [] } = io.gatherLiveInput(repo)
+  const { input, sessionStarted, unentered = [], claimActivity = [] } = io.gatherLiveInput(repo)
   let raw
   if (input.marker) raw = runSnapshotCycle(input, { now, previous: null, sessionStarted }).output
   else {
     const ownedIssues = [...new Set(input.claims.flatMap((claim) => [claim.issue, ...(claim.work_issues ?? [])]))]
     raw = { snapshot: null, ...stalledOutcomes(input.outcome_events, { now, ownedIssues, sessionStarted }) }
   }
-  // Ready requests that never entered the ledger alarm on the same 30-minute threshold (#3148).
-  // Requests that entered the ledger but have no owning claim yet use the same event thresholds (#3158).
-  const unclaimed = stalledOutcomes(unclaimedEvents, { now }).stalled_outcomes
-  raw = { ...raw, stalled_outcomes: [...raw.stalled_outcomes, ...stalledRequests(unentered, { now }), ...unclaimed] }
+  // Rows come from open claims that are really stale, never from ledger records: nobody owns a
+  // historical record, so it was re-reported for months (#5602). Ready requests that never
+  // entered the ledger still alarm on the 30-minute threshold (#3148).
+  raw = { ...raw, stalled_outcomes: [...staleClaims(claimActivity, { now }), ...stalledRequests(unentered, { now })] }
   // Zero closures only counts once outcomes have existed for the whole four-hour window.
   const earliest = Math.min(...input.outcome_events.map((e) => Date.parse(e.timestamp)).filter((n) => !Number.isNaN(n)))
   const output = { ...raw, zero_closures_4h: raw.zero_closures_4h && Date.parse(now) - earliest >= ZERO_CLOSURE_WINDOW_MINUTES * 60000 }
   // Promotion-lane stalls (plan §9 3.2/3.3) join the same comment and the same
   // transition-only key; read-only state only.
   output.stalled_outcomes = [...output.stalled_outcomes, ...promotionStalls(io.gatherPromotionInput(repo), now)]
+  if (output.stalled_outcomes.some((row) => row.state === 'instrument_down')) {
+    output.blind_window = Math.floor(Date.parse(now) / (BLIND_REPEAT_MINUTES * 60000))
+  }
   const marker = input.marker ? input.marker.issue : 'none'
   if (!output.stalled_outcomes.length && !output.zero_closures_4h) return { status: 'quiet', marker, active_outcomes: output.active_outcomes, snapshot_id: output.snapshot?.snapshot_id ?? null }
   const key = alarmKey(output)

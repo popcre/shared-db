@@ -15,6 +15,8 @@ declare
   v_sweep timestamptz;
   v_operation uuid := gen_random_uuid();
   v_skipped jsonb;
+  v_left jsonb := '{}';
+  v_count bigint;
 begin
   create temporary table zz7835_pair (old_id uuid primary key, new_id uuid not null) on commit drop;
   insert into zz7835_pair values
@@ -290,12 +292,54 @@ begin
    where c.plm_item_id = p.old_id;
   update plm.designflow_item d set canonical_item_id = p.new_id from zz7835_pair p where d.canonical_item_id = p.old_id;
   update plm.production_order_line l set item_id = p.new_id from zz7835_pair p where l.item_id = p.old_id;
-  -- The DesignFlow record's own values travel with it, unless the live item already has its own.
-  update plm.item_price x set item_id = p.new_id from zz7835_pair p
-   where x.item_id = p.old_id and not exists (select 1 from plm.item_price y where y.item_id = p.new_id);
-  update plm.item_custom_value x set item_id = p.new_id from zz7835_pair p
-   where x.item_id = p.old_id and not exists (select 1 from plm.item_custom_value y where y.item_id = p.new_id);
-  update plm.item_merch_group x set item_id = p.new_id from zz7835_pair p
-   where x.item_id = p.old_id and not exists (select 1 from plm.item_merch_group y where y.item_id = p.new_id);
+  -- DesignFlow screens reach these values through the moved record, so prices and
+  -- custom values follow it, only where the live item has none and only when the
+  -- count is the reviewed one (32 and 43).
+  select count(*) into v_count from plm.item_price x join zz7835_pair p on p.old_id = x.item_id
+   where not exists (select 1 from plm.item_price y where y.item_id = p.new_id);
+  if v_count = 32 then
+    update plm.item_price x set item_id = p.new_id from zz7835_pair p
+     where x.item_id = p.old_id and not exists (select 1 from plm.item_price y where y.item_id = p.new_id);
+  else
+    v_left := v_left || jsonb_build_object('prices', jsonb_build_object('expected', 32, 'actual', v_count));
+  end if;
+
+  select count(*) into v_count from plm.item_custom_value x join zz7835_pair p on p.old_id = x.item_id
+   where not exists (select 1 from plm.item_custom_value y where y.item_id = p.new_id);
+  if v_count = 43 then
+    update plm.item_custom_value x set item_id = p.new_id from zz7835_pair p
+     where x.item_id = p.old_id and not exists (select 1 from plm.item_custom_value y where y.item_id = p.new_id);
+  else
+    v_left := v_left || jsonb_build_object('custom_values', jsonb_build_object('expected', 43, 'actual', v_count));
+  end if;
+
+  -- Merch-group codes are per division and ColdLion decides them: a row moves only
+  -- if it matches what ColdLion holds for the live item in its own division.
+  create temporary table zz7835_merch on commit drop as
+  select x.item_id as old_id, p.new_id, x.slot_number
+    from plm.item_merch_group x
+    join zz7835_pair p on p.old_id = x.item_id
+    join plm.item_import i on i.item_id = p.new_id
+   where not exists (select 1 from plm.item_merch_group y where y.item_id = p.new_id)
+     and x.merch_group_id is null
+     and x.legacy_code = (array[i.merch_group_01, i.merch_group_02, i.merch_group_03,
+                                i.merch_group_04, i.merch_group_05, i.merch_group_06])[x.slot_number];
+  update plm.item_merch_group x set item_id = m.new_id from zz7835_merch m
+   where x.item_id = m.old_id and x.slot_number = m.slot_number;
+
+  select jsonb_agg(jsonb_build_object('item', x.item_id, 'slot', x.slot_number, 'code', x.legacy_code))
+    into v_skipped
+    from plm.item_merch_group x join zz7835_pair p on p.old_id = x.item_id;
+  if v_skipped is not null then
+    v_left := v_left || jsonb_build_object('merch_group_rows', v_skipped);
+  end if;
+
+  if v_left <> '{}'::jsonb then
+    insert into app.db_data_admin_audit_event
+      (operation_id, operation_item_key, entity_type, entity_id, action, reason, succeeded, error_code, error_detail)
+    values (v_operation, 'values_left', 'item', v_operation, 'repoint_skipped',
+            '#7835 ghost repoint: values left on the old item', false, 'values_left_behind', v_left);
+    raise warning '#7835: some DesignFlow values left on old items: %', v_left;
+  end if;
 end
 $repoint$;

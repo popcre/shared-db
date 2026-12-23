@@ -68,6 +68,8 @@ begin
     raise exception 'redaction left a contact value';
   end if;
 
+  -- One capture per target may be in flight: close the seed captures first.
+  update plm.wb_capture set status = 'failed', failure_message = 'zz seed' where captured_by = 'zz' and chunk_number = 0;
   insert into plm.wb_capture (capture_id, chunk_number, target, status, captured_at, private_source_commit,
     snapshot_sha256, expected_row_count, captured_by, source_url, started_at)
   values (c_guide, 0, 'wb_style_guide_normalized', 'validating', '2026-12-01', 'zz', repeat('1', 64), 1, 'zz', 'https://example.test', now()),
@@ -78,7 +80,9 @@ begin
   loop
     select * into r from plm.sync_wb_normalized_target(v_capture, v_target,
       jsonb_build_object('captured_at', '2026-12-01', 'rows', jsonb_build_array(v_row)), 'mirror_only', 1);
-    if (r.rows_inserted, r.rows_updated, r.rows_unchanged, r.rows_missing) is distinct from (0, 0, 1, 0) then
+    -- rows_missing counts whatever else the database holds; the synthetic row's
+    -- own status is checked below.
+    if (r.rows_inserted, r.rows_updated, r.rows_unchanged) is distinct from (0, 0, 1) then
       raise exception 'replay of % changed rows: %', v_target, row_to_json(r);
     end if;
   end loop;

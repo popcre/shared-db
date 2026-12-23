@@ -15,17 +15,23 @@
 set lock_timeout = '5s';
 set statement_timeout = '2min';
 
+-- Its own statement, as in 20261226015814: the sandbox route conditions any
+-- statement that names dflow_prod on that schema existing, so this one must not
+-- hold the work below. A raise here aborts the whole file.
+do $$
+begin
+  if to_regnamespace('dflow_prod') is not null then
+    raise exception '#7548/20261226015915 self-check: schema dflow_prod exists here — refusing; nothing was written'
+      using errcode = 'feature_not_supported';
+  end if;
+end $$;
+
 do $$
 declare
   v_emails text[];
   v_count integer;
   v_added integer;
 begin
-  if to_regnamespace('dflow_prod') is not null then
-    raise exception '#7548/20261226015915 self-check: schema dflow_prod exists here — this is not the DesignFlow sandbox; nothing was written'
-      using errcode = 'feature_not_supported';
-  end if;
-
   if to_regclass('dflow.users') is null or to_regclass('app.profile') is null
      or to_regclass('app.notification') is null then
     raise exception '#7548/20261226015915 self-check: dflow.users, app.profile or app.notification is missing'

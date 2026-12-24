@@ -22,7 +22,7 @@ begin
   end if;
 
   select coalesce(max(id), 0) + 1000 into v_base from dflow_prod."Factory";
-  insert into dflow_prod."Factory" (id, factory_name) values
+  insert into dflow_prod."Factory" (id, factory_name) overriding system value values
     (v_base, 'ZZ A ' || v_tag), (v_base + 1, 'ZZ A second entry ' || v_tag),
     (v_base + 2, 'ZZ B ' || v_tag), (v_base + 3, 'ZZ unlinked ' || v_tag);
   insert into core.factory (name, code, status) values ('ZZ A ' || v_tag, 'ZZA' || v_tag, 'active') returning id into v_a;

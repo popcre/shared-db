@@ -84,6 +84,8 @@ permissions:
   # The trusted classifier lists the pull request's files; without this scope
   # that read is a 403 and the fast path could never be decided (#2596 review).
   pull-requests: read
+  # Find and download the database copy main saved, and prove main's run made it (#8092).
+  actions: read
 
 concurrency:
   group: database-contract-tests-${{ github.ref }}-${{ vars.LANE_EPOCH || '0' }}
@@ -322,6 +324,17 @@ jobs:
           echo "::error::CI INFRASTRUCTURE: PostgreSQL client unavailable after ${attempts} attempts (apt mirror stall on the hosted runner -- NOT a fault in the change under review); NO TEST WAS EXECUTED"
           exit 1
 
+      # A SAVED COPY INSTEAD OF THE WHOLE REPLAY (#8092). scripts/contract_db_copy.py holds
+      # the rules. Only the push run on main makes copies, and it always rebuilds in full.
+      # Set the repository variable CONTRACT_DB_COPY to `off` to make every run rebuild.
+      - name: Choose a saved copy, or the full rebuild
+        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        id: copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          USE_SAVED_COPY: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && vars.CONTRACT_DB_COPY != 'off' }}
+        run: python scripts/contract_db_copy.py choose
+
       # WHY THE MIGRATIONS ARE MOVED ASIDE FIRST
       # ----------------------------------------
       # `supabase db start` applies supabase/migrations itself, and STOPS DEAD on the
@@ -400,6 +413,17 @@ jobs:
           PREVIEW_LEDGER_RECONCILE_POSTGRES_TEST: "1"
         run: python scripts/test_preview_ledger_orphan_reconcile_postgres.py
 
+      - name: Pause the database's timed jobs while copies are made
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: pause
+        continue-on-error: true
+        run: python scripts/contract_db_copy.py pause-timers
+
+      # After the four proofs above, which need the empty database.
+      - name: Start from the saved copy
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && steps.copy.outputs.kind != 'none'
+        run: python scripts/contract_db_copy.py restore "${{ steps.copy.outputs.kind }}"
+
       - name: Replay every migration, recording failures (pass 1)
         if: needs.classify.outputs.database_contract_tests == 'applicable'
         id: replay
@@ -415,7 +439,14 @@ jobs:
           MIGS=("$RUNNER_TEMP"/migrations/*.sql)
           mkdir -p "$RUNNER_TEMP/migration-logs"
           OK=0; BAD=0; SKIPPED=0
+          # What a saved copy already holds, with its own records. Empty on a full rebuild.
+          COPY_RECORDS="$RUNNER_TEMP/db-copy-records"
+          declare -A COPIED=()
           : > "$RUNNER_TEMP/failed-migrations.txt"
+          if [ -d "$COPY_RECORDS" ]; then
+            while read -r base; do COPIED[$base]=1; done < "$COPY_RECORDS/copied.txt"
+            cat "$COPY_RECORDS/failed-migrations.txt" > "$RUNNER_TEMP/failed-migrations.txt"
+          fi
           : > "$RUNNER_TEMP/skipped-retired-unit6.txt"
           # THE PROVEN-APPLIED RECORD (issue #2537). One basename per line, appended the
           # moment a migration really applies, in either pass. The pass-2 ordering repair
@@ -423,6 +454,9 @@ jobs:
           # from one that merely shares a later filename. Without this record the repair
           # restored baseline bodies over successful forward repairs and said nothing.
           : > "$RUNNER_TEMP/applied-migrations.txt"
+          if [ -d "$COPY_RECORDS" ]; then
+            cat "$COPY_RECORDS/applied-migrations.txt" > "$RUNNER_TEMP/applied-migrations.txt"
+          fi
           # THE LEDGER TABLE, because applying by psql instead of by the CLI means nothing
           # creates it. 20260723112940_dam_core_taxonomy_ledger_barrier.sql reads
           # supabase_migrations.schema_migrations and cannot work without it. Each file's
@@ -457,6 +491,7 @@ jobs:
               continue
             fi
             # UNIT6_RETIRED_SKIP_END
+            if [ -n "${COPIED[$base]:-}" ]; then continue; fi
             # --single-transaction matches how the Supabase CLI applies a migration: the
             # file lands whole or not at all, so a half-applied file can never leave a
             # schema that no real database would ever have.
@@ -487,6 +522,7 @@ jobs:
             echo "| outcome | count |"
             echo "| --- | ---: |"
             echo "| migration files | ${#MIGS[@]} |"
+            echo "| already in the saved copy, not replayed here | ${#COPIED[@]} |"
             echo "| applied | $OK |"
             echo "| did NOT replay | $BAD |"
             echo "| never-installed retired original skipped | $SKIPPED |"
@@ -508,6 +544,22 @@ jobs:
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Save the after-pass-1 copy
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.pause.outcome == 'success'
+        id: saveA
+        continue-on-error: true
+        run: python scripts/contract_db_copy.py save A
+
+      - name: Store the after-pass-1 copy
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveA.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.saveA.outputs.name }}
+          path: ${{ runner.temp }}/db-copy-A/
+          compression-level: 0
+          retention-days: 1
+
       # THE CAPTURED PRE-ADOPTION BASELINE (issue #754)
       # -----------------------------------------------
       # supabase/ci-bootstrap/010_pre_adoption_baseline.sql holds the SCHEMA ONLY of every
@@ -528,7 +580,7 @@ jobs:
       # check exists to stop. The only consumer is a from-empty replay, which only ever
       # happens in this runner.
       - name: Apply the captured pre-adoption baseline
-        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && steps.copy.outputs.kind != 'B'
         env:
           PGHOST: 127.0.0.1
           PGPORT: 54322
@@ -581,7 +633,7 @@ jobs:
       # does not hold that data -- and the tests downstream of them stay quarantined with
       # that reason written down.
       - name: Re-run the migrations that failed, now on the baseline (pass 2)
-        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && steps.copy.outputs.kind != 'B'
         env:
           PGHOST: 127.0.0.1
           PGPORT: 54322
@@ -718,6 +770,22 @@ jobs:
               echo ""
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the finished copy
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveA.outcome == 'success'
+        id: saveB
+        continue-on-error: true
+        run: python scripts/contract_db_copy.py save B
+
+      - name: Store the finished copy
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveB.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.saveB.outputs.name }}
+          path: ${{ runner.temp }}/db-copy-B/
+          compression-level: 0
+          retention-days: 1
 
       # #6574 follow-up: the 2026-11-17 reissues (20261117020001, 20261117120000,
       # 20261118020001) failed BOTH replay passes here before merge, but those

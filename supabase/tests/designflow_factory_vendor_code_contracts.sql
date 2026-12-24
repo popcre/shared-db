@@ -11,6 +11,7 @@ declare
   v_base integer;
   v_a uuid; v_b uuid; v_none uuid;
   v_codes text[];
+  v_state text;
 begin
   if has_table_privilege('anon', 'dflow_prod.factory_vendor_code', 'select')
      or has_table_privilege('authenticated', 'dflow_prod.factory_vendor_code', 'select') then
@@ -58,6 +59,24 @@ begin
   if exists (select 1 from dflow_prod.factory_vendor_code where factory_id = v_base + 3) then
     raise exception 'a factory without a ColdLion link got a code';
   end if;
+
+  -- exclude: a probable, possible or rejected link gives nothing, on either side
+  foreach v_state in array array['probable', 'possible', 'rejected'] loop
+    update core.factory_source_ref set confidence = v_state::app.source_confidence
+     where source_system = 'designflow_plm' and source_table = 'Factory' and source_id = (v_base + 2)::text;
+    if exists (select 1 from dflow_prod.factory_vendor_code where factory_id = v_base + 2) then
+      raise exception 'a % factory link got a code', v_state;
+    end if;
+    update core.factory_source_ref set confidence = 'verified'
+     where source_system = 'designflow_plm' and source_table = 'Factory' and source_id = (v_base + 2)::text;
+    update core.factory_source_ref set confidence = v_state::app.source_confidence
+     where source_system = 'coldlion' and source_id = 'ZZB1' || v_tag;
+    if exists (select 1 from dflow_prod.factory_vendor_code where factory_id = v_base + 2) then
+      raise exception 'a % vendor link got a code', v_state;
+    end if;
+    update core.factory_source_ref set confidence = 'verified'
+     where source_system = 'coldlion' and source_id = 'ZZB1' || v_tag;
+  end loop;
 
   -- a code ColdLion does not list is not active
   if exists (select 1 from dflow_prod.factory_vendor_code where factory_id = v_base and is_active) then

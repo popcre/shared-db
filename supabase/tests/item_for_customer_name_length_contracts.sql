@@ -3,7 +3,7 @@ do $test$
 declare
   s text;
 begin
-  foreach s in array array['dflow_prod', 'plm'] loop
+  foreach s in array array['dflow_prod', 'plm', 'dflow'] loop
     if to_regclass(format('%I."itemHeader"', s)) is null then
       continue;
     end if;

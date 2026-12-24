@@ -21,6 +21,17 @@ create index if not exists ai_provider_observation_recent_idx
   on core.ai_provider_observation (observed_at)
   include (model_id, provider_slug, task_scope, outcome);
 
+create index if not exists idx_sgf_live_preview_created
+  on public.style_guide_files (created_at desc)
+  include (id)
+  where is_active and thumbnail_url is not null;
+
+create index if not exists item_not_current_candidates_idx
+  on plm.item (id)
+  where source_system = 'coldlion'
+    and (coalesce(raw ->> 'divisionCode', '') = 'EP001' or status = 'inactive');
+
+-- Last, so AI settings reads never wait for the index builds.
 create or replace view core.ai_provider_registry_effective
 with (security_invoker = true) as
 with recent as materialized (
@@ -47,15 +58,5 @@ left join lateral (
              and starts_with(ob.provider_slug, left(r.provider_slug, -1))))
     and (r.task_scope = '*' or ob.task_scope = r.task_scope)
 ) o on true;
-
-create index if not exists idx_sgf_live_preview_created
-  on public.style_guide_files (created_at desc)
-  include (id)
-  where is_active and thumbnail_url is not null;
-
-create index if not exists item_not_current_candidates_idx
-  on plm.item (id)
-  where source_system = 'coldlion'
-    and (coalesce(raw ->> 'divisionCode', '') = 'EP001' or status = 'inactive');
 
 commit;

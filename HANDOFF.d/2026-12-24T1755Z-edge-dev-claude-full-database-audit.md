@@ -1,6 +1,7 @@
 ---
 issue: 8169
 status: OPEN
+owner: claude/exciting-stonebraker-ffdd48
 repo: popcre/shared-db
 ---
 

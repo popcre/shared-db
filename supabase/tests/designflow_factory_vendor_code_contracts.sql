@@ -1,4 +1,4 @@
--- Contract test for migration 20261226163802 (#4253): a DesignFlow factory gets
+-- Contract test for migrations 20261226163802 and 20261226163905 (#4253): a DesignFlow factory gets
 -- the ColdLion vendor codes of its own shared factory, and no other.
 -- Rule: docs/business-rules/customers-contacts-and-organizations.md, "no factory
 -- should ever see what another factory is doing".
@@ -60,8 +60,8 @@ begin
     raise exception 'a factory without a ColdLion link got a code';
   end if;
 
-  -- exclude: a probable, possible or rejected link gives nothing, on either side
-  foreach v_state in array array['probable', 'possible', 'rejected'] loop
+  -- exclude: a probable, possible, unmatched or rejected link gives nothing, on either side
+  foreach v_state in array array['probable', 'possible', 'unmatched', 'rejected'] loop
     update core.factory_source_ref set confidence = v_state::app.source_confidence
      where source_system = 'designflow_plm' and source_table = 'Factory' and source_id = (v_base + 2)::text;
     if exists (select 1 from dflow_prod.factory_vendor_code where factory_id = v_base + 2) then

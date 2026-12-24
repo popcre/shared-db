@@ -3,6 +3,10 @@
 begin;
 set local search_path = pg_catalog;
 
+-- The replayed migration pins the exact catalog of its day; 20261226164609 (#8157) later added
+-- this lookup index. Rolls back with everything else.
+drop index if exists dflow_prod.user_notification_unread_user_created_idx;
+
 -- Both calls must pass after the original and successor migrations have run.
 \ir ../migrations/20261006235109_dflow_prod_backend_workflow_parity.sql
 \ir ../migrations/20261006235109_dflow_prod_backend_workflow_parity.sql

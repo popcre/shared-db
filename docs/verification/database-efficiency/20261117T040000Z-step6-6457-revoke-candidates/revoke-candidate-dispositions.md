@@ -17,6 +17,11 @@ read-when: checking #6457 revoke-candidate dispositions or the contract-test KEE
 | keep | **70** |
 | total | **106 unique names / 107 signatures** |
 
+> **Corrected December 24, 2026 (#8152).** The application search here looked only for literal
+> `.rpc('name')` calls and read no match as no caller. PopCRM calls seven `api.crm_overview_*`
+> functions through a wrapper, so they were wrongly listed for removal and its Overview page
+> broke. Use `tools/find-rpc-callers.mjs`, which reports such functions as `caller-unknown`.
+
 ## Method
 
 1. Application `.rpc()` call-site search (from #6416 matrix).

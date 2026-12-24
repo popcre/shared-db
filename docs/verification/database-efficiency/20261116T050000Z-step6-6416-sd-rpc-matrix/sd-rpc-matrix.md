@@ -14,6 +14,11 @@ read-when: checking the #6416 security-definer RPC measurement, per-function dis
 (live pin 2026-11-15: **201** — the issue pinned 204; the list moves). Measurement only: preview
 Data API, status codes only, no row contents, no production call, no credentials in this artifact.
 
+> **Corrected December 24, 2026 (#8152).** The application search here looked only for literal
+> `.rpc('name')` calls and read no match as no caller. PopCRM calls seven `api.crm_overview_*`
+> functions through a wrapper, so they were wrongly listed for removal and its Overview page
+> broke. Use `tools/find-rpc-callers.mjs`, which reports such functions as `caller-unknown`.
+
 ## Method
 
 1. **Catalog pin** (read-only, Management API): the issue's query. 201 functions —

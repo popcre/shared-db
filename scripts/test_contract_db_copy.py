@@ -7,6 +7,7 @@ import io
 import json
 import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -43,7 +44,7 @@ class CopySelection(unittest.TestCase):
         for name, text in files.items():
             (copy / name).write_text(text)
         context, migrations = copies.tree(self.root)
-        self.write(kind, {"kind": kind, "context": context, "migrations": migrations,
+        self.write(kind, {"kind": kind, "made": int(time.time()), "context": context, "migrations": migrations,
                           "files": {n: copies.sha((copy / n).read_bytes()) for n in files}})
 
     def write(self, kind, manifest):
@@ -117,6 +118,12 @@ class CopySelection(unittest.TestCase):
                 self.write(kind, manifest)
             self.assertEqual(self.choose(), "none")
             self.assertIn("exactly once", self.said.getvalue())
+
+    def test_old_or_future_copy_is_refused(self):
+        for age, expected in ((11 * 3600, "B"), (13 * 3600, "none"), (-3600, "none")):
+            for kind in "AB":
+                self.write(kind, {**self.manifest(kind), "made": time.time() - age})
+            self.assertEqual(self.choose(), expected)
 
     def test_missing_or_unreadable_copy_is_refused(self):
         for garbage in ({}, [], None, "x", {**self.manifest("A"), "migrations": []},

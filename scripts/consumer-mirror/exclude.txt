@@ -10,7 +10,7 @@
 # `must-arrive.txt`. scripts/consumer_mirror.py checks the list and
 # stops before it copies anything.
 #
-# removal-limit: 1750
+# removal-limit: 1430
 
 # Git's own data.
 .git
@@ -28,3 +28,13 @@
 /docs/verification/
 # A Python package this repository's SQL checks install.
 /pglast-*.whl
+
+# This repository's own checks, release tooling and their settings.
+/config/
+/outputs/
+/supabase/tests/
+/tests/
+# Same for scripts, except the two files a consumer loads (see must-arrive).
++ /scripts/certs/
++ /scripts/import-order-list-xlsx.py
+/scripts/*

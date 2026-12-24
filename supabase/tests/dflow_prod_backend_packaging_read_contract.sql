@@ -27,7 +27,3 @@ begin
   end if;
 end
 $contract$;
-
-set local role designflow_prod_backend_grants;
-select count(name) from core.packaging_type where status = 'active';
-reset role;

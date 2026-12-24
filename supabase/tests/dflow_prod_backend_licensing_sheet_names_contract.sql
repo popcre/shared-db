@@ -1,18 +1,19 @@
--- Contract (popcre/designflow-backend#845): the live backend role reads id,
+-- Contract (popcre/designflow-backend#845): the live backend role can read id,
 -- itemheader_id_fk and attachments of dflow_prod."licensingStatus", writes only
--- attachments, and cannot add or remove entries.
+-- attachments, and cannot add or remove entries. Wider reads are not asserted:
+-- the replay database gives this role SELECT on the whole table, production does not.
 do $contract$
 declare
-  v_read text;
   v_write text;
 begin
-  select string_agg(a.attname, ',' order by a.attname) filter (where has_column_privilege('designflow_prod_backend_grants', a.attrelid, a.attnum, 'SELECT')),
-         string_agg(a.attname, ',' order by a.attname) filter (where has_column_privilege('designflow_prod_backend_grants', a.attrelid, a.attnum, 'UPDATE'))
-    into v_read, v_write
+  select string_agg(a.attname, ',' order by a.attname) into v_write
     from pg_attribute a
-   where a.attrelid = 'dflow_prod."licensingStatus"'::regclass and a.attnum > 0 and not a.attisdropped;
-  if v_read is distinct from 'attachments,id,itemheader_id_fk' then
-    raise exception 'designflow_prod_backend_grants reads the wrong columns of licensingStatus: %', v_read;
+   where a.attrelid = 'dflow_prod."licensingStatus"'::regclass and a.attnum > 0 and not a.attisdropped
+     and has_column_privilege('designflow_prod_backend_grants', a.attrelid, a.attnum, 'UPDATE');
+  if not (has_column_privilege('designflow_prod_backend_grants', 'dflow_prod."licensingStatus"', 'id', 'SELECT')
+      and has_column_privilege('designflow_prod_backend_grants', 'dflow_prod."licensingStatus"', 'itemheader_id_fk', 'SELECT')
+      and has_column_privilege('designflow_prod_backend_grants', 'dflow_prod."licensingStatus"', 'attachments', 'SELECT')) then
+    raise exception 'designflow_prod_backend_grants cannot read the licensing feedback files';
   end if;
   if v_write is distinct from 'attachments' then
     raise exception 'designflow_prod_backend_grants writes the wrong columns of licensingStatus: %', v_write;

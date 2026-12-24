@@ -7,7 +7,7 @@
 #
 # Before adding a line: prove no consumer opens the path, state the number of
 # files it removes in `removal-limit`, and put anything a consumer does open in
-# `consumer-mirror.must-arrive`. scripts/consumer_mirror.py checks the list and
+# `must-arrive.txt`. scripts/consumer_mirror.py checks the list and
 # stops before it copies anything.
 #
 # removal-limit: 0

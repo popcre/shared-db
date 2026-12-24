@@ -68,14 +68,14 @@ class ConsumerMirror(unittest.TestCase):
     def test_must_arrive_path_missing_at_the_source(self):
         cm.mirror(self.source, self.target)
         shutil.rmtree(self.source / 'supabase/migrations')
-        self.refuses('is missing here')
+        self.refuses('is not here')
 
     def test_missing_or_empty_list(self):
         cm.mirror(self.source, self.target)
         self.rules('# removal-limit: 0\n\n')
         self.refuses('holds no entries')
         (self.source / cm.EXCLUDE).unlink()
-        self.refuses('is missing')
+        self.refuses('does not exist')
 
     def test_removal_limit(self):
         cm.mirror(self.source, self.target)

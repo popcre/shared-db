@@ -102,6 +102,51 @@ begin
 end;
 $function$;
 
+-- Treat empty live addresses like missing ones in both counts and the oldest pending date.
+create or replace function public.get_sg_search_embedding_status()
+returns jsonb
+language sql
+stable security definer
+set search_path to 'public'
+as $function$
+with jobs as (
+  select j.*
+    from public.style_guide_search_embedding_jobs j
+    join public.style_guide_search_documents d
+      on d.style_guide_file_id = j.style_guide_file_id
+     and d.content_sha256 = j.content_sha256
+     and d.embedding is null
+)
+select jsonb_build_object(
+  'total_documents', (select count(*) from public.style_guide_search_documents),
+  'embedded_documents', (select count(*) from public.style_guide_search_documents where embedding is not null),
+  'pending_documents', (
+    select count(*) from public.style_guide_search_documents d
+     where d.is_active and d.content_sha256 is not null and d.embedding is null
+       and not exists (select 1 from jobs j where j.style_guide_file_id = d.style_guide_file_id
+                          and (j.attempt_count >= j.max_attempts or j.error_category = 'permanent'))
+       and exists (select 1 from public.style_guide_files f
+                    where f.id = d.style_guide_file_id and f.thumbnail_url <> '')),
+  'waiting_for_thumbnail_documents', (
+    select count(*) from public.style_guide_search_documents d
+     where d.is_active and d.content_sha256 is not null and d.embedding is null
+       and not exists (select 1 from public.style_guide_files f
+                        where f.id = d.style_guide_file_id and f.thumbnail_url <> '')),
+  'unidentified_documents', (select count(*) from public.style_guide_search_documents where content_sha256 is null),
+  'leased_documents', (select count(*) from jobs where lease_expires_at > now()),
+  'errored_documents', (select count(*) from jobs where error is not null),
+  'exhausted_documents', (select count(*) from jobs where attempt_count >= max_attempts or error_category = 'permanent'),
+  'oldest_pending_updated_at', (
+    select d.document_updated_at from public.style_guide_search_documents d
+     where d.is_active and d.content_sha256 is not null and d.embedding is null
+       and exists (select 1 from public.style_guide_files f
+                    where f.id = d.style_guide_file_id and f.thumbnail_url <> '')
+     order by d.document_updated_at
+     limit 1),
+  'newest_updated_at', (select max(document_updated_at) from public.style_guide_search_documents)
+)
+$function$;
+
 do $verify$
 begin
   if not exists (

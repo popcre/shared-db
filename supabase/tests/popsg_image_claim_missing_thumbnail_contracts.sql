@@ -13,20 +13,28 @@ select v.id::uuid, 'ZZ8172', 'TestLicensor/Claim/' || v.name || '.pdf', 'Claim',
     ('81720000-0000-4000-8000-000000000003', 'blank', ''),
     ('81720000-0000-4000-8000-000000000004', 'missing', null)) v(id, name, thumb);
 
+create temporary table status_before_8172 on commit drop as
+select public.get_sg_search_embedding_status() as report;
+
 insert into public.style_guide_search_documents
   (style_guide_file_id, root_label, licensor_name, property_folder, style_guide_folder,
    style_guide_name, directory_path, relative_path, filename, file_extension,
    tag_names, size_bytes, modified_at, thumbnail_url, is_active,
-   pdf_text_status, pdf_text_length, source_identity, content_sha256, search_vector)
+   document_updated_at, pdf_text_status, pdf_text_length, source_identity, content_sha256, search_vector)
 select f.id, f.root_label, 'TestLicensor', f.property_folder, f.style_guide_folder,
        f.style_guide_folder, f.directory_path, f.relative_path, f.filename,
        f.file_extension, array['zz8172-tag'], f.size_bytes, f.modified_at,
-       f.thumbnail_url, true, null, 0, 'zz8172-' || f.filename, 'zz8172-' || f.filename,
+       f.thumbnail_url, true,
+       case when f.thumbnail_url <> '' then timestamptz '2026-10-01 00:00+00'
+            else timestamptz '2026-09-01 00:00+00' end,
+       null, 0, 'zz8172-' || f.filename, 'zz8172-' || f.filename,
        to_tsvector('simple', f.filename)
   from public.style_guide_files f where f.root_label = 'ZZ8172';
 
 do $contracts$
 declare
+  v_before jsonb;
+  v_status jsonb;
   v_a uuid[];
   v_b uuid[];
   v_late constant uuid := '81720000-0000-4000-8000-000000000004';
@@ -34,6 +42,16 @@ declare
   v_plan text := '';
 begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+
+  select report into v_before from status_before_8172;
+  v_status := public.get_sg_search_embedding_status();
+  if (v_status->>'pending_documents')::bigint is distinct from (v_before->>'pending_documents')::bigint + 2
+     or (v_status->>'waiting_for_thumbnail_documents')::bigint is distinct from
+        (v_before->>'waiting_for_thumbnail_documents')::bigint + 2
+     or (v_status->>'oldest_pending_updated_at')::timestamptz is distinct from
+        least((v_before->>'oldest_pending_updated_at')::timestamptz, timestamptz '2026-10-01 00:00+00') then
+    raise exception 'blank and missing thumbnails must wait, not count as pending: % to %', v_before, v_status;
+  end if;
 
   -- blank thumbnail is not claimable (nor is a missing one)
   select coalesce(array_agg(c.style_guide_file_id), '{}') into v_a

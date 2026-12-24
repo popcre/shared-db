@@ -1,12 +1,12 @@
 name: Apply fixed statement capacity and controlled restart
-run-name: Apply pgss capacity restart 5609 (${{ inputs.mode }}) ${{ inputs.expected_head }}
+run-name: Apply pgss capacity restart 8154 (${{ inputs.mode }}) ${{ inputs.expected_head }}
 on:
   workflow_dispatch:
     inputs:
       work_issue:
-        description: Fixed owning issue (5609 only)
+        description: Fixed owning issue (8154 only)
         required: true
-        default: '5609'
+        default: '8154'
         type: string
       expected_head:
         description: Exact current main source SHA
@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           if [ -z "${PREVIEW_PROJECT_REF// /}" ]; then echo "PREVIEW_PROJECT_REF is unset" >&2; exit 1; fi
           test "$GITHUB_REF" = refs/heads/main
-          test "$WORK_ISSUE" = 5609
+          test "$WORK_ISSUE" = 8154
           test "$MODE" = preview_only -o "$MODE" = preview_and_production
           test "$EXPECTED_HEAD" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -61,7 +61,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/pgss-restart-exclusive.mjs acquire preview
-      - name: Apply fixed preview capacity with controlled restart and verify effective 40000
+      - name: Apply fixed preview capacity with controlled restart and verify effective 10000
         env:
           GH_TOKEN: ${{ github.token }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -109,7 +109,7 @@ jobs:
           set -euo pipefail
           if [ -z "${PREVIEW_PROJECT_REF// /}" ]; then echo "PREVIEW_PROJECT_REF is unset" >&2; exit 1; fi
           test "$GITHUB_REF" = refs/heads/main
-          test "$WORK_ISSUE" = 5609
+          test "$WORK_ISSUE" = 8154
           test "$MODE" = preview_and_production
           test "$EXPECTED_HEAD" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"

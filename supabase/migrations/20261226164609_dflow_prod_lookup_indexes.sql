@@ -42,7 +42,19 @@ create index if not exists "licensingStatus_itemheader_id_fk_id_idx"
 create index if not exists "merchGroup_type_division_code_idx"
   on dflow_prod."merchGroup" ("mgTypeCode", "divisionCode_fk", mg_code);
 
-create index if not exists "itemDetail_item_num_company_division_idx"
-  on dflow_prod."itemDetail" (item_num_id, compan_code_fk, div_code_fk);
+-- Production's item identity columns on "itemDetail" are in no migration, so a database rebuilt
+-- from this repository has no such lookup to index.
+do $item_detail$
+begin
+  if (select count(*) from information_schema.columns
+       where table_schema = 'dflow_prod' and table_name = 'itemDetail'
+         and column_name in ('item_num_id', 'compan_code_fk', 'div_code_fk')) = 3 then
+    create index if not exists "itemDetail_item_num_company_division_idx"
+      on dflow_prod."itemDetail" (item_num_id, compan_code_fk, div_code_fk);
+  else
+    raise notice '#8157: dflow_prod."itemDetail" has no item identity columns here; index not built';
+  end if;
+end
+$item_detail$;
 
 commit;

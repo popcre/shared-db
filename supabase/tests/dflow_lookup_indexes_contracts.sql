@@ -30,6 +30,14 @@ begin
        'ON dflow_prod."itemDetail" USING btree (item_num_id, compan_code_fk, div_code_fk)')
     ) t(name, index_name, tail)
   loop
+    -- Production's item identity columns are in no migration: a rebuilt database lacks them.
+    if c.index_name = 'itemDetail_item_num_company_division_idx'
+       and (select count(*) from information_schema.columns
+             where table_schema = 'dflow_prod' and table_name = 'itemDetail'
+               and column_name in ('item_num_id', 'compan_code_fk', 'div_code_fk')) < 3 then
+      raise notice 'NOT APPLICABLE HERE: %: the table has no item identity columns', c.name;
+      continue;
+    end if;
     select pg_get_indexdef(i.indexrelid), i.indisvalid and i.indisready
       into v_def, v_ok
       from pg_index i

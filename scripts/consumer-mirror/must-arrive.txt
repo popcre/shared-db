@@ -1,6 +1,6 @@
 # Paths every consumer must receive in full, on every push to `main` (#8197).
 # scripts/consumer_mirror.py stops the copy, with nothing changed, when a path
-# here is missing at the source or when the exclusion list would hold back any of
+# here is absent at the source or when the exclusion list would hold back any of
 # its files. One path per line; a trailing `/` means the whole folder.
 
 # Rules and guides that AI sessions in the consumers are told to open.

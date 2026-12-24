@@ -3,7 +3,7 @@
 #
 # - Mirror semantics: the destination subfolder becomes an exact copy of this
 #   repo's root (files deleted here are deleted there), minus the paths in
-#   `config/consumer-mirror.exclude`. `config/consumer-mirror.must-arrive` names
+#   `scripts/consumer-mirror/exclude.txt`. `scripts/consumer-mirror/must-arrive.txt` names
 #   what a consumer opens and can never be left out (#8197).
 # - Direct push to each target's default branch (main or develop, auto-detected
 #   by `git clone`).

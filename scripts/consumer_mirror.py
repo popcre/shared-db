@@ -3,11 +3,11 @@
 
     python3 scripts/consumer_mirror.py [--dry-run] SOURCE DESTINATION
 
-What is left out comes from SOURCE/config/consumer-mirror.exclude. Every check
+What is left out comes from SOURCE/scripts/consumer-mirror/exclude.txt. Every check
 runs before the first file is touched, so a bad list changes nothing:
 
 * the list must exist and hold at least one rule;
-* every path in SOURCE/config/consumer-mirror.must-arrive must be sent in full;
+* every path in SOURCE/scripts/consumer-mirror/must-arrive.txt must be sent in full;
 * files that still exist in SOURCE but that the list would take away from the
   destination may not outnumber the list's own `removal-limit`.
 
@@ -21,8 +21,8 @@ import re
 import subprocess
 import sys
 
-EXCLUDE = 'config/consumer-mirror.exclude'
-MUST_ARRIVE = 'config/consumer-mirror.must-arrive'
+EXCLUDE = 'scripts/consumer-mirror/exclude.txt'
+MUST_ARRIVE = 'scripts/consumer-mirror/must-arrive.txt'
 
 
 class MirrorError(Exception):
@@ -32,7 +32,7 @@ class MirrorError(Exception):
 def rules(path):
     """The meaningful lines of a list file."""
     if not path.is_file():
-        raise MirrorError(f'{path} is missing, so what to copy is unknown. Nothing was copied.')
+        raise MirrorError(f'{path} does not exist, so what to copy is unknown. Nothing was copied.')
     lines = [line.strip() for line in path.read_text(encoding='utf-8').splitlines()]
     kept = [line for line in lines if line and not line.startswith('#')]
     if not kept:
@@ -86,7 +86,7 @@ def check(source, sent, removed):
         else:
             present = {wanted} if path.is_file() else set()
         if not present:
-            raise MirrorError(f'{wanted} must reach every consumer but is missing here. '
+            raise MirrorError(f'{wanted} must reach every consumer but is not here. '
                               f'See {MUST_ARRIVE}. Nothing was copied.')
         held = sorted(present - sent)
         if held:

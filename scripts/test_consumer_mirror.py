@@ -137,6 +137,14 @@ class ConsumerMirror(unittest.TestCase):
         self.assertEqual((self.target / 'AGENTS.md').read_text(encoding='utf-8'), 'guide')
         self.assertNotIn('docs/mine.md', self.arrived())
 
+    def test_linked_destination(self):
+        outside = self.source.parent / 'outside'
+        write(outside, {'mine.txt': 'untouched'})
+        link = self.source.parent / 'link'
+        link.symlink_to(outside)
+        self.assertEqual(cm.main([str(self.source), str(link)]), 1)
+        self.assertEqual({path.name for path in outside.iterdir()}, {'mine.txt'})
+
     def test_dry_run_changes_nothing(self):
         cm.mirror(self.source, self.target, dry_run=True)
         self.assertEqual(self.arrived(), set())

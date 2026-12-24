@@ -102,6 +102,8 @@ def check(source, sent, removed):
 
 def mirror(source, destination, dry_run=False):
     """Check, then copy. Returns the report lines."""
+    if destination.is_symlink():
+        raise MirrorError(f'{destination} is a link; copying would change files somewhere else. Nothing was copied.')
     rules(source / EXCLUDE)
     before = {entry.name for entry in destination.iterdir()} if destination.is_dir() else set()
     sent, removed = plan(source, destination)
@@ -129,7 +131,7 @@ def main(argv=None):
     parser.add_argument('destination', type=pathlib.Path)
     args = parser.parse_args(argv)
     try:
-        report = mirror(args.source.resolve(), args.destination.resolve(), args.dry_run)
+        report = mirror(args.source.resolve(), args.destination.absolute(), args.dry_run)
     except MirrorError as error:
         print(f'::error::{error}')
         return 1

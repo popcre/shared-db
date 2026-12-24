@@ -12,6 +12,8 @@
 -- receipt that blocked a restart goes. A user Stop is never touched.
 --
 -- Signatures, grants and the 15-minute sweep schedule are unchanged.
+--
+-- derived-from: 20261225154111
 
 create or replace function public._reconcile_ambiguous_bulk_operation_core(
   p_op_key text, p_expected_revision bigint, p_reason text, p_actor text)

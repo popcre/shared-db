@@ -53,6 +53,9 @@ begin
     'live', jsonb_build_object('status','running','state_revision',3,'run_id','r6',
       'updated_at', now() - interval '3 hours',
       'external_job', jsonb_build_object('phase','pending','provider_batch_id','b3')),
+    'stopped_lost', jsonb_build_object('status','interrupted','interruption_reason_code','user_stop',
+      'state_revision',3,'run_id','r8','updated_at', now() - interval '9 days',
+      'external_job', jsonb_build_object('phase','ambiguous_submission')),
     'stopped', jsonb_build_object('status','interrupted','interruption_reason_code','user_stop',
       'state_revision',3,'run_id','r7','updated_at', now() - interval '9 days',
       'external_job', jsonb_build_object('phase','pending','provider_batch_id','b4'))
@@ -133,7 +136,7 @@ begin
     raise exception 'sweep left a stopped op held: %', v;
   end if;
   if not (v -> 'recent' ? 'external_job') or not (v -> 'live' ? 'external_job')
-     or not (v -> 'stopped' ? 'external_job') then
+     or not (v -> 'stopped' ? 'external_job') or not (v -> 'stopped_lost' ? 'external_job') then
     raise exception 'sweep released a job it must leave alone';
   end if;
 end;
@@ -141,9 +144,13 @@ $sweep$;
 
 do $audit$
 begin
+  if exists (select 1 from public.bulk_operation_runs
+              where operation in ('proven','lost') and run_id like '%:reconciled-ambiguous:%') then
+    raise exception 'automatic resume recorded as a terminal run';
+  end if;
   if (select count(*) from public.bulk_operation_runs
-       where reason_code = 'reconciled_ambiguous' and operation in ('proven','lost','swept','dead')
-         and run_id like '%:reconciled-ambiguous:%') <> 5 then
+       where reason_code = 'reconciled_ambiguous' and operation in ('swept','dead') and status = 'failed'
+         and run_id like '%:reconciled-ambiguous:%') <> 2 then
     raise exception 'audit rows missing';
   end if;
 end;

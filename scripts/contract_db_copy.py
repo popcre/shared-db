@@ -45,6 +45,9 @@ CONTEXT = (
 ARCHIVE = "data.tar.zst"
 DATA_DIR = "/var/lib/postgresql/data"
 MAX_KEYS = 10  # GitHub refuses a cache lookup with more keys than this.
+# A copy keeps the clock it was made with: rows stamped now(), and Supabase's daily
+# realtime.messages partitions, which reach three days ahead. Main remakes it many times a day.
+MAX_AGE_SECONDS = 12 * 60 * 60
 APPLIED, FAILED, FAILED_PASS2, SKIPPED = (
     "applied-migrations.txt", "failed-migrations.txt", "failed-migrations-pass2.txt",
     "skipped-retired-unit6.txt")
@@ -81,6 +84,8 @@ def refuse(manifest, kind: str, root: Path, copy: Path) -> str | None:
         context, migrations = tree(root)
         if manifest["kind"] != kind:
             return "it is the other kind of copy"
+        if not -300 <= time.time() - manifest["made"] <= MAX_AGE_SECONDS:
+            return "it is more than 12 hours old"
         if manifest["context"] != context:
             return "a file that shaped it differs here"
         copied = manifest["migrations"]
@@ -212,7 +217,7 @@ def save(kind: str, root: Path, temp: Path) -> None:
     if kind == "A":
         pause_timers()
     context, migrations = tree(root)
-    manifest = {"kind": kind, "context": context, "migrations": migrations,
+    manifest = {"kind": kind, "made": int(time.time()), "context": context, "migrations": migrations,
                 "files": {n: sha((copy / n).read_bytes()) for n in [ARCHIVE, *names]}}
     (copy / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     why = refuse(manifest, kind, root, copy)
@@ -253,7 +258,10 @@ def main(argv: list[str]) -> None:
     elif command == "keys":
         exact, *older = candidates(root)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-            out.write(f"exact={exact}\nolder<<END_KEYS\n" + "".join(f"contract-db-A-{k}\n" for k in older) + "END_KEYS\n")
+            # Saved under a day, so an unchanged migration list still gets a fresh copy daily.
+            # Looked up without it: GitHub then returns the newest copy whose key starts that way.
+            out.write(f"exact={exact}-\nday={time.strftime('%Y%m%d', time.gmtime())}\nolder<<END_KEYS\n"
+                      + "".join(f"contract-db-A-{k}-\n" for k in older) + "END_KEYS\n")
     elif command == "pause-timers":
         pause_timers()
     elif command in ("save", "restore") and kind in ("A", "B"):

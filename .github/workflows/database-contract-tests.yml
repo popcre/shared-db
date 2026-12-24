@@ -573,7 +573,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/db-copy-A
-          key: contract-db-A-${{ steps.keys.outputs.exact }}
+          key: contract-db-A-${{ steps.keys.outputs.exact }}${{ steps.keys.outputs.day }}
 
       # THE CAPTURED PRE-ADOPTION BASELINE (issue #754)
       # -----------------------------------------------
@@ -798,7 +798,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/db-copy-B
-          key: contract-db-B-${{ steps.keys.outputs.exact }}
+          key: contract-db-B-${{ steps.keys.outputs.exact }}${{ steps.keys.outputs.day }}
 
       # #6574 follow-up: the 2026-11-17 reissues (20261117020001, 20261117120000,
       # 20261118020001) failed BOTH replay passes here before merge, but those

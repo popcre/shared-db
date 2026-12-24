@@ -1,7 +1,7 @@
 begin;
 
 -- u2giants/popdam3#185: a new popcre.com-domain sign-in gets app_access 'dam'; an outside
--- email gets only 'crm'. Runs the real triggers on auth.users, rolled back. Provider azure
+-- email gets neither 'crm' nor 'dam'. Runs the real triggers on auth.users, rolled back. Provider azure
 -- (company SSO, the real employee path) passes the invitation gate in public.handle_new_user().
 do $$
 declare
@@ -51,8 +51,12 @@ begin
     raise exception 'non-employee user was granted dam access';
   end if;
   if not exists (select 1 from app.app_access a join app.profile p on p.id = a.profile_id
-                 where p.auth_user_id = v_out and a.app = 'crm') then
+                 where p.auth_user_id = v_emp and a.app = 'crm') then
     raise exception 'crm grant regressed';
+  end if;
+  if exists (select 1 from app.app_access a join app.profile p on p.id = a.profile_id
+             where p.auth_user_id = v_out and a.app = 'crm') then
+    raise exception 'non-employee user was granted crm access';
   end if;
   if exists (select 1 from app.app_access a join app.profile p on p.id = a.profile_id
              where p.auth_user_id = v_multi and a.app = 'dam') then

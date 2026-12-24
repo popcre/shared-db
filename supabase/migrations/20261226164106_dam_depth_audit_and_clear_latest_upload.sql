@@ -18,7 +18,7 @@ declare
   v_key text;
   v_old_depth text;
   v_new_depth text;
-  v_copied boolean := false;
+  v_context text;
 begin
   if tg_op = 'INSERT' then
     insert into public.style_tracker_audit_log (
@@ -64,23 +64,21 @@ begin
   end if;
 
   -- A Depth choice lives in its own column, not row_data. The transfer function
-  -- clears it once the linked DesignFlow item holds the same Depth; that clear is
-  -- marked so the history does not read as someone removing the Depth.
+  -- clears it once the linked DesignFlow item holds the same Depth; only a clear made
+  -- by that function (read from the call stack) is marked, so the history does not
+  -- read as someone removing the Depth.
   if old.staged_product_depth_id is distinct from new.staged_product_depth_id then
     select d.label into v_old_depth from core.product_depth d where d.id = old.staged_product_depth_id;
     select d.label into v_new_depth from core.product_depth d where d.id = new.staged_product_depth_id;
-    if new.staged_product_depth_id is null then
-      v_copied := exists (
-        select 1 from public.get_style_tracker_item_depth(array[new.id]) i
-        where lower(btrim(i.designflow_depth)) = lower(btrim(v_old_depth)));
-    end if;
+    get diagnostics v_context = pg_context;
     insert into public.style_tracker_audit_log (
       event_type, style_tracker_row_id, source_sheet, source_row_number,
       field_key, column_letter, old_value, new_value, metadata, changed_by
     ) values (
       'cell_update', new.id, new.source_sheet, new.source_row_number,
       'product_depth', 'DEPTH', to_jsonb(v_old_depth), to_jsonb(v_new_depth),
-      jsonb_build_object('tracker_type', new.tracker_type, 'copied_to_designflow', v_copied), auth.uid()
+      jsonb_build_object('tracker_type', new.tracker_type, 'copied_to_designflow',
+        new.staged_product_depth_id is null and strpos(v_context, 'transfer_style_tracker_staged_depth(') > 0), auth.uid()
     );
   end if;
 

@@ -44,5 +44,5 @@ Estimate, not measured: at 10,000 entries the import's batches still leave rough
 a day, above the plan's 30 GB target. Plan step 6 (send each import batch as one
 parameter) is therefore likely to be needed as well.
 
-[index-usage-before-restart.csv](index-usage-before-restart.csv) holds the usage
+[run1/indexes.csv](run1/indexes.csv) holds the usage
 counters of all 2,909 indexes, for the unused-index reviews.

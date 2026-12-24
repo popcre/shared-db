@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fixed #5609 control-plane capacity increase (40000) with controlled Postgres restart."""
+"""Fixed #8154 statement-store capacity (10000) plus spill logging, with one controlled Postgres restart."""
 import argparse
 import ast
 from datetime import datetime, timezone
@@ -23,7 +23,11 @@ REF_MODULE = 'scripts/shared_db_live_proof.py'
 ADAPTER = 'scripts/pgss-restart-exclusive.mjs'
 OPERATION = 'pg-stat-statements-capacity-restart/v1'
 SETTING = 'pg_stat_statements.max'
-DESIRED = 40000
+DESIRED = 10000
+PRE_EFFECTIVE = (5000, 10000, 40000)
+WORK_ISSUE = 8154
+# Set in the same request so spill logging needs no second restart.
+EXTRA_SETTINGS = {'log_temp_files': '64MB'}
 ALLOWED_MODES = ('preview_only', 'preview_and_production')
 WINDOW_TZ = 'America/New_York'
 CANDIDATE_NAMES = (
@@ -47,7 +51,7 @@ CONFIG_KEYS = frozenset(
 CATALOG_KEYS = {
     'execution_role', 'session_role', 'database', 'read_only', 'role_super',
     'role_bypassrls', 'context', 'effective', 'pending_restart', 'postmaster',
-    'database_reset', 'statement_reset', 'dealloc', 'indexes',
+    'database_reset', 'statement_reset', 'dealloc', 'indexes', 'extra_settings',
 }
 INDEX_KEYS = {'schema', 'index', 'index_oid', 'table_oid', 'definition_md5', 'valid', 'ready'}
 SQL = """select current_user as execution_role, session_user as session_role,
@@ -65,7 +69,8 @@ SQL = """select current_user as execution_role, session_user as session_role,
    order by c.relname)
   from pg_index i join pg_class c on c.oid=i.indexrelid
   join pg_namespace n on n.oid=c.relnamespace
-  where n.nspname='public' and c.relname in ('idx_assets_tags')) as indexes
+  where n.nspname='public' and c.relname in ('idx_assets_tags')) as indexes,
+ jsonb_build_object('log_temp_files',current_setting('log_temp_files')) as extra_settings
  from pg_settings s where s.name='pg_stat_statements.max'"""
 
 
@@ -139,7 +144,7 @@ def load_plan(root=ROOT):
         set(plan)
         == {
             'schema_version', 'operation', 'work_issue', 'owner', 'necessity', 'retirement',
-            'source_pr', 'setting', 'desired', 'restart_database', 'allowed_modes',
+            'source_pr', 'setting', 'desired', 'extra_settings', 'restart_database', 'allowed_modes',
             'expected_pre_effective', 'maintenance_window_tz', 'production_candidates',
         },
         'plan shape refused',
@@ -149,13 +154,14 @@ def load_plan(root=ROOT):
         and plan['schema_version'] == 1
         and plan['operation'] == OPERATION
         and type(plan['work_issue']) is int
-        and plan['work_issue'] == 5609
+        and plan['work_issue'] == WORK_ISSUE
         and plan['setting'] == SETTING
         and type(plan['desired']) is int
         and plan['desired'] == DESIRED
+        and plan['extra_settings'] == EXTRA_SETTINGS
         and plan['restart_database'] is True
         and plan['allowed_modes'] == list(ALLOWED_MODES)
-        and plan['expected_pre_effective'] == [5000, 40000]
+        and plan['expected_pre_effective'] == list(PRE_EFFECTIVE)
         and plan['maintenance_window_tz'] == WINDOW_TZ,
         'fixed operation refused',
     )
@@ -228,6 +234,7 @@ class API:
             require(
                 type(payload) is dict
                 and payload.get(SETTING) == DESIRED
+                and all(payload.get(k) == v for k, v in EXTRA_SETTINGS.items())
                 and payload.get('restart_database') is True
                 and set(payload) <= CONFIG_KEYS | {'restart_database'},
                 'capacity-restart body refused',
@@ -274,7 +281,7 @@ def validate_config(value):
         'config value refused',
     )
     require(
-        SETTING not in value or (type(value[SETTING]) is int and value[SETTING] in (5000, DESIRED)),
+        SETTING not in value or (type(value[SETTING]) is int and value[SETTING] in PRE_EFFECTIVE),
         'stored capacity refused',
     )
     return value
@@ -296,11 +303,17 @@ def validate_catalog(rows, plan, target):
     )
     require(
         row['context'] == 'postmaster'
-        and row['effective'] in ('5000', '40000')
+        and row['effective'] in tuple(str(x) for x in PRE_EFFECTIVE)
         and type(row['pending_restart']) is bool
         and type(row['dealloc']) is int
         and row['dealloc'] >= 0,
         'runtime capacity refused',
+    )
+    require(
+        type(row['extra_settings']) is dict
+        and set(row['extra_settings']) == set(EXTRA_SETTINGS)
+        and all(type(v) is str for v in row['extra_settings'].values()),
+        'runtime settings refused',
     )
     require(
         type(row['postmaster']) is str
@@ -349,7 +362,7 @@ def context(env, root=ROOT):
     require(
         re.fullmatch('[0-9a-f]{40}', sha)
         and env.get('EXPECTED_HEAD') == sha
-        and env.get('WORK_ISSUE') == '5609'
+        and env.get('WORK_ISSUE') == str(WORK_ISSUE)
         and mode in ALLOWED_MODES,
         'source binding refused',
     )
@@ -387,7 +400,7 @@ def validate_preview(receipt, binding, preview_ref):
     expected_keys = set(binding) | {
         'schema_version', 'operation', 'work_issue', 'target', 'target_sha256',
         'restart_database', 'succeeded', 'changed', 'restarted', 'stored_capacity',
-        'effective_capacity', 'pending_restart', 'dealloc', 'before_sha256',
+        'effective_capacity', 'extra_settings', 'pending_restart', 'dealloc', 'before_sha256',
         'after_sha256', 'postmaster_before_sha256', 'postmaster_after_sha256',
         'reset_sha256', 'indexes_sha256',
     }
@@ -396,13 +409,14 @@ def validate_preview(receipt, binding, preview_ref):
         all(receipt[k] == v for k, v in binding.items())
         and receipt['schema_version'] == 1
         and receipt['operation'] == OPERATION
-        and receipt['work_issue'] == 5609
+        and receipt['work_issue'] == WORK_ISSUE
         and receipt['target'] == 'preview'
         and receipt['target_sha256'] == digest(preview_ref)
         and receipt['restart_database'] is True
         and receipt['succeeded'] is True
         and receipt['stored_capacity'] == DESIRED
         and receipt['effective_capacity'] == DESIRED
+        and receipt['extra_settings'] == EXTRA_SETTINGS
         and receipt['pending_restart'] is False
         and type(receipt['changed']) is bool
         and type(receipt['restarted']) is bool
@@ -439,6 +453,7 @@ def wait_for_effective_restart(
             last_catalog = later
             if (
                 int(later['effective']) == DESIRED
+                and later['extra_settings'] == EXTRA_SETTINGS
                 and later['pending_restart'] is False
                 and later['postmaster'] != before_postmaster
             ):
@@ -455,6 +470,15 @@ def wait_for_effective_restart(
         sleep_fn(poll_interval_s)
 
 
+def unrelated(config):
+    """Every override this route must leave exactly as it found it."""
+    return {k: v for k, v in config.items() if k != SETTING and k not in EXTRA_SETTINGS}
+
+
+def holds_target(config):
+    return config.get(SETTING) == DESIRED and all(config.get(k) == v for k, v in EXTRA_SETTINGS.items())
+
+
 def apply_capacity_restart(
     api, plan, target, fence, *, poll_timeout_s=300, poll_interval_s=5,
     sleep_fn=time.sleep, monotonic_fn=time.monotonic,
@@ -462,13 +486,10 @@ def apply_capacity_restart(
     before = validate_config(api.call('GET', 'config'))
     catalog = validate_catalog(api.call('POST', 'catalog', {'query': SQL, 'read_only': True}), plan, target)
     pre_effective = int(catalog['effective'])
-    require(
-        before.get(SETTING, pre_effective) >= pre_effective and DESIRED >= pre_effective,
-        'capacity decrease refused',
-    )
     needs_apply = (
-        before.get(SETTING) != DESIRED
+        not holds_target(before)
         or pre_effective != DESIRED
+        or catalog['extra_settings'] != EXTRA_SETTINGS
         or catalog['pending_restart'] is True
     )
     restarted = False
@@ -486,12 +507,10 @@ def apply_capacity_restart(
             require(type(identity) is dict and identity.get('id') == api.ref, 'point-of-use target identity refused')
         latest = validate_config(api.call('GET', 'config'))
         require(latest == before, 'concurrent config change refused')
-        payload = dict(latest, **{SETTING: DESIRED, 'restart_database': True})
+        payload = dict(latest, **{**EXTRA_SETTINGS, SETTING: DESIRED, 'restart_database': True})
         returned = validate_config(api.call('PUT', 'config', payload))
         require(
-            returned.get(SETTING) == DESIRED
-            and {k: v for k, v in before.items() if k != SETTING}
-            == {k: v for k, v in returned.items() if k != SETTING},
+            holds_target(returned) and unrelated(before) == unrelated(returned),
             'returned overrides changed unexpectedly',
         )
         later = wait_for_effective_restart(
@@ -503,14 +522,14 @@ def apply_capacity_restart(
     else:
         later = validate_catalog(api.call('POST', 'catalog', {'query': SQL, 'read_only': True}), plan, target)
         require(
-            int(later['effective']) == DESIRED and later['pending_restart'] is False,
+            int(later['effective']) == DESIRED
+            and later['extra_settings'] == EXTRA_SETTINGS
+            and later['pending_restart'] is False,
             'idempotent capacity verification refused',
         )
     after = validate_config(api.call('GET', 'config'))
     require(
-        after.get(SETTING) == DESIRED
-        and {k: v for k, v in before.items() if k != SETTING}
-        == {k: v for k, v in after.items() if k != SETTING},
+        holds_target(after) and unrelated(before) == unrelated(after),
         'stored overrides changed unexpectedly',
     )
     require(later['indexes'] == catalog['indexes'], 'protected index identities changed across restart')
@@ -519,6 +538,7 @@ def apply_capacity_restart(
         'restarted': restarted,
         'stored_capacity': DESIRED,
         'effective_capacity': int(later['effective']),
+        'extra_settings': later['extra_settings'],
         'pending_restart': later['pending_restart'],
         'dealloc': later['dealloc'],
         'before_sha256': digest(before),
@@ -568,7 +588,7 @@ def run(
         binding,
         schema_version=1,
         operation=OPERATION,
-        work_issue=5609,
+        work_issue=WORK_ISSUE,
         target=target,
         target_sha256=digest(ref),
         restart_database=True,
@@ -607,7 +627,7 @@ def main():
 
         fence()
         run(args.target, args.mode, args.output, args.preview_receipt, fence=fence)
-        print('Fixed capacity increase and controlled restart verified at effective 40000.')
+        print(f'Fixed statement capacity and controlled restart verified at effective {DESIRED}.')
         return 0
     except Exception as error:
         print(

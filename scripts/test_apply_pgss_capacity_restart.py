@@ -26,7 +26,7 @@ def make_env(mode='preview_only'):
         'GITHUB_REF': 'refs/heads/main',
         'GITHUB_SHA': SHA,
         'EXPECTED_HEAD': SHA,
-        'WORK_ISSUE': '5609',
+        'WORK_ISSUE': '8154',
         'MODE': mode,
         'GITHUB_RUN_ID': '9001',
         'GITHUB_RUN_ATTEMPT': '1',
@@ -36,7 +36,7 @@ def make_env(mode='preview_only'):
     }
 
 
-def make_catalog(effective='5000', pending_restart=False, postmaster='2026-11-06 11:20:19-05', dealloc=113, indexes=None):
+def make_catalog(effective='40000', pending_restart=False, postmaster='2026-11-06 11:20:19-05', dealloc=113, indexes=None, log_temp_files=None):
     default_indexes = [
         dict(item, valid=True, ready=True) for item in PLAN['production_candidates']
     ]
@@ -55,6 +55,7 @@ def make_catalog(effective='5000', pending_restart=False, postmaster='2026-11-06
         'statement_reset': postmaster,
         'dealloc': dealloc,
         'indexes': default_indexes if indexes is None else indexes,
+        'extra_settings': {'log_temp_files': log_temp_files or ('64MB' if effective == '10000' else '-1')},
     }]
 
 
@@ -87,6 +88,7 @@ class FakeAPI:
             mod.require(
                 type(payload) is dict
                 and payload.get(mod.SETTING) == mod.DESIRED
+                and payload.get('log_temp_files') == '64MB'
                 and payload.get('restart_database') is True
                 and set(payload) <= mod.CONFIG_KEYS | {'restart_database'},
                 'capacity-restart body refused',
@@ -136,10 +138,10 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
             'tok',
             initial_config={'statement_timeout': '60s'},
             catalog_sequence=[
-                make_catalog(effective='5000', pending_restart=False, postmaster='2026-08-18 16:04:35-04', dealloc=2),
+                make_catalog(effective='40000', pending_restart=False, postmaster='2026-08-18 16:04:35-04', dealloc=2),
                 mod.Refused('vendor request refused; no response contents disclosed'),
                 mod.Refused('vendor status refused'),
-                make_catalog(effective='40000', pending_restart=False, postmaster='2026-11-21 21:20:00-05', dealloc=0),
+                make_catalog(effective='10000', pending_restart=False, postmaster='2026-11-21 21:20:00-05', dealloc=0),
             ],
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -153,15 +155,15 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
             self.assertTrue(receipt['succeeded'])
             self.assertTrue(receipt['changed'])
             self.assertTrue(receipt['restarted'])
-            self.assertEqual(receipt['stored_capacity'], 40000)
-            self.assertEqual(receipt['effective_capacity'], 40000)
+            self.assertEqual(receipt['stored_capacity'], 10000)
+            self.assertEqual(receipt['effective_capacity'], 10000)
             self.assertFalse(receipt['pending_restart'])
             self.assertEqual(receipt['dealloc'], 0)
             self.assertNotEqual(receipt['postmaster_before_sha256'], receipt['postmaster_after_sha256'])
             # Exact merged PUT payload
             self.assertEqual(
                 api.put_payloads,
-                [{'statement_timeout': '60s', 'pg_stat_statements.max': 40000, 'restart_database': True}],
+                [{'statement_timeout': '60s', 'pg_stat_statements.max': 10000, 'log_temp_files': '64MB', 'restart_database': True}],
             )
             self.assertEqual(clock.t, 10.0)
 
@@ -174,16 +176,16 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
             PREVIEW_REF, 'tok',
             initial_config={},
             catalog_sequence=[
-                make_catalog(effective='5000', postmaster='2026-08-18 16:04:35-04', dealloc=1),
-                make_catalog(effective='40000', postmaster='2026-11-21 21:30:10-05', dealloc=0),
+                make_catalog(effective='40000', postmaster='2026-08-18 16:04:35-04', dealloc=1),
+                make_catalog(effective='10000', postmaster='2026-11-21 21:30:10-05', dealloc=0),
             ],
         )
         prod_api = FakeAPI(
             PROD_REF, 'tok',
             initial_config={'max_connections': 100},
             catalog_sequence=[
-                make_catalog(effective='5000', postmaster='2026-11-06 11:20:19-05', dealloc=113),
-                make_catalog(effective='40000', postmaster='2026-11-21 21:31:05-05', dealloc=0),
+                make_catalog(effective='40000', postmaster='2026-11-06 11:20:19-05', dealloc=113),
+                make_catalog(effective='10000', postmaster='2026-11-21 21:31:05-05', dealloc=0),
             ],
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -218,19 +220,19 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
                 sleep_fn=clock.sleep, monotonic_fn=clock.monotonic,
             )
             self.assertTrue(receipt['succeeded'])
-            self.assertEqual(receipt['effective_capacity'], 40000)
+            self.assertEqual(receipt['effective_capacity'], 10000)
             self.assertEqual(
                 prod_api.put_payloads,
-                [{'max_connections': 100, 'pg_stat_statements.max': 40000, 'restart_database': True}],
+                [{'max_connections': 100, 'pg_stat_statements.max': 10000, 'log_temp_files': '64MB', 'restart_database': True}],
             )
 
-    def test_idempotent_noop_when_already_effective_40000(self):
+    def test_idempotent_noop_when_already_effective_10000(self):
         api = FakeAPI(
             PREVIEW_REF, 'tok',
-            initial_config={'pg_stat_statements.max': 40000},
+            initial_config={'pg_stat_statements.max': 10000, 'log_temp_files': '64MB'},
             catalog_sequence=[
-                make_catalog(effective='40000', pending_restart=False, postmaster='2026-11-21 21:20:00-05', dealloc=0),
-                make_catalog(effective='40000', pending_restart=False, postmaster='2026-11-21 21:20:00-05', dealloc=0),
+                make_catalog(effective='10000', pending_restart=False, postmaster='2026-11-21 21:20:00-05', dealloc=0),
+                make_catalog(effective='10000', pending_restart=False, postmaster='2026-11-21 21:20:00-05', dealloc=0),
             ],
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -247,7 +249,7 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
             PREVIEW_REF, 'tok',
             initial_config={'statement_timeout': '60s'},
             concurrent_config={'statement_timeout': '120s'},
-            catalog_sequence=[make_catalog(effective='5000')],
+            catalog_sequence=[make_catalog(effective='40000')],
         )
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(mod.Refused, 'concurrent config change'):
@@ -263,10 +265,10 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
             PREVIEW_REF, 'tok',
             initial_config={},
             catalog_sequence=[
-                make_catalog(effective='5000', postmaster=stale_postmaster),
-                make_catalog(effective='5000', pending_restart=True, postmaster=stale_postmaster),
-                make_catalog(effective='5000', pending_restart=True, postmaster=stale_postmaster),
-                make_catalog(effective='5000', pending_restart=True, postmaster=stale_postmaster),
+                make_catalog(effective='40000', postmaster=stale_postmaster),
+                make_catalog(effective='40000', pending_restart=True, postmaster=stale_postmaster),
+                make_catalog(effective='40000', pending_restart=True, postmaster=stale_postmaster),
+                make_catalog(effective='40000', pending_restart=True, postmaster=stale_postmaster),
             ],
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -284,14 +286,14 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
         prod_api = FakeAPI(
             PROD_REF, 'tok',
             initial_config={},
-            catalog_sequence=[make_catalog(effective='5000', indexes=bad_indexes)],
+            catalog_sequence=[make_catalog(effective='40000', indexes=bad_indexes)],
         )
         prev_api = FakeAPI(
             PREVIEW_REF, 'tok',
-            initial_config={'pg_stat_statements.max': 40000},
+            initial_config={'pg_stat_statements.max': 10000, 'log_temp_files': '64MB'},
             catalog_sequence=[
-                make_catalog(effective='40000', postmaster='2026-11-21 21:20:00-05', dealloc=0),
-                make_catalog(effective='40000', postmaster='2026-11-21 21:20:00-05', dealloc=0),
+                make_catalog(effective='10000', postmaster='2026-11-21 21:20:00-05', dealloc=0),
+                make_catalog(effective='10000', postmaster='2026-11-21 21:20:00-05', dealloc=0),
             ],
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -329,18 +331,18 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
             def open(self, req, timeout=25):
                 seen.append((req.get_method(), req.full_url, req.get_header('User-agent')))
                 if req.get_method() == 'POST':
-                    return FakeResp(201, make_catalog(effective='5000'))
+                    return FakeResp(201, make_catalog(effective='40000'))
                 if req.get_method() == 'PUT':
-                    return FakeResp(201, {'pg_stat_statements.max': 40000})
+                    return FakeResp(201, {'pg_stat_statements.max': 10000, 'log_temp_files': '64MB'})
                 if req.full_url.endswith('/branches'):
                     return FakeResp(200, [{'project_ref': PREVIEW_REF}])
                 return FakeResp(200, {})
 
         api = mod.API(PREVIEW_REF, 'tok', parent_ref=PROD_REF, transport=FakeTransport())
         rows = api.call('POST', 'catalog', {'query': mod.SQL, 'read_only': True})
-        self.assertEqual(rows[0]['effective'], '5000')
-        updated = api.call('PUT', 'config', {'pg_stat_statements.max': 40000, 'restart_database': True})
-        self.assertEqual(updated['pg_stat_statements.max'], 40000)
+        self.assertEqual(rows[0]['effective'], '40000')
+        updated = api.call('PUT', 'config', {'pg_stat_statements.max': 10000, 'log_temp_files': '64MB', 'restart_database': True})
+        self.assertEqual(updated['pg_stat_statements.max'], 10000)
         branches = api.call('GET', 'branches')
         self.assertEqual(branches[0]['project_ref'], PREVIEW_REF)
         self.assertTrue(all(ua == 'shared-db-pgss-capacity-restart/1.0' for _, _, ua in seen))
@@ -362,7 +364,7 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
             api = FakeAPI(
                 PREVIEW_REF, 'tok',
                 initial_config={'statement_timeout': '60s'},
-                catalog_sequence=[make_catalog(effective='5000')],
+                catalog_sequence=[make_catalog(effective='40000')],
                 **kwargs,
             )
             with self.assertRaisesRegex(mod.Refused, 'point-of-use preview branch identity refused'):
@@ -389,12 +391,12 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
         configs = {PREVIEW_REF: {}, PROD_REF: {'max_connections': 100}}
         catalogs = {
             PREVIEW_REF: [
-                make_catalog(effective='5000', postmaster='2026-08-18 16:04:35-04', dealloc=1),
-                make_catalog(effective='40000', postmaster='2026-11-21 21:30:10-05', dealloc=0),
+                make_catalog(effective='40000', postmaster='2026-08-18 16:04:35-04', dealloc=1),
+                make_catalog(effective='10000', postmaster='2026-11-21 21:30:10-05', dealloc=0),
             ],
             PROD_REF: [
-                make_catalog(effective='5000', postmaster='2026-11-06 11:20:19-05', dealloc=113),
-                make_catalog(effective='40000', postmaster='2026-11-21 21:31:05-05', dealloc=0),
+                make_catalog(effective='40000', postmaster='2026-11-06 11:20:19-05', dealloc=113),
+                make_catalog(effective='10000', postmaster='2026-11-21 21:31:05-05', dealloc=0),
             ],
         }
         seen_urls = []
@@ -451,6 +453,84 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
         self.assertIn(('GET', f'https://api.supabase.com/v1/projects/{PROD_REF}/branches'), seen_urls)
         self.assertNotIn(('GET', f'https://api.supabase.com/v1/projects/{PREVIEW_REF}'), seen_urls)
         self.assertIn(('GET', f'https://api.supabase.com/v1/projects/{PROD_REF}'), seen_urls)
+
+    def test_restart_route_accepts_only_the_configured_target(self):
+        """restart route accepts only the configured target"""
+        self.assertEqual((PLAN['desired'], mod.DESIRED), (10000, 10000))
+        text = (ROOT / mod.PLAN).read_text(encoding='utf-8')
+        for old, new in (
+            ('"desired": 10000', '"desired": 40000'),
+            ('"desired": 10000', '"desired": 5000'),
+            ('"64MB"', '"0"'),
+            ('"work_issue": 8154', '"work_issue": 5609'),
+        ):
+            self.assertIn(old, text)
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / 'config').mkdir()
+                (Path(tmp) / mod.PLAN).write_text(text.replace(old, new), encoding='utf-8')
+                with self.assertRaisesRegex(mod.Refused, 'fixed operation refused'):
+                    mod.load_plan(Path(tmp))
+        transport = mock.Mock()
+        api = mod.API(PREVIEW_REF, 'tok', transport=transport)
+        good = {'pg_stat_statements.max': 10000, 'log_temp_files': '64MB', 'restart_database': True}
+        for bad in ({'pg_stat_statements.max': 40000}, {'log_temp_files': '-1'}, {'restart_database': False}):
+            with self.assertRaisesRegex(mod.Refused, 'capacity-restart body refused'):
+                api.call('PUT', 'config', dict(good, **bad))
+        transport.open.assert_not_called()
+
+    def test_restart_route_refuses_to_run_outside_the_new_york_window(self):
+        """restart route refuses to run outside the New York window"""
+        ny = ZoneInfo('America/New_York')
+        factory = mock.Mock()
+        for when in (datetime(2026, 12, 25, 17, 59, tzinfo=ny), datetime(2026, 12, 27, 5, 0, tzinfo=ny)):
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaisesRegex(mod.Refused, 'outside NY maintenance window'):
+                    mod.run(
+                        'production', 'preview_and_production', Path(tmp) / 'p.json',
+                        preview_receipt=Path(tmp) / 'unread.json', env=make_env('preview_and_production'),
+                        root=ROOT, api_factory=factory, fence=lambda: None, now_utc=when,
+                    )
+        factory.assert_not_called()
+
+    def test_restart_route_preserves_unrelated_database_settings(self):
+        """restart route preserves unrelated database settings"""
+        unrelated = {'max_connections': 100, 'statement_timeout': '60s', 'log_lock_waits': True}
+        target = {'pg_stat_statements.max': 10000, 'log_temp_files': '64MB'}
+
+        def steps():
+            return [make_catalog(effective='40000', postmaster='a'), make_catalog(effective='10000', postmaster='b')]
+
+        api = FakeAPI(
+            PROD_REF, 'tok', catalog_sequence=steps(),
+            initial_config=dict(unrelated, **{'pg_stat_statements.max': 40000}),
+        )
+        mod.apply_capacity_restart(api, PLAN, 'production', lambda: None)
+        self.assertEqual(api.put_payloads, [dict(unrelated, **target, restart_database=True)])
+        self.assertEqual(api.config, dict(unrelated, **target))
+
+        class DropsOne(FakeAPI):
+            def call(self, method, kind, payload=None):
+                result = super().call(method, kind, payload)
+                if method == 'PUT':
+                    result.pop('max_connections')
+                return result
+
+        lossy = DropsOne(PROD_REF, 'tok', initial_config=unrelated, catalog_sequence=steps())
+        with self.assertRaisesRegex(mod.Refused, 'returned overrides changed unexpectedly'):
+            mod.apply_capacity_restart(lossy, PLAN, 'production', lambda: None)
+
+    def test_restart_is_not_accepted_until_spill_logging_is_effective(self):
+        clock = FakeClock()
+        api = FakeAPI(PREVIEW_REF, 'tok', initial_config={}, catalog_sequence=[
+            make_catalog(effective='40000', postmaster='a'),
+            make_catalog(effective='10000', postmaster='b', log_temp_files='-1'),
+            make_catalog(effective='10000', postmaster='b', log_temp_files='-1'),
+        ])
+        with self.assertRaisesRegex(mod.Refused, 'verification timed out'):
+            mod.apply_capacity_restart(
+                api, PLAN, 'preview', lambda: None, poll_timeout_s=5, poll_interval_s=5,
+                sleep_fn=clock.sleep, monotonic_fn=clock.monotonic,
+            )
 
 
 if __name__ == '__main__':

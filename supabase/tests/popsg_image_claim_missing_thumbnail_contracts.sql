@@ -1,4 +1,4 @@
--- Contracts for 20261226164509_popsg_image_claim_skips_missing_thumbnails.sql (#8172).
+-- Contracts for 20261226164610_popsg_image_claim_skips_missing_thumbnails.sql (#8172).
 begin;
 
 insert into public.style_guide_files
@@ -12,6 +12,9 @@ select v.id::uuid, 'ZZ8172', 'TestLicensor/Claim/' || v.name || '.pdf', 'Claim',
     ('81720000-0000-4000-8000-000000000002', 'ready-two', 'https://example.invalid/2.jpg'),
     ('81720000-0000-4000-8000-000000000003', 'blank', ''),
     ('81720000-0000-4000-8000-000000000004', 'missing', null)) v(id, name, thumb);
+
+create temporary table zz8172_before on commit drop as
+select public.get_sg_search_embedding_status() as report;
 
 insert into public.style_guide_search_documents
   (style_guide_file_id, root_label, licensor_name, property_folder, style_guide_folder,
@@ -32,8 +35,19 @@ declare
   v_late constant uuid := '81720000-0000-4000-8000-000000000004';
   v_line text;
   v_plan text := '';
+  v_before jsonb := (select report from zz8172_before);
+  v_after jsonb;
 begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+
+  -- blank and missing thumbnails wait; they are not pending work
+  v_after := public.get_sg_search_embedding_status();
+  if (v_after->>'pending_documents')::bigint - (v_before->>'pending_documents')::bigint <> 2
+     or (v_after->>'waiting_for_thumbnail_documents')::bigint - (v_before->>'waiting_for_thumbnail_documents')::bigint <> 2
+     or (select h.pending from public.get_search_embedding_health() h where h.corpus = 'popsg')
+        is distinct from (v_after->>'pending_documents')::bigint then
+    raise exception 'blank and missing thumbnails must wait, not count as pending: % to %', v_before, v_after;
+  end if;
 
   -- blank thumbnail is not claimable (nor is a missing one)
   select coalesce(array_agg(c.style_guide_file_id), '{}') into v_a
@@ -61,7 +75,11 @@ begin
     raise exception 'late thumbnail becomes claimable: it was not claimed';
   end if;
 
-  -- the claim's document predicate matches the index predicate
+  -- the claim's document predicate can use the new index; the broader ones are
+  -- dropped (and rolled back) so that they cannot answer in its place
+  drop index public.idx_sg_search_documents_embedding_pending;
+  drop index public.idx_sg_search_documents_meter_pending;
+  drop index public.idx_sg_search_documents_claim_pending;
   set local enable_seqscan = off;
   set local enable_bitmapscan = off;
   for v_line in execute $q$explain (costs off)
@@ -70,8 +88,8 @@ begin
      order by d.document_updated_at, d.style_guide_file_id limit 1$q$ loop
     v_plan := v_plan || v_line || E'\n';
   end loop;
-  if v_plan like '%Sort%' then
-    raise exception 'claim predicate cannot walk an ordered index: %', v_plan;
+  if v_plan not like '%idx_sg_search_documents_image_claim%' or v_plan like '%Sort%' then
+    raise exception 'claim predicate cannot walk the new index in order: %', v_plan;
   end if;
 
   if has_function_privilege('anon', 'public.claim_sg_search_embedding_documents(integer,text,integer)', 'execute')

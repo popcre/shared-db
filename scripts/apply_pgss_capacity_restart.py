@@ -30,6 +30,8 @@ WORK_ISSUE = 8154
 EXTRA_SETTINGS = {'log_temp_files': '64MB'}
 ALLOWED_MODES = ('preview_only', 'preview_and_production')
 WINDOW_TZ = 'America/New_York'
+# One owner-approved exception (#8154): December 25, 2026, 2:30 to 3:00 AM New York. It expires by itself.
+ONE_TIME_WINDOW = (datetime(2026, 12, 25, 7, 30, tzinfo=timezone.utc), datetime(2026, 12, 25, 8, 0, tzinfo=timezone.utc))
 CANDIDATE_NAMES = (
     'idx_assets_tags',
 )
@@ -108,9 +110,11 @@ def safe_json(data):
 
 
 def is_in_ny_maintenance_window(now_utc=None):
-    """Authorized disruptive window: Friday 18:00 through Sunday 05:00 America/New_York."""
+    """Authorized disruptive window: Friday 18:00 through Sunday 05:00 America/New_York, or ONE_TIME_WINDOW."""
     instant = datetime.now(timezone.utc) if now_utc is None else now_utc
     require(instant.tzinfo is not None, 'naive timestamp refused')
+    if ONE_TIME_WINDOW[0] <= instant < ONE_TIME_WINDOW[1]:
+        return True
     ny = instant.astimezone(ZoneInfo(WINDOW_TZ))
     wd = ny.weekday()  # Mon=0 .. Fri=4, Sat=5, Sun=6
     if wd == 4:

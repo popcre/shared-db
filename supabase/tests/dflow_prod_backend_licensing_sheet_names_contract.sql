@@ -1,7 +1,7 @@
 -- Contract (popcre/designflow-backend#845): the live backend role can read id,
 -- itemheader_id_fk and attachments of dflow_prod."licensingStatus", writes only
--- attachments, and cannot add or remove entries. Wider reads are not asserted:
--- the replay database gives this role SELECT on the whole table, production does not.
+-- attachments, and cannot add or remove entries. Its other reads on this table
+-- belong to 20261225120302 and are not asserted here.
 do $contract$
 declare
   v_write text;

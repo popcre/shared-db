@@ -58,6 +58,13 @@ begin
       raise exception '#7835: CNXFA has gained % row(s) in %', v_count, v_ref.tbl;
     end if;
   end loop;
+  if not (
+    select count(*) = 1 and bool_and(source_system = 'coldlion' and source_table = 'vendors' and source_id = 'CNXFA')
+      from (select source_system, source_table, source_id
+              from core.factory_source_ref where factory_id = c_loser for update) refs
+  ) then
+    raise exception '#7835: CNXFA must have only its ColdLion vendor reference';
+  end if;
   if exists (select 1 from core.factory_approval where factory_id = c_loser and is_approved) then
     raise exception '#7835: CNXFA has gained an approval';
   end if;

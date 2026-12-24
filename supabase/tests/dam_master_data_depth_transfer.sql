@@ -238,6 +238,16 @@ begin
     raise exception 'Email fallback audit row has the wrong editor: % / %.', audit.username, audit.user_id_fk;
   end if;
 
+  -- A person clearing the Depth is a removal, even when DesignFlow already has that value.
+  update public.style_tracker_rows set staged_product_depth_id = depth_id where id = fallback_row;
+  update public.style_tracker_rows set staged_product_depth_id = null where id = fallback_row;
+  select count(*) into n from public.style_tracker_audit_log l
+  where l.style_tracker_row_id = fallback_row and l.column_letter = 'DEPTH' and l.new_value is null
+    and l.metadata -> 'copied_to_designflow' = 'false'::jsonb;
+  if n <> 1 then
+    raise exception 'A manual Depth clear was recorded as copied to DesignFlow.';
+  end if;
+
   if not has_function_privilege('authenticated', 'public.transfer_style_tracker_staged_depth(uuid[])', 'EXECUTE')
     or has_function_privilege('anon', 'public.transfer_style_tracker_staged_depth(uuid[])', 'EXECUTE')
     or not has_function_privilege('authenticated', 'public.get_style_tracker_item_depth(uuid[])', 'EXECUTE')

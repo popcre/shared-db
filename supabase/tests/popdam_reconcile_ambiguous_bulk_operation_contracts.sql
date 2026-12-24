@@ -92,7 +92,7 @@ begin
   if r ->> 'basis' is distinct from 'lost_retry' or op ? 'external_job'
      or op ->> 'cursor' is distinct from '4' or op ->> 'status' is distinct from 'interrupted'
      or op ->> 'interruption_reason_code' is distinct from 'lost_submission'
-     or (op ->> 'next_auto_resume_at')::timestamptz > now() or not op ? 'meta_tag_attempt' then
+     or (op ->> 'next_auto_resume_at')::timestamptz > now() or op ? 'meta_tag_attempt' then
     raise exception 'first loss state wrong: % %', r, op;
   end if;
 end;

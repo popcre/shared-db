@@ -6,9 +6,12 @@ import contextlib
 import io
 import json
 import re
+import shutil
+import subprocess
 import tempfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
 
 import contract_db_copy as copies
@@ -16,7 +19,7 @@ import contract_db_copy as copies
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class CopySelection(unittest.TestCase):
+class CopyFixture(unittest.TestCase):
     def setUp(self):
         held = tempfile.TemporaryDirectory()
         self.addCleanup(held.cleanup)
@@ -53,6 +56,8 @@ class CopySelection(unittest.TestCase):
     def manifest(self, kind):
         return json.loads((self.temp / f"db-copy-{kind}" / "manifest.json").read_text())
 
+
+class CopySelection(CopyFixture):
     def choose(self):
         self.said = io.StringIO()
         with contextlib.redirect_stdout(self.said):
@@ -138,13 +143,81 @@ class CopySelection(unittest.TestCase):
             (self.temp / f"db-copy-{kind}" / "manifest.json").unlink()
         self.assertEqual(self.choose(), "none")
 
-    def test_keys_find_the_parent_copy_and_stay_within_the_lookup_limit(self):
+    def test_lookups_find_the_parent_copy_and_stay_few(self):
         parent = copies.candidates(self.root)[0]
         for n in range(20):
             (self.migrations / f"202601020000{n:02}_new.sql").write_text(str(n))
             keys = copies.candidates(self.root)
-            self.assertLessEqual(len(keys), copies.MAX_KEYS)
-            self.assertEqual(parent in keys, n + 1 < copies.MAX_KEYS)
+            self.assertLessEqual(len(keys), copies.MAX_LOOKUPS)
+            self.assertEqual(parent in keys, n + 1 < copies.MAX_LOOKUPS)
+
+
+class CopyProvenance(CopyFixture):
+    """Only a copy GitHub says main's push run made."""
+
+    REPO = "popcre/shared-db"
+
+    def setUp(self):
+        super().setUp()
+        self.made = {"id": 7, "event": "push", "path": copies.WORKFLOW, "head_branch": "main",
+                     "repository": {"full_name": self.REPO}, "head_repository": {"full_name": self.REPO}}
+        self.artifacts, self.zips = {}, {}
+        for number, kind in enumerate("AB", 1):
+            packed = io.BytesIO()
+            with zipfile.ZipFile(packed, "w") as archive:
+                for path in (self.temp / f"db-copy-{kind}").iterdir():
+                    archive.write(path, path.name)
+            name = f"contract-db-{kind}-{copies.candidates(self.root)[0]}"
+            self.zips[number] = packed.getvalue()
+            self.artifacts[name] = {"id": number, "name": name, "expired": False,
+                                    "created_at": "2026-01-01T00:00:00Z",
+                                    "digest": "sha256:" + copies.sha(self.zips[number]),
+                                    "workflow_run": {"id": 7, "head_branch": "main"}}
+
+    def api(self, path):
+        if "/actions/runs/" in path:
+            return json.dumps(self.made).encode()
+        if path.endswith("/zip"):
+            return self.zips[int(path.split("/")[-2])]
+        found = self.artifacts.get(re.search(r"name=([^&]+)", path).group(1))
+        return json.dumps({"artifacts": [found] if found else []}).encode()
+
+    def choose(self):
+        for kind in "AB":
+            shutil.rmtree(self.temp / f"db-copy-{kind}", ignore_errors=True)
+        self.said = io.StringIO()
+        with contextlib.redirect_stdout(self.said):
+            return copies.choose(self.root, self.temp, self.REPO, self.api)
+
+    def test_copy_from_main_is_used(self):
+        self.assertEqual(self.choose(), "B")
+        (self.migrations / "20260101000006_new.sql").write_text("select 6;")
+        self.assertEqual(self.choose(), "A")
+
+    def test_perfect_copy_from_any_other_run_is_refused(self):
+        for field, value in (("event", "pull_request"), ("event", "workflow_dispatch"), ("head_branch", "claude/x"),
+                             ("path", ".github/workflows/other.yml"), ("id", 8),
+                             ("head_repository", {"full_name": "someone/shared-db"}), ("head_repository", None)):
+            with self.subTest(field=field, value=value):
+                honest, self.made = self.made, {**self.made, field: value}
+                self.assertEqual(self.choose(), "none")
+                self.made = honest
+        self.assertEqual(self.choose(), "B")
+
+    def test_branch_artifact_expired_artifact_or_wrong_bytes_are_refused(self):
+        for change in ({"workflow_run": {"id": 7, "head_branch": "claude/x"}}, {"workflow_run": None},
+                       {"expired": True}, {"digest": "sha256:" + "0" * 64}, {"digest": None}):
+            with self.subTest(change=change):
+                honest = self.artifacts
+                self.artifacts = {n: {**a, **change} for n, a in honest.items()}
+                self.assertEqual(self.choose(), "none")
+                self.artifacts = honest
+
+    def test_github_failure_means_the_full_rebuild(self):
+        def broken(path):
+            raise subprocess.CalledProcessError(1, "gh")
+        self.api = broken
+        self.assertEqual(self.choose(), "none")
 
 
 class WorkflowWiring(unittest.TestCase):
@@ -163,19 +236,19 @@ class WorkflowWiring(unittest.TestCase):
             self.assertTrue((ROOT / path).is_file(), path)
 
     def test_only_the_main_push_run_saves_and_it_never_reads(self):
-        saving = [n for n, s in self.steps.items()
-                  if "contract_db_copy.py save" in s or "actions/cache/save" in s or "pause-timers" in s]
-        reading = [n for n, s in self.steps.items() if "actions/cache/restore" in s]
-        self.assertEqual((len(saving), len(reading)), (5, 2))
+        saving = [n for n, s in self.steps.items() if "contract_db_copy.py save" in s
+                  or "steps.saveA.outputs.name" in s or "steps.saveB.outputs.name" in s or "pause-timers" in s]
+        self.assertEqual(len(saving), 5)
         for name in saving:
             self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", self.condition(name))
-        for name in saving:
+            self.assertIn("continue-on-error: true", self.steps[name])
             if "pause-timers" not in self.steps[name]:
                 self.assertRegex(self.condition(name), r"steps\.(pause|saveA|saveB)\.outcome == 'success'$")
-            self.assertIn("continue-on-error: true", self.steps[name])
-        for name in reading:
-            self.assertIn("(github.event_name == 'pull_request' || github.event_name == 'merge_group')",
-                          self.condition(name))
+        self.assertIn("USE_SAVED_COPY: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&",
+                      self.steps["Choose a saved copy, or the full rebuild"])
+
+    def test_no_copy_travels_through_the_cache_a_pull_request_can_write(self):
+        self.assertFalse([n for n, s in self.steps.items() if "actions/cache" in s])
 
     def test_pass_two_is_skipped_only_for_the_finished_copy(self):
         for name in ("Apply the captured pre-adoption baseline",

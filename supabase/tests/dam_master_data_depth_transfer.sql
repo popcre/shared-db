@@ -168,6 +168,16 @@ begin
     raise exception 'already_set must clear only the staged Depth.';
   end if;
 
+  -- The cell history says the Depth was copied, not removed (u2giants/popdam3#1858).
+  foreach case_name in array array['blank', 'zero', 'same'] loop
+    if (select count(*) from public.style_tracker_audit_log l
+        where l.style_tracker_row_id = (rows_by_case ->> case_name)::uuid and l.column_letter = 'DEPTH'
+          and l.old_value #>> '{}' = depth_label and l.changed_by = admin_user
+          and l.metadata -> 'copied_to_designflow' = 'true'::jsonb) <> 1 then
+      raise exception 'Case %: the transfer is missing from the Depth cell history.', case_name;
+    end if;
+  end loop;
+
   -- Conflict and unlinked: staged choice and item untouched.
   v_item := (items_by_case ->> 'conflict')::integer;
   if (select staged_product_depth_id from public.style_tracker_rows where id = (rows_by_case ->> 'conflict')::uuid) is distinct from depth_id

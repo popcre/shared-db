@@ -75,7 +75,7 @@ begin
     and has_any_column_privilege(v_role, c.oid, 'SELECT');
   if v_bad is not null then raise exception 'popdam_inspector reads a withheld table: %', v_bad; end if;
 
-  -- No other schema may open its tables to every role. "net" is handled inside the function.
+  -- No other schema may open its tables to every role. "net" is checked inside the function.
   select string_agg(distinct n.nspname, ', ') into v_bad
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname not in ('pg_catalog', 'information_schema', 'public', 'net')
@@ -162,18 +162,32 @@ begin
   end;
 end $$;
 
--- The shared request queue is refused directly and through text run by another function.
+-- A session lock taken by the text is released, whether the query succeeds or fails.
+select pg_temp.expect('inspector answers a query that takes a lock', 'popdam_inspector_query',
+  $q$SELECT pg_try_advisory_lock(8224) AS l$q$, 'OK [{"l": true}]');
+select pg_temp.expect('inspector refuses after taking a lock', 'popdam_inspector_query',
+  $q$SELECT pg_try_advisory_lock(8224), public.zz_readonly_probe_write()$q$, '25006 %');
+do $$
+begin
+  if exists (select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and objid = 8224) then
+    raise exception 'inspector left a session lock behind';
+  end if;
+end $$;
+
+-- While the shared request queue holds a row, nothing typed runs at all.
 do $$
 begin
   if to_regclass('net.http_request_queue') is null then
     raise warning 'SKIPPED net checks: pg_net is not installed here';
     return;
   end if;
-  perform pg_temp.expect('inspector cannot read the shared request queue', 'popdam_inspector_query',
-    'SELECT count(*) FROM net.http_request_queue', '42501 permission denied for schema net');
-  perform pg_temp.expect('inspector cannot reach the queue through nested text', 'popdam_inspector_query',
-    $q$SELECT query_to_xml('select count(*) from net.http_request_queue', true, false, '')::text$q$,
-    '42501 permission denied for schema net');
+  begin
+    insert into net.http_request_queue (method, url, timeout_milliseconds) values ('GET', 'http://fixture.invalid', 1);
+    perform pg_temp.expect('inspector stops while the shared request queue holds rows', 'popdam_inspector_query',
+      'SELECT 1 AS n', '55000 The database inspector is unavailable%');
+    raise exception using errcode = 'ZZ999';
+  exception when sqlstate 'ZZ999' then null;
+  end;
 end $$;
 
 -- ---- queries built by PopDAM server code ----------------------------------------------

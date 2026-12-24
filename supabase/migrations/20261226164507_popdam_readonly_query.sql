@@ -78,6 +78,17 @@ begin
           set_config('request.cookies', '', true),
           set_config('request.jwt.claims', '', true);
 
+  -- The platform lets every role read the "net" request queue, which all applications
+  -- share, and that grant cannot be removed (docs/security/pg-net-direct-login-rule.md).
+  -- Nothing uses it today. While it holds rows, refuse before running the text: the text
+  -- reads the same snapshot as this check, so it can never see one.
+  if to_regclass('net.http_request_queue') is not null then
+    if exists (select 1 from net.http_request_queue) or exists (select 1 from net._http_response) then
+      raise object_not_in_prerequisite_state using
+        message = 'The database inspector is unavailable while the shared request queue holds rows.';
+    end if;
+  end if;
+
   -- The block always rolls back, so a session setting changed by the text does not
   -- stay behind on the pooled connection. v_result keeps its value.
   begin
@@ -87,30 +98,19 @@ begin
     fetch v_rows into v_result;
     close v_rows;
 
-    -- The platform lets every role read the "net" request queue, which all applications
-    -- share, and that grant cannot be removed (docs/security/pg-net-direct-login-rule.md).
-    -- Reading a table always leaves a lock, however the text reached it.
-    if exists (
-      select 1
-      from pg_catalog.pg_locks l
-      join pg_catalog.pg_class c on c.oid = l.relation
-      join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-      where l.pid = pg_catalog.pg_backend_pid()
-        and l.locktype = 'relation'
-        and n.nspname = 'net'
-    ) then
-      raise insufficient_privilege using message = 'permission denied for schema net';
-    end if;
-
     raise exception using errcode = 'PI001', message = 'rollback';
   exception
-    when sqlstate 'PI001' then
-      null;
-    when data_exception then
-      -- The original message can quote a stored value.
-      raise exception using
-        errcode = sqlstate,
-        message = 'The query met a value it could not convert or calculate.';
+    when query_canceled or others then
+      -- Session locks survive a rollback.
+      perform pg_catalog.pg_advisory_unlock_all();
+      if sqlstate like '22%' then
+        -- The original message can quote a stored value.
+        raise exception using
+          errcode = sqlstate,
+          message = 'The query met a value it could not convert or calculate.';
+      elsif sqlstate <> 'PI001' then
+        raise;
+      end if;
   end;
 
   return v_result;

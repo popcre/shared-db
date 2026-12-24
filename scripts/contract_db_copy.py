@@ -9,18 +9,24 @@ and merge-queue runs may use one. There are two, and the difference matters:
   B  taken after pass 2. Only for an IDENTICAL migration list. With newer migrations it ends
      in a different database that still passes every contract test (measured in #8092).
 
+A pull-request run can write anything into its own caches and artifacts, and this check's records are
+production evidence. So a copy is an artifact whose run GitHub itself records as this workflow's
+push run on main, and its bytes must match the digest GitHub recorded. Its contents prove nothing.
+
 A copy is used only when every file that shaped it is byte-identical here and its migrations are
 an exact leading part of this checkout's list. Any doubt means the full rebuild.
 """
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 # Every file that shapes the database before a copy is taken. production_migration_guard.py is
@@ -44,7 +50,8 @@ CONTEXT = (
 )
 ARCHIVE = "data.tar.zst"
 DATA_DIR = "/var/lib/postgresql/data"
-MAX_KEYS = 10  # GitHub refuses a cache lookup with more keys than this.
+MAX_LOOKUPS = 10  # One request each: this list, then without its last migration, and so on.
+WORKFLOW = CONTEXT[0]
 # A copy keeps the clock it was made with: rows stamped now(), and Supabase's daily
 # realtime.messages partitions, which reach three days ahead. Main remakes it many times a day.
 MAX_AGE_SECONDS = 12 * 60 * 60
@@ -71,7 +78,7 @@ def key(context: list, migrations: list) -> str:
 def candidates(root: Path) -> list[str]:
     """This exact list first, then without its last migration, and so on."""
     context, migrations = tree(root)
-    return [key(context, migrations[:len(migrations) - n]) for n in range(min(MAX_KEYS, len(migrations)))]
+    return [key(context, migrations[:len(migrations) - n]) for n in range(min(MAX_LOOKUPS, len(migrations)))]
 
 
 def lines(path: Path) -> list[str]:
@@ -105,8 +112,52 @@ def refuse(manifest, kind: str, root: Path, copy: Path) -> str | None:
     return None
 
 
-def choose(root: Path, temp: Path) -> str:
+def github(path: str) -> bytes:
+    return subprocess.run(["gh", "api", path], check=True, stdout=subprocess.PIPE, timeout=120).stdout
+
+
+def made_by_main(artifact: dict, repository: str, api=github) -> bool:
+    """GitHub's own record of the run, never anything the copy says about itself."""
+    source = artifact.get("workflow_run") or {}
+    if artifact.get("expired") is not False or source.get("head_branch") != "main":
+        return False
+    made = json.loads(api(f"repos/{repository}/actions/runs/{int(source['id'])}"))
+    return (made.get("id") == source["id"] and made.get("event") == "push" and made.get("path") == WORKFLOW
+            and made.get("head_branch") == "main"
+            and (made.get("repository") or {}).get("full_name") == repository
+            and (made.get("head_repository") or {}).get("full_name") == repository)
+
+
+def fetch(kind: str, root: Path, temp: Path, repository: str, api=github) -> bool:
+    """Download the newest fitting copy that main made. False when there is none."""
+    for wanted in candidates(root)[:1 if kind == "B" else None]:
+        name = f"contract-db-{kind}-{wanted}"
+        found = json.loads(api(f"repos/{repository}/actions/artifacts?name={name}&per_page=20"))["artifacts"]
+        for artifact in sorted(found, key=lambda a: a["created_at"], reverse=True):
+            if artifact.get("name") != name or not made_by_main(artifact, repository, api):
+                continue
+            data = api(f"repos/{repository}/actions/artifacts/{int(artifact['id'])}/zip")
+            if artifact.get("digest") != "sha256:" + sha(data):
+                print(f"Copy {kind}: downloaded bytes do not match GitHub's digest.")
+                continue
+            copy = temp / f"db-copy-{kind}"
+            copy.mkdir()
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                for member in ("manifest.json", ARCHIVE, APPLIED, FAILED, FAILED_PASS2, SKIPPED):
+                    if member in archive.namelist():
+                        (copy / member).write_bytes(archive.read(member))
+            print(f"Copy {kind}: from main's run {artifact['workflow_run']['id']}.")
+            return True
+    return False
+
+
+def choose(root: Path, temp: Path, repository: str = "", api=github) -> str:
     for kind in "BA":
+        if repository:
+            try:
+                fetch(kind, root, temp, repository, api)
+            except (subprocess.SubprocessError, OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+                print(f"Copy {kind}: lookup failed ({type(exc).__name__}).")
         copy = temp / f"db-copy-{kind}"
         if not (copy / "manifest.json").is_file():
             print(f"Copy {kind}: none available.")
@@ -223,6 +274,8 @@ def save(kind: str, root: Path, temp: Path) -> None:
     why = refuse(manifest, kind, root, copy)
     if why:
         raise SystemExit(f"REFUSED: the new copy {kind} would not be usable: {why}")
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+        out.write(f"name=contract-db-{kind}-{key(context, migrations)}\n")
     print(f"Copy {kind}: {len(migrations)} migrations, {(copy / ARCHIVE).stat().st_size} bytes.")
 
 
@@ -252,22 +305,17 @@ def main(argv: list[str]) -> None:
     root, temp = Path("."), Path(os.environ["RUNNER_TEMP"])
     command, kind = argv[0], (argv[1] if len(argv) > 1 else "")
     if command == "choose":
-        kind = choose(root, temp)
+        allowed = os.environ.get("USE_SAVED_COPY") == "true"
+        kind = choose(root, temp, os.environ["GITHUB_REPOSITORY"]) if allowed else "none"
+        print("Starting from " + (f"copy {kind}." if kind != "none" else "an empty database: full rebuild."))
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
             out.write(f"kind={kind}\n")
-    elif command == "keys":
-        exact, *older = candidates(root)
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-            # Saved under a day, so an unchanged migration list still gets a fresh copy daily.
-            # Looked up without it: GitHub then returns the newest copy whose key starts that way.
-            out.write(f"exact={exact}-\nday={time.strftime('%Y%m%d', time.gmtime())}\nolder<<END_KEYS\n"
-                      + "".join(f"contract-db-A-{k}-\n" for k in older) + "END_KEYS\n")
     elif command == "pause-timers":
         pause_timers()
     elif command in ("save", "restore") and kind in ("A", "B"):
         save(kind, root, temp) if command == "save" else restore(kind, temp)
     else:
-        raise SystemExit("usage: contract_db_copy.py keys|choose|pause-timers|save A|save B|restore A|restore B")
+        raise SystemExit("usage: contract_db_copy.py choose|pause-timers|save A|save B|restore A|restore B")
 
 
 if __name__ == "__main__":

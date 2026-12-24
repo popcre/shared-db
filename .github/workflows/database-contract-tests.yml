@@ -84,6 +84,8 @@ permissions:
   # The trusted classifier lists the pull request's files; without this scope
   # that read is a 403 and the fast path could never be decided (#2596 review).
   pull-requests: read
+  # Find and download the database copy main saved, and prove main's run made it (#8092).
+  actions: read
 
 concurrency:
   group: database-contract-tests-${{ github.ref }}-${{ vars.LANE_EPOCH || '0' }}
@@ -325,31 +327,12 @@ jobs:
       # A SAVED COPY INSTEAD OF THE WHOLE REPLAY (#8092). scripts/contract_db_copy.py holds
       # the rules. Only the push run on main makes copies, and it always rebuilds in full.
       # Set the repository variable CONTRACT_DB_COPY to `off` to make every run rebuild.
-      - name: Work out which saved database copies fit
-        if: needs.classify.outputs.database_contract_tests == 'applicable'
-        id: keys
-        run: python scripts/contract_db_copy.py keys
-
-      - name: Look for a finished copy (identical migrations)
-        if: needs.classify.outputs.database_contract_tests == 'applicable' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && vars.CONTRACT_DB_COPY != 'off'
-        continue-on-error: true
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/db-copy-B
-          key: contract-db-B-${{ steps.keys.outputs.exact }}
-
-      - name: Look for an after-pass-1 copy
-        if: needs.classify.outputs.database_contract_tests == 'applicable' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && vars.CONTRACT_DB_COPY != 'off'
-        continue-on-error: true
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/db-copy-A
-          key: contract-db-A-${{ steps.keys.outputs.exact }}
-          restore-keys: ${{ steps.keys.outputs.older }}
-
-      - name: Choose a copy, or the full rebuild
+      - name: Choose a saved copy, or the full rebuild
         if: needs.classify.outputs.database_contract_tests == 'applicable'
         id: copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          USE_SAVED_COPY: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && vars.CONTRACT_DB_COPY != 'off' }}
         run: python scripts/contract_db_copy.py choose
 
       # WHY THE MIGRATIONS ARE MOVED ASIDE FIRST
@@ -570,10 +553,12 @@ jobs:
       - name: Store the after-pass-1 copy
         if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveA.outcome == 'success'
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/upload-artifact@v4
         with:
-          path: ${{ runner.temp }}/db-copy-A
-          key: contract-db-A-${{ steps.keys.outputs.exact }}${{ steps.keys.outputs.day }}
+          name: ${{ steps.saveA.outputs.name }}
+          path: ${{ runner.temp }}/db-copy-A/
+          compression-level: 0
+          retention-days: 1
 
       # THE CAPTURED PRE-ADOPTION BASELINE (issue #754)
       # -----------------------------------------------
@@ -795,10 +780,12 @@ jobs:
       - name: Store the finished copy
         if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveB.outcome == 'success'
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/upload-artifact@v4
         with:
-          path: ${{ runner.temp }}/db-copy-B
-          key: contract-db-B-${{ steps.keys.outputs.exact }}${{ steps.keys.outputs.day }}
+          name: ${{ steps.saveB.outputs.name }}
+          path: ${{ runner.temp }}/db-copy-B/
+          compression-level: 0
+          retention-days: 1
 
       # #6574 follow-up: the 2026-11-17 reissues (20261117020001, 20261117120000,
       # 20261118020001) failed BOTH replay passes here before merge, but those

@@ -492,6 +492,19 @@ class TestApplyPgssCapacityRestart(unittest.TestCase):
                     )
         factory.assert_not_called()
 
+    def test_one_time_window_covers_only_the_approved_half_hour(self):
+        ny = ZoneInfo('America/New_York')
+        for expected, when in (
+            (False, datetime(2026, 12, 25, 2, 29, 59, tzinfo=ny)),
+            (True, datetime(2026, 12, 25, 2, 30, tzinfo=ny)),
+            (True, datetime(2026, 12, 25, 2, 59, 59, tzinfo=ny)),
+            (False, datetime(2026, 12, 25, 3, 0, tzinfo=ny)),
+            (False, datetime(2026, 12, 24, 2, 45, tzinfo=ny)),
+            (False, datetime(2027, 1, 1, 2, 45, tzinfo=ny)),
+            (False, datetime(2027, 12, 24, 2, 45, tzinfo=ny)),
+        ):
+            self.assertIs(mod.is_in_ny_maintenance_window(when), expected, when)
+
     def test_restart_route_preserves_unrelated_database_settings(self):
         """restart route preserves unrelated database settings"""
         unrelated = {'max_connections': 100, 'statement_timeout': '60s', 'log_lock_waits': True}

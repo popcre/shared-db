@@ -130,7 +130,8 @@ begin
   end if;
   -- A stopped operation keeps its old updated_at, so its next start is not delayed again.
   if v_running then
-    v_new := v_new || jsonb_build_object(
+    -- The retry prepares its file afresh, whatever has happened to that file since.
+    v_new := (v_new - 'meta_tag_attempt') || jsonb_build_object(
       'updated_at', v_now,
       'lost_submission', jsonb_build_object('page_cursor', v_page, 'count', v_losses, 'at', v_now));
     if v_to = 'interrupted' then
@@ -139,7 +140,6 @@ begin
         'next_auto_resume_at', v_now, 'auto_resume_attempts', 0);
     end if;
     if v_skip then
-      v_new := v_new - 'meta_tag_attempt';
       if v_next is not null then
         v_new := v_new || jsonb_build_object('cursor', v_next);
       end if;

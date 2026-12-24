@@ -43,6 +43,14 @@ Read on December 24, 2026 at 4:13 PM EST; `main` was [4b05dae2c](https://github.
 - **Someone else is on finding 3** ([popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154)): the Claude chat "Search and database speed issues (8 issues)" (96cb4a46) on edge-dev4 claimed it at 3:02 PM and has [popcre/shared-db#8233](https://github.com/popcre/shared-db/pull/8233) open. That pull request changes the ColdLion loader files that finding 7 also changes.
 - **Finding 6 has better evidence now** ([popcre/shared-db#8157](https://github.com/popcre/shared-db/issues/8157)): the DesignFlow performance review commented with heavier callers, a better index order for `licensingStatus`, an existing index name to reuse for `user_notification`, and a fifth table, `itemDetail`. Read that comment before step 1.
 
+**Coordinator update, December 24, 2026, 6:45 PM EST** (chat edac47be). This replaces the lines above where they differ.
+
+- **Finished:** finding 1.
+- **Released, waiting only for the live proof.** The exact re-check is the last comment on each issue: finding 4 ([popcre/shared-db#8155](https://github.com/popcre/shared-db/issues/8155), due December 25, 5:10 PM), finding 6 ([popcre/shared-db#8157](https://github.com/popcre/shared-db/issues/8157), December 25, 6:15 to 10:15 PM), finding 21 ([popcre/shared-db#8172](https://github.com/popcre/shared-db/issues/8172), December 25, 6:35 PM).
+- **Half released:** finding 5 ([popcre/shared-db#8156](https://github.com/popcre/shared-db/issues/8156)). The item lookup is live, proof due December 25, 6:37 PM. The read access for art and style-review text waits on the owner's answer to Q76, because DesignFlow's `GATEKEEPER.md` rule 1 needs prior approval.
+- **Releasing:** finding 2 ([popcre/shared-db#8153](https://github.com/popcre/shared-db/issues/8153)).
+- **Freeze:** the owner approved one production restart on December 25 between 10:20 and 11:20 PM ([popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154)). Merge and promote nothing in that hour, and save the index-use counters for findings 10 and 11 before it.
+
 ## 4. Everything we tried that did not work
 
 - **Trusting a code search to find function callers.** The page broken by finding 1 was missed that way by an earlier clean-up. Check the live page as well.
@@ -68,7 +76,7 @@ One nested session per issue. Run lanes side by side. Inside a lane, run the iss
 
 ### Lane A: PopCRM
 
-- [ ] **1.** PopCRM Overview panels are refused by the database since a permission clean-up (Critical; [popcre/shared-db#8152](https://github.com/popcre/shared-db/issues/8152)). Do this first: a live page is broken.
+- [x] **1.** PopCRM Overview panels are refused by the database since a permission clean-up (Critical; [popcre/shared-db#8152](https://github.com/popcre/shared-db/issues/8152)). Proven live December 24, 2026: released 5:41 PM, page loads, no refusals since; the coordinator confirmed it in the production logs.
 
 ### Lane B: Oracle
 

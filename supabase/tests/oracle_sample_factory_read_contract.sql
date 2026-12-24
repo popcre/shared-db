@@ -7,6 +7,7 @@ declare
 begin
   for r in select * from (values
     ('itemHeader', 'udf_merchgroup01_id'), ('itemHeader', 'udf_merchgroup02_id'),
+    ('itemHeader', 'lic_vendor_sent_date'),
     ('merchGroup', 'mg_id'), ('merchGroup', 'mg_desc'), ('merchGroup', 'mgCategory'),
     ('ProdOrderDetail', 'itemNo'), ('ProdOrderDetail', 'prodOrderNo'),
     ('ProdOrderHeader', 'prodOrderNo'), ('ProdOrderHeader', 'vendorCode'),

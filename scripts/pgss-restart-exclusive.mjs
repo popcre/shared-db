@@ -1,4 +1,4 @@
-// #5609 fixed capacity+restart profile over existing native exclusive refs; no new lock lane.
+// #8154 fixed capacity+restart profile over existing native exclusive refs; no new lock lane.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -27,14 +27,15 @@ const git = (args) =>
 export function qualify(plan, env, target = 'preview', io = githubIo, runGit = git) {
   require(
     plan?.operation === profile &&
-      plan.work_issue === 5609 &&
+      plan.work_issue === 8154 &&
       Number.isSafeInteger(plan.source_pr) &&
       plan.source_pr > 0 &&
       plan.setting === 'pg_stat_statements.max' &&
-      plan.desired === 40000 &&
+      plan.desired === 10000 &&
+      JSON.stringify(plan.extra_settings) === '{"log_temp_files":"64MB"}' &&
       plan.restart_database === true &&
       JSON.stringify(plan.allowed_modes) === '["preview_only","preview_and_production"]' &&
-      JSON.stringify(plan.expected_pre_effective) === '[5000,40000]' &&
+      JSON.stringify(plan.expected_pre_effective) === '[5000,10000,40000]' &&
       plan.maintenance_window_tz === 'America/New_York',
   )
   require(
@@ -44,18 +45,18 @@ export function qualify(plan, env, target = 'preview', io = githubIo, runGit = g
       env.GITHUB_WORKFLOW_REF === `popcre/shared-db/${workflow}@refs/heads/main` &&
       /^[a-f0-9]{40}$/.test(env.GITHUB_SHA ?? '') &&
       env.EXPECTED_HEAD === env.GITHUB_SHA &&
-      env.WORK_ISSUE === '5609' &&
+      env.WORK_ISSUE === '8154' &&
       (env.MODE === 'preview_only' || env.MODE === 'preview_and_production') &&
       (target !== 'production' || env.MODE === 'preview_and_production') &&
       /^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID ?? '') &&
       /^[1-9][0-9]*$/.test(env.GITHUB_RUN_ATTEMPT ?? ''),
   )
   require(runGit(['rev-parse', 'HEAD']) === env.GITHUB_SHA && io.mainSha() === env.GITHUB_SHA)
-  const issue = io.getIssue(5609)
+  const issue = io.getIssue(8154)
   const pr = io.getPr(plan.source_pr)
   require(
     issue?.state === 'open' &&
-      issue.number === 5609 &&
+      issue.number === 8154 &&
       pr?.merged === true &&
       /^[a-f0-9]{40}$/.test(pr.merge_commit_sha ?? '') &&
       pr.base?.ref === 'main' &&
@@ -65,7 +66,7 @@ export function qualify(plan, env, target = 'preview', io = githubIo, runGit = g
   for (const file of files) {
     require(runGit(['rev-parse', `${pr.merge_commit_sha}:${file}`]) === runGit(['rev-parse', `${env.GITHUB_SHA}:${file}`]))
   }
-  return { admitted: true, kind: profile, work_issue: 5609, source_pr: plan.source_pr }
+  return { admitted: true, kind: profile, work_issue: 8154, source_pr: plan.source_pr }
 }
 
 export function checkLease(lease, target, env, now = Date.now()) {
@@ -98,7 +99,7 @@ export function perform(
   const owner = `github-actions:${env.GITHUB_RUN_ID}:${env.GITHUB_RUN_ATTEMPT}:pgss-restart:${target}`
   if (phase === 'acquire') {
     qualify(plan, env, target, io, runGit)
-    const claim = { kind: profile, work_issue: 5609, source_pr: plan.source_pr }
+    const claim = { kind: profile, work_issue: 8154, source_pr: plan.source_pr }
     const locked = acquireExclusive(
       kind,
       {

@@ -8,7 +8,7 @@ begin;
 do $$
 declare
   v_id uuid := gen_random_uuid();
-  v_email text := 'zz-crm-' || v_id || '@partner.example';
+  v_email text := 'zz-crm-' || v_id || '@partner.example.com';
 begin
   insert into public.invitations (email, apps) values (v_email, array['popdam']::public.app_name[]);
   insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data)
@@ -26,7 +26,7 @@ end $$;
 do $$
 declare
   v_id uuid := gen_random_uuid();
-  v_email text := 'zz-crm-' || v_id || '@partner.example';
+  v_email text := 'zz-crm-' || v_id || '@partner.example.com';
 begin
   insert into public.invitations (email, apps) values (v_email, array['popdam']::public.app_name[]);
   insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data)

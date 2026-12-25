@@ -86,7 +86,7 @@
           "source_pr": 4661
         }
       ],
-      "contract_manifest_sha256": "65abbab9006f737bcbb30b3dc9f0bd0b0afd3b4e1a3e32d100d4dfac70a19290",
+      "contract_manifest_sha256": "70d9ad620a83371ce2400f0b12d39fd7d252392c20baeef1615879b0db69275a",
       "main_protection": {
         "branch": "main",
         "baseline_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",

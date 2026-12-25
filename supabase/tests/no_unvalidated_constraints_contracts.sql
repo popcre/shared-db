@@ -41,17 +41,17 @@ begin
                 where table_schema = 'supabase_migrations'
                   and table_name = 'schema_migrations' and column_name = 'statements') then
       execute $q$
-        select to_timestamp(coalesce(max(m.version) filter (where s.sql ~* $2 and position($3 in s.sql) > 0),
+        select to_timestamp(coalesce(max(m.version) filter (where s.sql ~* $2 and s.sql ~* $3),
                                      min(m.version)), 'YYYYMMDDHH24MISS')
           from supabase_migrations.schema_migrations m
          cross join lateral unnest(m.statements) x(raw)
-         cross join lateral (select regexp_replace(x.raw, '--[^\n]*', '', 'g')) s(sql)
+         cross join lateral (select regexp_replace(x.raw, '--[^\n]*|"', '', 'g')) s(sql)
          where m.version ~ '^[0-9]{14}$'
            and position($1 in s.sql) > 0 $q$
         into v_added
        using r.conname,
-             'add\s+constraint\s+"?' || regexp_replace(r.conname, '(\W)', '\\\1', 'g') || '\M',
-             r.relname;
+             'add\s+constraint\s+' || regexp_replace(r.conname, '(\W)', '\\\1', 'g') || '\M',
+             '\m' || r.nspname || '\.' || r.relname || '\M';
     end if;
     if v_added is null or v_added < now() - p_older_than then
       rule := format('%I.%I: %I', r.nspname, r.relname, r.conname);
@@ -76,13 +76,15 @@ end
 $detector$;
 
 -- Its age is the migration that added it: a later migration that only names it, even in
--- a comment about adding it, must not postpone the warning; adding it again does.
+-- a comment about adding it, or adds the same name to another schema's copy of the table,
+-- must not postpone the warning; adding it again does.
 create schema if not exists supabase_migrations;
 create table if not exists supabase_migrations.schema_migrations (version text primary key);
 alter table supabase_migrations.schema_migrations add column if not exists statements text[];
 insert into supabase_migrations.schema_migrations (version, statements) values
   ('19990101000000', array['alter table public.zz_fixture_8165 add constraint zz_fixture_8165_positive check (n > 0) not valid']),
-  ('29991231000000', array[E'-- add constraint zz_fixture_8165_positive\ncomment on table public.zz_fixture_8165 is $$see zz_fixture_8165_positive$$']);
+  ('29991231000000', array[E'-- add constraint zz_fixture_8165_positive\ncomment on table public.zz_fixture_8165 is $$see zz_fixture_8165_positive$$',
+                           'alter table zz_other.zz_fixture_8165 add constraint zz_fixture_8165_positive check (n > 0) not valid']);
 do $detector$
 begin
   if not exists (select 1 from pg_temp.unvalidated_constraints('14 days')

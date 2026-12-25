@@ -117,7 +117,7 @@ One nested session per issue. Run lanes side by side. Inside a lane, run the iss
 ### Lane H: history and leftovers
 
 - [ ] **15.** The audit history has no lifecycle, and an old frozen copy takes another 407 MB (Medium; [popcre/shared-db#8166](https://github.com/popcre/shared-db/issues/8166)).
-- [ ] **16.** Temporary backup tables and an overdue watch schema are still in production (Low; [popcre/shared-db#8167](https://github.com/popcre/shared-db/issues/8167)).
+- [x] **16.** Temporary backup tables and an overdue watch schema are still in production (Low; [popcre/shared-db#8167](https://github.com/popcre/shared-db/issues/8167)). Eight backups archived; their later removal and the watch decision are in [popcre/shared-db#8412](https://github.com/popcre/shared-db/issues/8412).
 
 ### Lane I: ColdLion loader
 

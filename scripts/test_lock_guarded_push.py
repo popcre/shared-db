@@ -34,9 +34,23 @@ class ParsingTests(unittest.TestCase):
             atomic.build_wrapper("29990101000000", "x", "set lock_timeout=0;", ["set lock_timeout=0"])
 
     def test_no_migration_text_reaches_the_watcher(self):
-        self.assertNotIn("evil", guard.watch_sql(["select 'evil'; drop table evil"], 5000, "infinity"))
+        self.assertNotIn("evil", guard.watch_sql({guard.fingerprint("select 'evil'; drop table evil"): 5000}, "infinity"))
         with self.assertRaises(atomic.Refusal):
-            guard.watch_sql(["select 1"], 5000, "now'); drop table evil --")
+            guard.watch_sql({guard.fingerprint("select 1"): 5000}, "now'); drop table evil --")
+
+    def test_a_longer_allowance_covers_only_its_own_migration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            files = Path(folder) / "supabase/migrations"
+            files.mkdir(parents=True)
+            (files / "29990301000001_a.sql").write_text("alter table a add x int; select 1;", encoding="utf-8")
+            (files / "29990301000002_b.sql").write_text("set local lock_timeout='60s'; alter table b add x int; select 1;", encoding="utf-8")
+            seen = []
+            with mock.patch.object(guard, "applied", return_value=set()), mock.patch.object(guard, "psql", side_effect=RuntimeError), \
+                    mock.patch.object(guard, "watch_sql", side_effect=lambda limits, since: seen.append(limits)):
+                with self.assertRaises(RuntimeError):
+                    guard.guarded_push(Path(folder), ["29990301000001", "29990301000002"], "x", {}, [])
+        limit = lambda sql: seen[0][guard.fingerprint(sql)]
+        self.assertEqual((limit("alter table a add x int"), limit("alter table b add x int"), limit("select 1")), (5000, 60_000, 5000))
 
     def test_statements_that_commit_by_themselves(self):
         for sql in ("BEGIN", " commit", "create index concurrently i on t(a)", "vacuum t", "call p()"):
@@ -158,6 +172,20 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(other.wait(timeout=20), 0, "the watcher cancelled a session that is not this push")
         other.communicate()
+
+    def test_the_same_statement_in_two_sessions_cancels_neither(self):
+        self.hold(5)
+        same = "alter table lock_test.busy add column if not exists extra int"
+        found = []
+        other = threading.Timer(1, lambda: found.append(subprocess.run(
+            ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-c", same], capture_output=True, text=True, timeout=30)))
+        other.start()
+        code, out = self.push(f"{same};", limit=2500)
+        other.join()
+        self.assertEqual(code, 0, out)
+        self.assertIn("nothing was cancelled", out)
+        self.assertNotIn("gave way", out)
+        self.assertEqual(found[0].returncode, 0, found[0].stderr)
 
     def test_an_ordinary_failure_is_returned_at_once(self):
         code, out = self.push("select 1/0;")

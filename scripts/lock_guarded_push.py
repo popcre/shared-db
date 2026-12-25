@@ -46,29 +46,36 @@ def fingerprint(statement: str) -> str:
     return hashlib.md5(SPACE.sub("", statement).rstrip(";")[:200].encode("utf-8")).hexdigest()
 
 
+# Nothing names the push's own connection, so its statement text is the evidence. When a
+# second session runs that same text the evidence is worthless, and neither is cancelled. What remains: an administrator who
+# runs the same text alone, moments before the push reaches it, may have to run it again.
 WATCH_SQL = r"""
-select coalesce(jsonb_agg(jsonb_build_object('table', waiting.relation, 'ms', waiting.ms,
-         'cancelled', pg_catalog.pg_cancel_backend(waiting.pid))), '[]'::jsonb)::text
-from (
-  select a.pid, max(l.relation::pg_catalog.regclass::text) as relation,
-         max(extract(epoch from pg_catalog.clock_timestamp() - l.waitstart) * 1000)::bigint as ms
+with own as (
+  select a.pid, known.limit_ms
   from pg_catalog.pg_stat_activity a
-  join pg_catalog.pg_locks l on l.pid = a.pid and not l.granted
+  join (values %s) as known(mark, limit_ms) on known.mark
+    = pg_catalog.md5(left(rtrim(regexp_replace(a.query, E'[ \\t\\r\\n\\f\\v]+', '', 'g'), ';'), 200))
   where a.pid <> pg_catalog.pg_backend_pid() and a.usename = current_user and a.state = 'active'
-    and a.query_start >= '%s'::timestamptz
+    and a.backend_type = 'client backend' and a.query_start >= '%s'::timestamptz
     and a.query !~* '\mconcurrently\M'
-    and pg_catalog.md5(left(rtrim(regexp_replace(a.query, E'[ \\t\\r\\n\\f\\v]+', '', 'g'), ';'), 200)) in (%s)
-  group by a.pid
-  having max(extract(epoch from pg_catalog.clock_timestamp() - l.waitstart) * 1000) > %d
-) waiting;
+), waiting as (
+  select own.pid, max(l.relation::pg_catalog.regclass::text) as relation,
+         max(extract(epoch from pg_catalog.clock_timestamp() - l.waitstart) * 1000)::bigint as ms
+  from own join pg_catalog.pg_locks l on l.pid = own.pid and not l.granted
+  group by own.pid, own.limit_ms
+  having max(extract(epoch from pg_catalog.clock_timestamp() - l.waitstart) * 1000) > own.limit_ms
+)
+select coalesce(jsonb_agg(jsonb_build_object('table', relation, 'ms', ms, 'cancelled',
+         case when (select count(*) from own) = 1 then pg_catalog.pg_cancel_backend(pid) else false end)), '[]'::jsonb)::text
+from waiting;
 """
 
 
-def watch_sql(statements: list[str], limit_ms: int, since: str) -> str:
-    # The server's own clock, hex digests and one integer: nothing from a migration reaches this text.
+def watch_sql(limits: dict[str, int], since: str) -> str:
+    # The server's own clock, hex digests and integers: nothing from a migration reaches this text.
     if not re.fullmatch(r"infinity|[0-9][0-9 :.+-]+", since):
         raise Refusal("the database clock is unreadable")
-    return WATCH_SQL % (since, ",".join(f"'{mark}'" for mark in sorted({fingerprint(s) for s in statements})), int(limit_ms))
+    return WATCH_SQL % (", ".join(f"('{mark}', {int(limit)})" for mark, limit in sorted(limits.items())), since)
 
 
 def applied(url: str, env: dict[str, str], versions: list[str]) -> set[str]:
@@ -97,22 +104,27 @@ def guarded_push(directory: Path, versions: list[str], url: str, env: dict[str, 
                  command: list[str], *, sleep=time.sleep) -> int:
     pending = [version for version in versions if version not in applied(url, env, versions)]
     statements: list[str] = []
-    limit = LOCK_WAIT_MS
+    limits: dict[str, int] = {}
     for version in pending:
         files = sorted((directory / "supabase" / "migrations").glob(f"{version}_*.sql"))
         if len(files) != 1:
             raise Refusal(f"expected exactly one migration file for version {version}, found {len(files)}")
         raw = files[0].read_text(encoding="utf-8")
-        statements += split_sql(raw)
-        limit = max(limit, min(stated_lock_wait_ms(raw) or 0, LOCK_WAIT_MAX_MS))
+        own = split_sql(raw)
+        statements += own
+        # One migration's longer allowance never covers another migration's statement.
+        limit = max(LOCK_WAIT_MS, min(stated_lock_wait_ms(raw) or 0, LOCK_WAIT_MAX_MS))
+        for statement in own:
+            mark = fingerprint(statement)
+            limits[mark] = min(limits.get(mark, limit), limit)
     replay_is_safe = not any(COMMITS_BY_ITSELF.search(strip_comments(statement)) for statement in statements)
     if statements:
         # Prove the watcher works before anything is written. No statement began at infinity, so it cancels none.
-        psql(url, env, watch_sql(statements, limit, "infinity"))
-        print(f"LOCK GUARD: a change that waits over {limit / 1000:g}s for a busy table gives way and is retried.", flush=True)
+        psql(url, env, watch_sql(limits, "infinity"))
+        print(f"LOCK GUARD: a change that waits over its limit ({max(limits.values()) / 1000:g}s at most) for a busy table gives way and is retried.", flush=True)
     for attempt, delay in enumerate((*LOCK_RETRY_DELAYS, None), start=1):
         # A statement that began before this attempt belongs to another session.
-        query = watch_sql(statements, limit, psql(url, env, "select pg_catalog.clock_timestamp()::text;").strip()) if statements else None
+        query = watch_sql(limits, psql(url, env, "select pg_catalog.clock_timestamp()::text;").strip()) if statements else None
         process, lines, reader = run_push(command, directory)
         gave_way = False
         while process.poll() is None:
@@ -122,7 +134,8 @@ def guarded_push(directory: Path, versions: list[str], url: str, env: dict[str, 
             try:
                 for row in json.loads(psql(url, env, query)):
                     gave_way = gave_way or row["cancelled"]
-                    print(f"LOCK GUARD: gave way after {row['ms']} ms waiting for {row['table'] or 'a row'}.", flush=True)
+                    did = "gave way" if row["cancelled"] else "::warning::another session runs the same statement, so nothing was cancelled"
+                    print(f"LOCK GUARD: {did} after {row['ms']} ms waiting for {row['table'] or 'a row'}.", flush=True)
             except (Refusal, ValueError) as problem:
                 print(f"::warning::LOCK GUARD: one look failed and will be repeated: {str(problem)[:300]}", flush=True)
         reader.join(timeout=30)

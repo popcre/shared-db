@@ -1,4 +1,8 @@
 import test from 'node:test'
+import {execFileSync} from 'node:child_process'
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {createReceipt,readReceipt,validateRef} from './index-maintenance-receipt.mjs'
 const ref='refs/db-index-maintenance/synthetic-operation/preview/started'
@@ -44,6 +48,34 @@ test('preview maintenance follows a moved main only as a verified prefix',()=>{
  assert.throws(()=>maintenanceExclusive('acquire',r(),moved(false)),/verified prefix/)
  const unreadable=moved(true);unreadable.mainSha=()=>null
  assert.throws(()=>maintenanceExclusive('acquire',r(),unreadable),/verified prefix/)
+})
+test('preview maintenance checks a main tip added after checkout',t=>{
+ const cwd=process.cwd(),root=mkdtempSync(join(tmpdir(),'maintenance-tip-'))
+ t.after(()=>{process.chdir(cwd);rmSync(root,{recursive:true,force:true})})
+ const git=(...args)=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()
+ const source=join(root,'source'),checkout=join(root,'checkout')
+ git('init','-b','main',source)
+ const advance=file=>{
+  writeFileSync(join(source,file),'change')
+  git('-C',source,'add',file)
+  git('-C',source,'-c','user.name=Test','-c','user.email=test@example.org','commit','-m',file)
+  return git('-C',source,'rev-parse','HEAD')
+ }
+ const head=advance('base')
+ git('clone',source,checkout)
+ process.chdir(checkout)
+ const acquire=tip=>{
+  const state=lockIo()
+  state.mainSha=()=>tip
+  state.getPr=()=>({merged:true,merge_commit_sha:head})
+  return maintenanceExclusive('acquire',{target:'preview',run_id:123,source_pr:1,head_sha:head,claim:request},state)
+ }
+ const tip=advance('README.md')
+ assert.throws(()=>git('cat-file','-e',tip))
+ assert.ok(acquire(tip).ownerSha)
+ assert.equal(git('rev-parse','HEAD'),head)
+ assert.throws(()=>acquire(advance('apply.sql')),/verified prefix/)
+ assert.throws(()=>acquire('f'.repeat(40)),/verified prefix/)
 })
 test('actual native production manager refuses overlapping merge and preserves that owner',()=>{
  const state=lockIo();state.refs.set(EXCLUSIVE_REFS.merge,'foreign-merge')

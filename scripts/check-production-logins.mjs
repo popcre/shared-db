@@ -56,8 +56,12 @@ export function loginProblems(text) {
     steps.forEach((step, index) => {
       if (!/uses:\s*actions\/checkout@/.test(step) || !/\bref:.*\binputs\./.test(step)) return
       const next = steps[index + 1] ?? ''
-      const command = 'git fetch --no-tags origin refs/heads/main\n          git merge-base --is-ancestor HEAD FETCH_HEAD || {'
-      if (!/^ {6}- name: Refuse a commit that is not on main\n/.test(next) || !next.includes(command) || !/exit 1; \}\s*$/.test(next) || !/fetch-depth: 0\b/.test(step)) {
+      // Main's files are put on disk first: a later step that runs whatever happened
+      // (`if: always()`) then runs main's code, not the refused commit's.
+      const command = ['asked="$(git rev-parse HEAD)"',
+        'git checkout -qf --detach refs/remotes/origin/main', 'git fetch --no-tags origin refs/heads/main',
+        'git merge-base --is-ancestor "$asked" FETCH_HEAD || {'].join('\n          ')
+      if (!/^ {6}- name: Refuse a commit that is not on main\n/.test(next) || !next.includes(command) || !/exit 1; \}\n {10}git checkout -qf --detach "\$asked"\s*$/.test(next) || !/fetch-depth: 0\b/.test(step)) {
         problems.push(`${job.name}: checks out a requested commit without first refusing one that is not on main`)
       }
     })

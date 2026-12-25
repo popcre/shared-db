@@ -24,6 +24,14 @@ begin
     raise exception 'A1 audit rows cannot be updated by a service login: % can change dflow_prod.AuditLog', v_bad;
   end if;
 
+  -- A3: audit rows can still be inserted
+  select string_agg(w, ', ') into v_bad
+  from unnest(array['designflow_prod_backend_runtime','designflow_prod_item_master_runtime','designflow_prod_tracking_runtime']) w
+  where not has_table_privilege(w, 'dflow_prod."AuditLog"', 'INSERT');
+  if v_bad is not null then
+    raise exception 'A3 audit rows can still be inserted: % cannot', v_bad;
+  end if;
+
   if to_regclass('app."AuditLog"') is not null then
     raise exception 'A2 the frozen audit copy is still in app';
   end if;
@@ -35,6 +43,10 @@ declare v_role text; v_verb text; v_msg text;
 begin
   foreach v_role in array array['designflow_prod_backend_runtime','designflow_prod_item_master_runtime','designflow_prod_tracking_runtime'] loop
     begin
+      -- The creator of a role administers it but may not become it until granted; undone by the rollback.
+      if not pg_has_role(current_user, v_role, 'SET') then
+        execute format('grant %I to %I with inherit false, set true', v_role, current_user);
+      end if;
       execute format('set local role %I', v_role);
     exception when insufficient_privilege then
       raise warning 'B NOT EXERCISED: % cannot SET ROLE %', current_user, v_role;

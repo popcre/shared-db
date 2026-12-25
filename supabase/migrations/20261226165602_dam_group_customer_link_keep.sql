@@ -1,3 +1,4 @@
+-- derived-from: 20261226165502
 -- popcre/shared-db#8334: keep a style group's customer link when its folder is
 -- rewritten inside the same customer folder and the name no longer matches, for
 -- example after the shared customer was renamed.

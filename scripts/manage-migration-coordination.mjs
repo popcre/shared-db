@@ -1471,6 +1471,11 @@ export const githubIo = {
       // means, instead of one legacy title silencing the whole instrument.
       let issue=null,identity_error=null
       try{issue=claimWorkIssue(claim)}catch(error){identity_error=error.message}
+      // Expiry is written in the claim's own body, so the capacity audit reads it there
+      // and mentions the title: other repositories' issues in a title are normal (#8189).
+      if(identity_error!==null&&capacityOnly)try{
+        return {issue:null,claim:claim.number,...flowCapacityFacts(claim,null,now,this,queuedBehindFor),capacity_error:null,title_note:`claim #${claim.number}: ${identity_error}`,preview_edge_satisfied:false,preview_error:null}
+      }catch(error){identity_error=error.message}
       if(identity_error!==null)return {issue:null,claim:claim.number,capacity_error:`claim #${claim.number}: ${identity_error}`,preview_edge_satisfied:false,preview_error:capacityOnly?null:`claim #${claim.number}: ${identity_error}`}
       // THE TWO DOMAINS ARE DERIVED INDEPENDENTLY AND FAIL INDEPENDENTLY. A throw
       // while reading capacity evidence must not blank the preview answer, and a

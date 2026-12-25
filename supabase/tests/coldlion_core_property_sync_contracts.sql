@@ -3,7 +3,7 @@ begin;
 
 do $$
 declare
-  v_lic uuid; v_a uuid; v_c uuid; v_keep uuid; v_res jsonb; v_row record; v_parent bigint; v_run uuid;
+  v_lic uuid; v_a uuid; v_c uuid; v_keep uuid; v_res jsonb; v_row record; v_parent bigint; v_run uuid; v_history bigint;
   v_s text := upper(substr(replace(gen_random_uuid()::text,'-',''),1,6));
   v_fake_app boolean := to_regclass('dflow_prod."merchGroup"') is null;
 begin
@@ -58,8 +58,19 @@ begin
   if (select status::text from core.property where id = v_keep) <> 'potential' then raise exception 'row outside ColdLion was touched'; end if;
   if exists (select 1 from core.property where code = 'Z'||v_s) then raise exception 'value without licensor was guessed'; end if;
 
-  -- Second run is a no-op.
+  -- The sync's status changes are in the permanent history, with old and new value (#8412).
+  if not exists (select 1 from plm.licensing_status_history
+                  where entity_id = v_a and change_kind = 'update'
+                    and old_status = 'potential' and new_status = 'inactive') then
+    raise exception 'the status change made by the sync was not recorded';
+  end if;
+  select count(*) into v_history from plm.licensing_status_history;
+
+  -- Second run is a no-op, and has nothing to record.
   v_res := plm.sync_core_property_from_coldlion(true);
+  if (select count(*) from plm.licensing_status_history) <> v_history then
+    raise exception 'a sync that changed no status wrote history';
+  end if;
   if (v_res->>'created')::int + (v_res->>'renamed')::int + (v_res->>'status_changed')::int + (v_res->>'coded')::int <> 0 then
     raise exception 'second run not idempotent: %', v_res;
   end if;

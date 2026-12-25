@@ -167,3 +167,6 @@ grant usage on sequence dflow_prod.customs_product_type_id_seq,
   to designflow_prod_item_master_grants;
 grant select on dflow_prod.customs_product_type, dflow_prod.product_type_customs_map
   to designflow_prod_backend_grants;
+-- To know which product type an item has, the lookup reads these two as well.
+grant select on dflow_prod.product_type, dflow_prod.item_description_parts
+  to designflow_prod_backend_grants;

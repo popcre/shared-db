@@ -4470,8 +4470,8 @@ class AbandonmentAuditWorkflowPolicyTests(unittest.TestCase):
     def test_the_audit_pins_its_runtime_and_actions(self) -> None:
         # An hourly job on a floating action or Node version is an hourly job
         # whose behaviour can change without anyone changing this repository.
-        for action in ("actions/checkout@v4", "actions/setup-node@v4"):
-            self.assertIn(action, self.jobs, f"{action} is unpinned or absent")
+        for action in ("actions/checkout", "actions/setup-node"):
+            self.assertRegex(self.jobs, rf"uses: {action}@[0-9a-f]{{40}} # v", f"{action} is unpinned or absent")
         self.assertRegex(self.jobs, r"(?m)^\s+node-version:\s*\d+$")
         self.assertNotRegex(self.jobs, r"uses: [^\s@]+\s*$")
 

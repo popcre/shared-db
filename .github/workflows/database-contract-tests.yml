@@ -110,11 +110,11 @@ jobs:
       # by GitHub's event, checked out separately from the proposed change.
       # On merge_group it is the group base (current main); on push it is the
       # pushed main itself, which already passed the merge queue.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}
           fetch-depth: 1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Resolve the pull request this event proves, if any
@@ -230,7 +230,7 @@ jobs:
             echo "Not run: the trusted policy classified this change as prose-only."
             echo "This is an inapplicable result, not a claim that SQL tests passed."
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: needs.classify.result == 'success' && needs.classify.outputs.database_contract_tests == 'applicable'
 
       # This is a STATIC self-check of this workflow file, not a runtime read of the
@@ -267,7 +267,7 @@ jobs:
           done
           echo "Confined to a local ephemeral database: no secrets, no shared project ref, no link."
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         if: needs.classify.outputs.database_contract_tests == 'applicable'
         with:
           version: 2.105.0
@@ -553,7 +553,7 @@ jobs:
       - name: Store the after-pass-1 copy
         if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveA.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.saveA.outputs.name }}
           path: ${{ runner.temp }}/db-copy-A/
@@ -780,7 +780,7 @@ jobs:
       - name: Store the finished copy
         if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveB.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.saveB.outputs.name }}
           path: ${{ runner.temp }}/db-copy-B/
@@ -1044,7 +1044,7 @@ jobs:
 
       - name: Upload every test's output
         if: always() && (needs.classify.outputs.database_contract_tests == 'applicable')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: supabase-contract-test-logs
           path: |

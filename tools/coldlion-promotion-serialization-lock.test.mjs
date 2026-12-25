@@ -2,7 +2,7 @@
 // (migration 20260731180000, raised as a Medium finding against PR #331).
 //
 // These run with no database and no secrets. They cover the three surfaces that have to
-// agree about one outcome — the migration, the host runner, and the production workflow —
+// agree about one outcome — the migration and the host runner —
 // because the failure mode here is not "the lock is missing", it is "the lock is there but
 // one of the three layers reads a skip as a failure". That would fire the
 // two-consecutive-failure pg_notify breaker on a perfectly healthy overlap and block
@@ -30,7 +30,6 @@ const migration = read(
 );
 const runner = read("./promote-coldlion-source-owned.mjs");
 const syncCommon = read("./coldlion-sync-common.mjs");
-const workflow = read("../.github/workflows/coldlion-licensor-property-production.yml");
 const registry = read("../docs/advisory-lock-registry.md");
 
 // =====================================================================================
@@ -199,52 +198,4 @@ test("the runner returns exit 3 without taking the alerting/failure path", () =>
 test("the runner explains, in the operator's words, that a skip is not a failure", () => {
   assert.match(runner, /PROMOTION SKIPPED/);
   assert.match(runner, /does not count toward the two-consecutive-failure breaker|This is NOT a failure/);
-});
-
-// =====================================================================================
-// The workflow must not turn a healthy skip into a red scheduled run
-// =====================================================================================
-
-test("the production workflow maps exit 3 to a green job with a notice", () => {
-  const step = workflow.slice(
-    workflow.indexOf("promote — approved source-owned promotion"),
-    workflow.indexOf("compare — ColdLion vs DesignFlow daily comparison"),
-  );
-  assert.ok(step.length > 0, "the promote step must still exist");
-  assert.match(step, /promote_status=\$\?/);
-  assert.match(step, /if \[ "\$promote_status" -eq 3 \]; then/);
-  assert.match(step, /::notice::/);
-  assert.match(step, /exit "\$promote_status"/);
-  // `set -e` would abort on exit 3 before the status could ever be inspected.
-  assert.doesNotMatch(step, /set -euo pipefail/);
-  assert.match(step, /set -uo pipefail/);
-});
-
-test("every other exit code still fails the workflow step", () => {
-  const step = workflow.slice(
-    workflow.indexOf("promote — approved source-owned promotion"),
-    workflow.indexOf("compare — ColdLion vs DesignFlow daily comparison"),
-  );
-  // Only 3 is special-cased; the final `exit "$promote_status"` propagates 1 and 2.
-  assert.equal((step.match(/-eq 3 /g) ?? []).length, 1);
-  assert.doesNotMatch(step, /-eq 1 \]/);
-  assert.doesNotMatch(step, /\|\| true/);
-});
-
-test("this change does not enable the production lane", () => {
-  // The lane stays disabled; the exit-3 mapping is part of its standing contract, not an
-  // enablement. Step 8 (Albert's production approval) is unchanged. The gate must still be
-  // the repository variable — which does not exist — and must still skip loudly without it.
-  assert.match(
-    workflow,
-    /if \[ "\$\{\{ vars\.COLDLION_LICENSOR_PROPERTY_PRODUCTION_ENABLED \}\}" = "true" \]; then/,
-  );
-  assert.match(workflow, /::warning title=ColdLion production feed is DISABLED::/);
-  assert.match(workflow, /NO preview fallback and NO dry-run fallback/);
-  // The promote step this change edits stays behind that gate.
-  const promoteStep = workflow.slice(
-    workflow.indexOf("promote — approved source-owned promotion"),
-    workflow.indexOf("compare — ColdLion vs DesignFlow daily comparison"),
-  );
-  assert.match(promoteStep, /if: env\.LANE == 'promote'/);
 });

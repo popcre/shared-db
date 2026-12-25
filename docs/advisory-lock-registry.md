@@ -90,7 +90,4 @@ The one lane with a documented skip contract, as of 2026-07-31:
   `pg_notify('coldlion_sync_alert', …)` breaker in `tools/coldlion-sync-common.mjs`. That
   separation is the whole point: two healthy overlapping cycles must not manufacture an
   outage by tripping the breaker.
-- **Workflow** — the `promote` step in
-  `.github/workflows/coldlion-licensor-property-production.yml` maps exit 3 to a green job
-  with a `::notice::`. (That workflow remains **disabled**; this mapping is part of its
-  standing contract, not an enablement.)
+- **Workflow** — none. The scheduled lane that ran the promotion was retired and removed (#8191).

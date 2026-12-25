@@ -19,7 +19,7 @@ begin
     into v_found
     from (
       select i.indrelid::regclass::text as tbl,
-             string_agg(c.relname, ' = ' order by i.indisunique desc, c.relname) as names
+             string_agg(c.relname || case when i.indisvalid then '' else ' (invalid)' end, ' = ' order by i.indisunique desc, c.relname) as names
         from pg_index i
         join pg_class c on c.oid = i.indexrelid
         join pg_namespace n on n.oid = c.relnamespace
@@ -33,7 +33,7 @@ begin
       having count(*) > 1
     ) d;
   if v_found is not null then
-    raise exception E'FAILED: no two indexes share an identical definition. Keep the unique or older one of:\n%', v_found;
+    raise exception E'FAILED: no two indexes share an identical definition. Keep the valid unique one, or the older one, of:\n%', v_found;
   end if;
   raise notice 'PASSED: no two indexes share an identical definition';
 

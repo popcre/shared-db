@@ -7068,6 +7068,12 @@ CATALOG_CONTRACTS["data_rules_verified_8165_v1"] = _shape_contract(
     ),
 )
 
+# Issue #8170: one item holds one file once, and the removed repeats are kept.
+CATALOG_CONTRACTS["attachment_once_8170_v1"] = _shape_contract(
+    relations=('archive."itemAttachment_repeats_8170"', 'archive."RFQVendor_repeats_8170"'),
+) + ''' and exists (select 1 from pg_index i where i.indexrelid=to_regclass('dflow_prod."itemAttachment_one_file_once_uidx"')
+    and i.indrelid=to_regclass('dflow_prod."itemAttachment"') and i.indisunique and i.indisvalid and i.indisready and i.indnullsnotdistinct)'''
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

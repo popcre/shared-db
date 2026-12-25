@@ -63,11 +63,11 @@ class AtomicMigrationApplyTests(unittest.TestCase):
         self.assertIn("statement_timeout='2500ms'",wrapper)
         self.assertIn("transaction_timeout='3s'",wrapper)
 
-    def test_every_existing_noncontract_wrapper_remains_byte_identical(self):
+    def test_every_noncontract_wrapper_adds_only_the_lock_limit(self):
         for version,entry in atomic.read_policy().items():
             if version==atomic.CURATED_CHARACTER_LOCK_VERSION: continue
             raw="select 1;";statements=[raw];name="unchanged"
-            expected=("\\set ON_ERROR_STOP on\nBEGIN;\n"+raw+"\nINSERT INTO supabase_migrations.schema_migrations(version, statements, name) VALUES (\n"+atomic.dollar_quote(version,"version")+", ARRAY[\n"+atomic.dollar_quote(raw,"s0")+"\n]::text[], "+atomic.dollar_quote(name,"name")+");\nCOMMIT;\n")
+            expected=("\\set ON_ERROR_STOP on\nBEGIN;\nSET LOCAL lock_timeout='5000 ms';\n"+raw+"\nINSERT INTO supabase_migrations.schema_migrations(version, statements, name) VALUES (\n"+atomic.dollar_quote(version,"version")+", ARRAY[\n"+atomic.dollar_quote(raw,"s0")+"\n]::text[], "+atomic.dollar_quote(name,"name")+");\nCOMMIT;\n")
             self.assertEqual(atomic.build_wrapper(version,name,raw,statements),expected)
 
     def test_split_preserves_semicolons_in_quotes_comments_and_dollar_blocks(self):
@@ -141,10 +141,10 @@ class AtomicMigrationApplyTests(unittest.TestCase):
     def test_statement_timeout_budget_is_bounded_and_scoped_to_the_transaction(self):
         sql, statements = "create index i on t(c);", ["create index i on t(c);"]
         wrapper = atomic.build_wrapper("29990101000000", "test", sql, statements, statement_timeout_ms=1_800_000)
-        self.assertIn("BEGIN;" + chr(10) + "SET LOCAL statement_timeout='1800000 ms';" + chr(10), wrapper)
+        self.assertIn("BEGIN;" + chr(10) + "SET LOCAL lock_timeout='5000 ms';" + chr(10) + "SET LOCAL statement_timeout='1800000 ms';" + chr(10), wrapper)
         self.assertIn("COMMIT;", wrapper)
         self.assertNotIn("statement_timeout", atomic.build_wrapper("29990101000000", "test", sql, statements))
-        for bad in (59_999, 3_600_001):
+        for bad in (59_999, 1_800_001, 3_600_000):
             with self.subTest(bad=bad):
                 argv = ["atomic_migration_apply.py", "--migrations-dir", str(self.root),
                         "--linked-dir", str(self.root), "--versions", "29990101000000",

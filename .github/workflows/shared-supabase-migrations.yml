@@ -157,7 +157,7 @@ jobs:
       # migration versions against the newest version on the base branch.
       # Without full history there is no origin/<base> ref and Guard B degrades
       # to a warning-only skip instead of actually guarding.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       # Issue #3280 governed review (grok-4.6): on a merge_group run the checked
@@ -200,7 +200,7 @@ jobs:
           set -euo pipefail
           PR_NUMBER="$(node scripts/merge-queue-contract.mjs --resolve-queue-pr | jq -r .number)"
           node scripts/wait-out-promotion-freeze.mjs -- --check-promotion-freeze --pr "$PR_NUMBER"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       # Issue #2729 (popcre/ai-devops#401 Step 6). A train dispatch runs only the
@@ -449,7 +449,7 @@ jobs:
           fi
       # fetch-depth: 0 because `production_migration_guard.py prepare` builds the
       # bounded set with `git worktree add --detach <sha>`, which needs the object.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # A post-merge rehearsal and a historical recovery both check out the
           # exact main tip named by commit_sha. Only the ordinary pre-merge lane
@@ -1089,7 +1089,7 @@ jobs:
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
       - name: Save preview evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: preview-migration-${{ inputs.mode }}-${{ steps.commit.outputs.sha }}
           path: |
@@ -1162,7 +1162,7 @@ jobs:
     env:
       SHARED_DB_MERGED_PR_ISSUE_BINDING: ${{ inputs.merged_pr_issue_binding }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit_sha }}
           fetch-depth: 0
@@ -1193,7 +1193,7 @@ jobs:
       # is read back here rather than trusted from inputs.
       - name: Read the historical recovery proof from the exact preview artifact
         if: (inputs.historical_preview_source_pr != '' && inputs.historical_preview_source_pr_map == '') || (inputs.migration_train_ref != '' && inputs.historical_preview_source_pr_map != '')
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: preview-migration-apply-${{ inputs.commit_sha }}
           path: ${{ runner.temp }}/recovery-evidence
@@ -1425,7 +1425,7 @@ jobs:
           PY
       - name: Upload immutable automatic review evidence
         id: automatic_review_evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: automatic-production-apply-review-evidence
           path: ${{ runner.temp }}/automatic-production-apply-review-evidence.json
@@ -1530,7 +1530,7 @@ jobs:
         run: |
           test -n "$REQUESTED_SHA"
           test "$REQUESTED_CONFIRMATION" = "DRY-RUN $REQUESTED_SHA"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit_sha }}
           fetch-depth: 0
@@ -1621,7 +1621,7 @@ jobs:
               --remote-ledger "$RUNNER_TEMP/production-ledger-before.txt"
           fi
       - name: Save dry-run evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: production-migration-dry-run-${{ inputs.commit_sha }}
           path: |
@@ -1690,7 +1690,7 @@ jobs:
         run: |
           echo "::error::REFUSED: a production apply run is never re-run (this is attempt $ATTEMPT). A re-run hides what earlier attempts did - run 41545991868 attempt 1 applied its versions and the re-run blinded the queue (#5532). The automatic queue dispatches a fresh run with fresh evidence. NO MIGRATION WAS APPLIED."
           exit 1
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit_sha }}
           fetch-depth: 0
@@ -1861,7 +1861,7 @@ jobs:
             | tee "$RUNNER_TEMP/production-business-risk-evidence.json"
       - name: Upload pre-approval evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: production-apply-review-${{ inputs.commit_sha }}
           path: |
@@ -1909,7 +1909,7 @@ jobs:
         run: |
           echo "::error::REFUSED: a production apply run is never re-run (this is attempt $ATTEMPT). A re-run hides what earlier attempts did - run 41545991868 attempt 1 applied its versions and the re-run blinded the queue (#5532). The automatic queue dispatches a fresh run with fresh evidence. NO MIGRATION WAS APPLIED."
           exit 1
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit_sha }}
           fetch-depth: 0
@@ -2225,7 +2225,7 @@ jobs:
             | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save apply evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # Named after the commit this run executed at (github.sha = run.head_sha),
           # which is what every verifier keys on (#5974).
@@ -2323,11 +2323,11 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ inputs.target == 'production' && secrets.SUPABASE_DB_PASSWORD_PRODUCTION || secrets.SUPABASE_DB_PASSWORD_PREVIEW }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit_sha }}
           fetch-depth: 0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Install the verified Supabase CLI
@@ -2415,7 +2415,7 @@ jobs:
       - name: Check out the coordination CLI for the run-end freeze release
         if: always() && inputs.target == 'production' && inputs.mode == 'apply' && inputs.source_pr != ''
         continue-on-error: true
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit_sha }}
           fetch-depth: 1
@@ -2436,7 +2436,7 @@ jobs:
       - name: Check out the coordination CLI for the failed-preview backstop freeze release
         if: always() && inputs.target == 'preview' && (inputs.merged_preview_source_pr != '' || inputs.merged_preview_source_pr_map != '') && env.AUTOMATIC_PRODUCTION_PROMOTION_RESULT != '' && env.AUTOMATIC_PRODUCTION_PROMOTION_RESULT != 'success'
         continue-on-error: true
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit_sha }}
           fetch-depth: 1

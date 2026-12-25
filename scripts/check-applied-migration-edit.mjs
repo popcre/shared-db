@@ -235,7 +235,7 @@ export function parseEditedMigrations(nameStatusZ) {
   return edits
 }
 
-export function editedMigrations(baseRef, { executor = execFileSync, cwd = repoRoot } = {}) {
+export function editedMigrations(baseRef, { executor = execFileSync, cwd = repoRoot, head = 'HEAD' } = {}) {
   let raw
   // Issue #3280 governed review round 2: on a merge_group run origin/<base> does
   // not exist, so resolve the ref (fetching the branch if needed) before diffing.
@@ -247,7 +247,7 @@ export function editedMigrations(baseRef, { executor = execFileSync, cwd = repoR
   try { resolved = resolveBaseRef(baseRef, { git: gitProbe(runGit) }) }
   catch (error) { throw new Unknown(`could not resolve ${baseRef}: ${error.message}`) }
   try {
-    raw = executor('git', ['diff', '--name-status', '-z', '--find-renames', `${resolved}...HEAD`, '--', MIGRATIONS_DIR], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    raw = executor('git', ['diff', '--name-status', '-z', '--find-renames', `${resolved}...${head}`, '--', MIGRATIONS_DIR], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   } catch (error) {
     throw new Unknown(`could not diff ${MIGRATIONS_DIR} against ${baseRef}: ${error.message}`)
   }
@@ -313,16 +313,19 @@ export function formatReport(edits, findings) {
   return lines
 }
 
-export const defaultIo = {
-  editedMigrations,
-  atomicPreviewStatements,
+// `root` is the folder being judged. It is data: this file and its imports
+// always come from the copy that is running (#8181).
+export const ioFor = (root) => ({
+  editedMigrations: (baseRef) => editedMigrations(baseRef, { cwd: root }),
+  atomicPreviewStatements: (file, raw) => atomicPreviewStatements(file, raw, { cwd: root }),
   async appliedVersions(projectRef) { return new Set(await fetchAppliedVersions(projectRef)) },
   previewStatements(projectRef, version) { return fetchLedgerStatements(projectRef, version) },
   readMigration(file) {
-    try { return fs.readFileSync(path.join(repoRoot, file), 'utf8') }
+    try { return fs.readFileSync(path.join(root, file), 'utf8') }
     catch { return null }
   },
-}
+})
+export const defaultIo = ioFor(repoRoot)
 
 export async function runCheck({ baseRef = 'origin/main', io = defaultIo } = {}) {
   const edits = io.editedMigrations(baseRef)
@@ -359,19 +362,21 @@ export function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--base') options.baseRef = argv[index += 1]
+    else if (arg === '--repo') options.repo = argv[index += 1] ?? ''
     else if (arg === '--help' || arg === '-h') options.help = true
     else return { ...options, error: `unrecognised argument ${JSON.stringify(arg)}` }
   }
   if (!options.baseRef) return { ...options, error: '--base requires a ref' }
+  if (options.repo === '') return { ...options, error: '--repo requires a folder' }
   return options
 }
 
 export async function main(argv, { run = runCheck, log = console.log, error = console.error } = {}) {
   const options = parseArgs(argv)
   if (options.error) { error(`UNKNOWN: ${options.error}`); return 2 }
-  if (options.help) { log('Usage: node scripts/check-applied-migration-edit.mjs [--base <ref>]'); return 0 }
+  if (options.help) { log('Usage: node scripts/check-applied-migration-edit.mjs [--base <ref>] [--repo <folder to judge>]'); return 0 }
   let result
-  try { result = await run({ baseRef: options.baseRef }) } catch (problem) {
+  try { result = await run({ baseRef: options.baseRef, ...(options.repo ? { io: ioFor(path.resolve(options.repo)) } : {}) }) } catch (problem) {
     error(`UNKNOWN: the applied-migration-edit guard COULD NOT RUN — ${problem.message}`)
     error('Nothing was compared. Do not read this as "no applied migration was edited".')
     return 2

@@ -701,7 +701,10 @@ jobs:
       - name: Refuse an action that is not pinned to an exact commit
         run: node scripts/check-action-pins.mjs
 
+      - name: Keep production logins with code from main
+        run: node scripts/check-production-logins.mjs
+
       - name: Prove the guards' decision logic offline
         run: |
           set -euo pipefail
-          node --test scripts/check-workflow-yaml.test.mjs scripts/check-action-pins.test.mjs scripts/db-flow/lane-watchdog.test.mjs
+          node --test scripts/check-workflow-yaml.test.mjs scripts/check-action-pins.test.mjs scripts/check-production-logins.test.mjs scripts/db-flow/lane-watchdog.test.mjs

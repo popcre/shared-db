@@ -70,6 +70,7 @@ jobs:
       group: automatic-production-trigger-${{ vars.LANE_EPOCH || '0' }}${{ github.event_name == 'workflow_run' && github.event.workflow_run.event != 'workflow_dispatch' && '-ci-noise' || '' }}${{ github.event_name == 'issues' && !(contains(github.event.issue.labels.*.name, 'review-finding') || contains(github.event.issue.labels.*.name, 'promotion-held') || contains(github.event.issue.labels.*.name, 'promotion-parked') || github.event.label.name == 'review-finding' || github.event.label.name == 'promotion-held' || github.event.label.name == 'promotion-parked') && '-issue-noise' || '' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    environment: production
     outputs:
       recheck: ${{ steps.selector.outputs.recheck }}
     # The selector processes the production ledger (~1000 versions) and scans

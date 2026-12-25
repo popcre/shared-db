@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -115,6 +116,10 @@ def installed_psql_is_exact(packages: list[str]) -> bool:
     verified = subprocess.run(["dpkg", "--verify", *packages], capture_output=True, text=True)
     if verified.returncode != 0 or verified.stdout.strip():
         print(f"runner image client was modified: {verified.stdout.strip()[:300]}")
+        return False
+    # Another psql earlier on the search path would bypass the package just verified.
+    if shutil.which("psql") != "/usr/bin/psql":
+        print(f"runner image runs {shutil.which('psql')}, not the verified package")
         return False
     found = subprocess.run(["psql", "--version"], capture_output=True, text=True)
     return found.returncode == 0 and PSQL_BUILD in found.stdout

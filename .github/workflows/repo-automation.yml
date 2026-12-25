@@ -109,6 +109,7 @@ jobs:
       cancel-in-progress: false
     name: Weekly bloat/churn check
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -168,6 +169,7 @@ jobs:
       cancel-in-progress: false
     name: Compare sandbox structure with production
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
@@ -277,6 +279,7 @@ jobs:
       cancel-in-progress: false
     name: Backup freshness
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -368,6 +371,7 @@ jobs:
     env:
       PRODUCTION_PROJECT_REF: qsllyeztdwjgirsysgai
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -388,8 +392,8 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PRODUCTION }}
         run: |
           set -euo pipefail
-          supabase login --token "$SUPABASE_ACCESS_TOKEN"
-          supabase link --project-ref "$PRODUCTION_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase login
+          supabase link --project-ref "$PRODUCTION_PROJECT_REF"
           LINKED=$(cat supabase/.temp/project-ref)
           if [ "$LINKED" != "$PRODUCTION_PROJECT_REF" ]; then
             echo "::error::Refusing: linked project $LINKED is not production ${PRODUCTION_PROJECT_REF}." >&2

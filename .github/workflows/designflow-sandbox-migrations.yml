@@ -145,6 +145,12 @@ jobs:
         with:
           ref: ${{ inputs.commit_sha }}
           fetch-depth: 0
+      - name: Refuse a commit that is not on main
+        # Inline, and before any file of that commit runs (#8181).
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main
+          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
@@ -176,8 +182,8 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_DESIGNFLOW_SANDBOX }}
         run: |
           set -euo pipefail
-          supabase login --token "$SUPABASE_ACCESS_TOKEN"
-          supabase link --project-ref "$SANDBOX_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase login
+          supabase link --project-ref "$SANDBOX_PROJECT_REF"
           if [ "$(cat supabase/.temp/project-ref)" != "$SANDBOX_PROJECT_REF" ]; then
             echo "REFUSED: the CLI linked a project other than the sandbox." >&2; exit 2
           fi
@@ -273,7 +279,7 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           cd "$RUNNER_TEMP/bounded-sandbox"
-          supabase link --project-ref "$SANDBOX_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase link --project-ref "$SANDBOX_PROJECT_REF"
           set -euo pipefail
           printf '%s' "$SANDBOX_ALLOWLIST" > "$RUNNER_TEMP/sandbox-allowlist.txt"
           if [ "$(cat supabase/.temp/project-ref)" != "$SANDBOX_PROJECT_REF" ]; then
@@ -342,7 +348,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/bounded-sandbox"
-          supabase login --token "$SUPABASE_ACCESS_TOKEN"
+          supabase login
           supabase migration list --linked | tee "$RUNNER_TEMP/sandbox-ledger-after.txt"
       - name: Post-apply ledger proof
         if: always() && inputs.mode == 'apply'

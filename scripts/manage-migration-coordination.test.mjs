@@ -4851,6 +4851,21 @@ test('a claim whose title names no work issue becomes one unreadable row, not a 
   assert.deepEqual(snapshot.issues.map((row)=>row.claim),[2871,2872])
 })
 
+// #8276 named two issues of another repository, so three days of hourly audits proved
+// nothing although every claim could be read (#8189).
+test('the capacity audit reads a claim whose title names no single work issue',()=>{
+  const now=new Date('2026-09-16T00:00:00Z'),adapter=()=>({resolveMarker:()=>null}),log=console.log
+  const run=(...claims)=>{console.log=()=>{};try{return main(['--abandonment-audit'],now,{...githubIo,previewLedger:()=>[],flowAdapter:adapter,openClaims:()=>claims,branchPulls:()=>[],openWorkIssues:()=>{throw new LaneError('not needed')},openIssueNumbers:()=>{throw new LaneError('not needed')},getIssue:()=>{throw new LaneError('no work issue to read')}})}finally{console.log=log}}
+  const claim=(number,body)=>({number,state:'open',title:'dflow_prod: #118/#440 four links',body})
+  const lease=(expiresAt)=>claimBody({version:'20260916010101',objects:['table plm.x'],owner:'agent/x',branch:'x/y',worktree:'C:/repos/x',expiresAt:new Date(expiresAt)})
+  const plain='```db-claim\nversion: 20260916010101\nobjects:\n- table plm.x\n```'
+  assert.equal(run(claim(1,plain)),0,'the live case')
+  assert.equal(run(claim(1,lease('2026-09-17T00:00:00Z'))),0)
+  assert.equal(run(claim(1,lease('2026-09-14T00:00:00Z'))),2,'its expiry is still found')
+  const broken=lease('2026-09-17T00:00:00Z').replace(/expires_at: .*/,'expires_at: soon')
+  assert.equal(run(claim(1,broken)),3,'a body that cannot be read still proves nothing')
+})
+
 // A REFUSAL ON --abandonment-audit IS UNVERIFIABLE, NOT EXPIRED. Every other
 // command may exit 2 on a refusal, but on this one 2 already means "an expired
 // author lane was found", so the generic handler filed every read failure as an

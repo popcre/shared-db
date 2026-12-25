@@ -63,8 +63,8 @@ class Harness:
         if "schema_migrations" in sql:
             return {"total": 3000, "applied": self.ledger}
         if "wanted(kind" in sql:
-            rows = [{"kind": k, "schema": s, "name": n, "usable": n not in self.unusable or self.rounds > self.fail_rounds, "row": SECRET_ROW}
-                    for k, s, n in __import__("re").findall(r"\('(\w+)', '(\w*)', '(\w+)'\)", sql)]
+            rows = [{"kind": k, "schema": s, "name": n, "browser": b == "true", "usable": n not in self.unusable or self.rounds > self.fail_rounds, "row": SECRET_ROW}
+                    for k, s, n, b in __import__("re").findall(r"\('(\w+)', '(\w*)', '(\w+)', (\w+)\)", sql)]
             return [r for r in rows if r["name"] not in self.silent]
         raise AssertionError(sql)
 
@@ -108,6 +108,25 @@ class Check(unittest.TestCase):
         self.assertTrue(report["passed"], report)
         self.assertEqual(list(report["applications"]), ["PopPIM", "PopDAM", "PopCRM", "DesignFlow"])
         self.assertEqual(self.world.rounds, 2 + 2)  # two clean rounds, each also reads the page for its key
+
+    def test_a_page_needs_the_employees_own_access(self):
+        def code(app, into, get):
+            root = into / app
+            for name in ("src/page.tsx", "workers/job.ts"):
+                (root / name).parent.mkdir(parents=True)
+                (root / name).write_text('x.from("shared_table")')
+            return root, "c" * 40
+
+        def ask(sql):
+            report = self.world.ask(sql)
+            for row in report if isinstance(report, list) else []:
+                row["usable"] = not row["browser"]  # only the server key still has access
+            return report
+        self.assertEqual(self.failures(code=code, ask=ask), {app: ["table shared_table for employees"] for app in use.APP_REPOSITORIES})
+        sql = use.uses_sql([use.Use("table", "", "t", True)])
+        self.assertIn("('table', '', 't', true)", sql)
+        for role, guarded in (("anon", True), ("authenticated", False), ("service_role", True)):
+            self.assertEqual(f"(not w.browser and has_schema_privilege('{role}'" in sql, guarded, role)
 
     def test_refuses_unknown_versions(self):
         for raw in ("", " , ", "20991231235959", "x", f"{APPLIED};drop table x", APPLIED + "\n١٢٣٤٥٦٧٨٩٠١٢٣٤"):

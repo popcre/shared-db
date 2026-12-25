@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { runGitHubCommand } from './lib/github-transport.mjs';
 
 export const TITLE = 'Production database backup needs attention';
+// Only an issue this check wrote may be edited or closed by it.
+export const MARKER = '<!-- backup-freshness -->';
 export const MAX_AGE_MINUTES = 60;
 // Seven days are kept; the oldest point moves in whole-day snapshots.
 export const MIN_WINDOW_DAYS = 5.5;
@@ -17,7 +19,8 @@ export function assess(reply, now = new Date()) {
   const problems = [];
   const point = name => {
     const value = reply?.physical_backup_data?.[name];
-    return Number.isSafeInteger(value) && value > 0 ? new Date(value * 1000) : null;
+    const date = Number.isSafeInteger(value) && value > 0 ? new Date(value * 1000) : null;
+    return date && Number.isFinite(date.getTime()) ? date : null;
   };
   const newest = point('latest_physical_backup_date_unix'), oldest = point('earliest_physical_backup_date_unix');
   if (!newest || !oldest) return { ok: false, problems: ['The backup position could not be read.'] };
@@ -43,14 +46,14 @@ export async function readBackups({ token = process.env.SUPABASE_ACCESS_TOKEN, s
 
 export function report(result, { run, repository, url, now = new Date() }) {
   const at = ['--repo', repository];
-  const open = JSON.parse(run(['issue', 'list', ...at, '--state', 'open', '--limit', '1000', '--json', 'number,title']))
-    .filter(issue => issue.title === TITLE);
+  const open = JSON.parse(run(['issue', 'list', ...at, '--state', 'open', '--limit', '1000', '--json', 'number,title,body']))
+    .filter(issue => issue.title === TITLE && issue.body?.includes(MARKER));
   if (result.ok) {
     for (const issue of open) run(['issue', 'close', String(issue.number), ...at, '--comment', `The backup position is healthy again on ${eastern(now)}. ${url}`]);
     return 'healthy';
   }
   const body = [...result.problems.map(line => `- ${line}`), '', result.newest ? `Restorable from ${result.oldest} to ${result.newest}.` : '',
-    `Last checked ${eastern(now)}: ${url}`, '', 'What to do: `docs/production-database-recovery-runbook.md`, section "Backup alarm".'].join('\n');
+    `Last checked ${eastern(now)}: ${url}`, '', 'What to do: `docs/production-database-recovery-runbook.md`, section "Backup alarm".', MARKER].join('\n');
   if (open.length) run(['issue', 'edit', String(open[0].number), ...at, '--body', body]);
   else run(['issue', 'create', ...at, '--title', TITLE, '--label', 'now', '--body', body]);
   return 'alarm';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assess, readBackups, report, TITLE } from './check-backup-freshness.mjs';
+import { assess, readBackups, report, MARKER, TITLE } from './check-backup-freshness.mjs';
 
 const now = new Date('2026-12-25T01:03:00Z');
 const unix = minutesAgo => Math.floor(now / 1000) - minutesAgo * 60;
@@ -16,7 +16,8 @@ test('a current backup is healthy and reports its position', () => {
 
 test('unreadable_is_alarm', async () => {
   for (const bad of [null, undefined, {}, [], 'x', { pitr_enabled: true }, { physical_backup_data: {} },
-    reply(2, 10080, { physical_backup_data: { earliest_physical_backup_date_unix: 'x', latest_physical_backup_date_unix: 0 } })])
+    reply(2, 10080, { physical_backup_data: { earliest_physical_backup_date_unix: 'x', latest_physical_backup_date_unix: 0 } }),
+    reply(2, 10080, { physical_backup_data: { earliest_physical_backup_date_unix: unix(10080), latest_physical_backup_date_unix: Number.MAX_SAFE_INTEGER } })])
     assert.equal(assess(bad, now).ok, false, JSON.stringify(bad));
   assert.match(assess(reply(-60), now).problems.join(), /in the future/);
   let calls = 0;
@@ -37,14 +38,14 @@ test('one issue: opened, updated in place, closed on recovery', () => {
   const calls = [];
   const go = (result, open) => { calls.length = 0; return report(result, { now, repository: 'o/r', url: 'u',
     run: args => { calls.push(args.slice(0, 3).join(' ')); return args[1] === 'list' ? JSON.stringify(open) : ''; } }); };
-  const bad = assess(null, now), good = assess(reply(), now), issue = { number: 5, title: TITLE };
+  const bad = assess(null, now), good = assess(reply(), now), issue = { number: 5, title: TITLE, body: `x ${MARKER}` };
   assert.equal(go(bad, [{ number: 4, title: 'other' }]), 'alarm');
   assert.deepEqual(calls, ['issue list --repo', 'issue create --repo']);
   go(bad, [issue]);
   assert.deepEqual(calls, ['issue list --repo', 'issue edit 5']);
   assert.equal(go(good, [issue]), 'healthy');
   assert.deepEqual(calls, ['issue list --repo', 'issue close 5']);
-  go(good, []);
+  go(good, [{ number: 6, title: TITLE, body: 'written by a person' }]);
   assert.deepEqual(calls, ['issue list --repo']);
 });
 

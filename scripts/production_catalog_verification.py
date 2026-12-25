@@ -7051,5 +7051,23 @@ CATALOG_CONTRACTS["trigger_execute_revoke_6658_v1"] = """
 """
 
 
+# Issue #8165: the ten rules once left NOT VALID are verified, and the repaired rows' originals are kept.
+CATALOG_CONTRACTS["data_rules_verified_8165_v1"] = _shape_contract(
+    relations=("archive.taxonomy_source_ref_dates_8165", "archive.art_piece_attachment_relink_8165"),
+    constraints=(
+        ("dam.asset", "dam_asset_seen_order"),
+        ("dam.asset", "dam_asset_missing_after_first_seen"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_seen_order"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_missing_after_first_seen"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_first_seen_present"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_last_seen_present"),
+        ("plm.wb_capture", "wb_capture_target_chk"),
+        ("app.user_notification", "user_notification_workflow_action_id_fkey"),
+        ("dflow_prod.sample_box", "sample_box_owner_factory_fkey"),
+        ("plm.art_piece_attachment", "art_piece_attachment_art_piece_id_fkey"),
+    ),
+)
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

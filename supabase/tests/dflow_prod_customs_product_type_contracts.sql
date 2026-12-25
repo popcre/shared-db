@@ -124,6 +124,12 @@ begin
       raise exception 'FAIL %_history can be changed', t;
     end if;
   end loop;
+  foreach t in array array['dflow_prod.product_type', 'dflow_prod.item_description_parts'] loop
+    if not has_table_privilege(be, t, 'select') or has_table_privilege(be, t, 'insert')
+       or has_table_privilege(be, t, 'update') or has_table_privilege(be, t, 'delete') then
+      raise exception 'FAIL backend must only read %', t;
+    end if;
+  end loop;
   if has_table_privilege(im, 'dflow_prod.customs_product_type', 'delete') then
     raise exception 'FAIL a name must be retired, not deleted';
   end if;

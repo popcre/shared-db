@@ -46,9 +46,11 @@ export function loginProblems(text) {
     const used = names(block)
     if (used.length === 0) continue
     const declared = block.match(/^ {4}environment:\s*(.+?)\s*$/m)?.[1] ?? ''
-    const values = declared.startsWith('${{') ? [...declared.matchAll(/'([^']+)'/g)].map((m) => m[1]) : [declared.replace(/["']/g, '')]
+    // An expression counts only in the one form whose every outcome is a literal.
+    const choice = declared.match(/^\$\{\{\s*[\w.]+\s*==\s*'[^']*'\s*&&\s*'([^']+)'\s*\|\|\s*'([^']+)'\s*\}\}$/)
+    const values = choice ? [choice[1], choice[2]] : [declared.replace(/["']/g, '')]
     const protectedNames = values.filter((value) => ENVIRONMENTS.includes(value))
-    if (protectedNames.length === 0) problems.push(`${job.name}: uses ${used.join(', ')} without a protected environment`)
+    if (protectedNames.length !== values.length) problems.push(`${job.name}: uses ${used.join(', ')} without a protected environment`)
     else if (used.some((name) => PRODUCTION_ONLY.includes(name)) && !protectedNames.includes('production')) problems.push(`${job.name}: uses a production login outside the production environment`)
     const steps = block.split(/^(?= {6}- )/m)
     steps.forEach((step, index) => {

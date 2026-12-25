@@ -7,10 +7,14 @@ name: Applied migration check
 
 on:
   pull_request_target:
-    # `enqueued` reads the ledgers again when the change enters the merge queue.
-    types: [opened, reopened, synchronize, ready_for_review, enqueued]
+    types: [opened, reopened, synchronize, ready_for_review]
     branches: [main]
     paths: ['supabase/migrations/**']
+  # The merge queue builds a new commit, and the ledgers are read again for that
+  # exact commit. `merge_group` itself would run the queued code, not main's.
+  workflow_run:
+    workflows: [Merge Queue Gate]
+    types: [requested]
   workflow_dispatch:
     inputs:
       pull_request:
@@ -24,13 +28,13 @@ permissions:
   statuses: write
 
 concurrency:
-  group: applied-migration-edit-${{ github.event.pull_request.number || inputs.pull_request }}-${{ vars.LANE_EPOCH || '0' }}
+  group: applied-migration-edit-${{ github.event.pull_request.number || inputs.pull_request || github.event.workflow_run.head_sha }}-${{ vars.LANE_EPOCH || '0' }}
   cancel-in-progress: true
 
 jobs:
   check:
     name: Applied migration check
-    if: github.repository == 'popcre/shared-db' && github.ref == 'refs/heads/main'
+    if: github.repository == 'popcre/shared-db' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'merge_group')
     runs-on: ubuntu-latest
     environment: preview
     timeout-minutes: 8
@@ -48,10 +52,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST: ${{ github.event.pull_request.number || inputs.pull_request }}
+          QUEUED_COMMIT: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          [[ "$PULL_REQUEST" =~ ^[1-9][0-9]*$ ]]
-          git fetch --no-tags origin "refs/pull/${PULL_REQUEST}/head"
+          if [ -n "$QUEUED_COMMIT" ]; then
+            [[ "$QUEUED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --no-tags origin "$QUEUED_COMMIT"
+          else
+            [[ "$PULL_REQUEST" =~ ^[1-9][0-9]*$ ]]
+            git fetch --no-tags origin "refs/pull/${PULL_REQUEST}/head"
+          fi
           head="$(git rev-parse FETCH_HEAD)"
           git -c core.hooksPath=/dev/null worktree add --detach "$RUNNER_TEMP/change" "$head"
           echo "head=$head" >> "$GITHUB_OUTPUT"

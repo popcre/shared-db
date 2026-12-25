@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Every request for a readiness check waits its turn (#8183), and each check reads
 // everything as it is at that moment. So a check that STARTED after this run was
-// requested has already answered it, and this run has nothing left to do.
+// requested has already answered it, and this run has nothing left to do. A waiting
+// run keeps the code and policy of its own commit, so only the same commit counts.
 //
 //   designflow-db-release-answered.mjs <this run id>   writes answered=true|false
 import { appendFileSync } from 'node:fs'
@@ -15,11 +16,13 @@ const LOOK_BACK = 20
 /** The finished run that answered this one, or null. `read` takes an API path. */
 export function answeredBy(runId, read) {
   const base = `repos/${process.env.GITHUB_REPOSITORY ?? 'popcre/shared-db'}/actions`
-  const requested = Date.parse(read(`${base}/runs/${runId}`).created_at)
-  if (!Number.isFinite(requested)) throw new Error('this run has no request time')
-  const { workflow_runs: runs } = read(`${base}/workflows/designflow-db-release.yml/runs?branch=main&status=success&per_page=${LOOK_BACK}`)
+  const own = read(`${base}/runs/${runId}`)
+  // The start of this attempt: a retry asks again.
+  const requested = Date.parse(own.run_started_at)
+  if (!Number.isFinite(requested) || !own.head_sha) throw new Error('this run has no request time or commit')
+  const { workflow_runs: runs } = read(`${base}/workflows/designflow-db-release.yml/runs?head_sha=${own.head_sha}&status=success&per_page=${LOOK_BACK}`)
   for (const run of runs) {
-    if (run.id === Number(runId) || run.event === 'pull_request') continue
+    if (run.id === Number(runId) || run.head_sha !== own.head_sha || run.event === 'pull_request') continue
     for (const job of read(`${base}/runs/${run.id}/jobs`).jobs) {
       // A run that stepped aside skipped this step, so it can never answer for another.
       const step = job.steps?.find((entry) => entry.name === CHECK_STEP)

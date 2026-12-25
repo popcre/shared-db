@@ -17,6 +17,8 @@
 # are read-only; each job declares its own scopes (job-level permissions replace
 # the workflow's), so no job gains a scope it did not have before.
 name: Repository automation
+# scripts/run-alarms.mjs tells the schedules apart by this title (#8189).
+run-name: ${{ github.event_name == 'schedule' && format('Schedule {0}', github.event.schedule) || '' }}
 
 on:
   schedule:
@@ -27,6 +29,7 @@ on:
     - cron: '*/5 * * * *'     # coldlion-item-heartbeat
     - cron: '15 8 * * *'      # coldlion-property-scrape-name-check
     - cron: '40 10 * * *'     # backup-freshness (5:40 AM EST)
+    - cron: '50 */4 * * *'    # schedule-watch
   pull_request:
     types: [opened, reopened, ready_for_review]
   issues:
@@ -45,6 +48,7 @@ on:
           - coldlion-item-heartbeat
           - coldlion-property-scrape-name-check
           - backup-freshness
+          - schedule-watch
       post:
         description: "db-bloat-weekly: post the reading to the Weekly database health issue"
         type: boolean
@@ -70,6 +74,29 @@ permissions:
   contents: read
 
 jobs:
+  # #8189: a scheduled job that fails, or stops starting, raises one issue for
+  # its workflow. sync.yml's daily run checks this workflow in turn.
+  schedule-watch:
+    if: github.event.schedule == '50 */4 * * *' || (github.event_name == 'workflow_dispatch' && inputs.check == 'schedule-watch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    concurrency:
+      group: run-alarms-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Raise or clear the alarm of every watched schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/run-alarms.mjs schedules
+
   # From handoff-stale-report.yml (job `report`).
   handoff-stale-report:
     if: github.event.schedule == '0 13 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.check == 'handoff-stale-report')

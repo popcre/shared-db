@@ -192,11 +192,17 @@ jobs:
       contents: read
       issues: write
     concurrency:
-      group: migration-ledger-drift-${{ github.ref }}-${{ vars.LANE_EPOCH || '0' }}
+      # Per database and event: neither the other database nor a push cancels the daily run (#8189).
+      group: migration-ledger-drift-${{ matrix.target }}-${{ github.event_name }}-${{ github.ref }}-${{ vars.LANE_EPOCH || '0' }}
       cancel-in-progress: true
-    name: Migration ledger drift
+    # The daily run reads both databases; a push reads production only.
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(github.event_name == 'schedule' && '["production","preview"]' || format('["{0}"]', inputs.ledger_drift_target || 'production')) }}
+    name: Migration ledger drift (${{ matrix.target }})
     runs-on: ubuntu-latest
-    environment: production
+    environment: ${{ matrix.target == 'preview' && 'preview' || 'production' }}
     timeout-minutes: 10
     steps:
       # fetch-depth: 0 is REQUIRED. The script resolves origin/main to read the
@@ -222,7 +228,8 @@ jobs:
           # Read-only use: the script runs one constant SELECT and has no code
           # path that can issue any other statement.
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          TARGET: ${{ inputs.ledger_drift_target || 'production' }}
+          TARGET: ${{ matrix.target }}
+          PREVIEW_PROJECT_REF: ${{ vars.PREVIEW_PROJECT_REF }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -uo pipefail
@@ -255,7 +262,7 @@ jobs:
           case "$CODE" in
             0)
               echo "No drift."
-              if [ "$TARGET" = "production" ]; then echo "clean=true" >> "$GITHUB_OUTPUT"; fi
+              echo "clean=true" >> "$GITHUB_OUTPUT"
               ;;
             1)
               if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "schedule" ]; then
@@ -277,10 +284,10 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/report-ledger-drift-alarm.mjs /tmp/drift.json /tmp/drift.txt
-          echo "Verified drift durably reported; the production ledger is NOT clean." >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified drift durably reported; the ${{ matrix.target }} ledger is NOT clean." >> "$GITHUB_STEP_SUMMARY"
 
-      # Clearance path (#6966): a VERIFIED clean production result (exit 0, any
-      # event) closes open alarm issues with a link to this run. Exit 2 never
+      # Clearance path (#6966): a VERIFIED clean result (exit 0, any
+      # event) closes that database's own alarm with a link to this run. Exit 2 never
       # sets clean=true, so "could not check" can never close an alarm.
       - name: Close open drift alarms on a verified clean ledger
         if: steps.check.outputs.clean == 'true'
@@ -304,9 +311,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          TITLE="MIGRATION LEDGER DRIFT — merged work may not be applied"
+          # One title per database, from the script that also closes the issue.
+          TITLE="$(node scripts/report-ledger-drift-alarm.mjs --title "$TARGET")"
 
           # Enumerate and match client-side, not with a server-side search
           # filter: an eventually-consistent empty answer files a duplicate.
@@ -319,7 +328,7 @@ jobs:
           fi
 
           cat > /tmp/alarm-body.md <<BODY
-          The scheduled \`Migration ledger drift\` run failed against **production**.
+          The scheduled \`Migration ledger drift\` run failed against **${TARGET}**.
 
           Either migrations are **merged to \`main\` and not applied**, or the ledger holds a
           row with **no file on \`main\`**, or the check **could not run at all**.
@@ -333,7 +342,7 @@ jobs:
 
           Check by hand:
 
-              SUPABASE_ACCESS_TOKEN=... node scripts/check-migration-ledger-drift.mjs --target production
+              SUPABASE_ACCESS_TOKEN=... node scripts/check-migration-ledger-drift.mjs --target ${TARGET}
 
           It closes automatically on the next verified clean check. It is throttled: while it is open, no
           further alarm issues are filed.
@@ -341,6 +350,56 @@ jobs:
 
           gh issue create --repo "${REPO}" --label db-work \
             --title "${TITLE}" --body-file /tmp/alarm-body.md
+
+  # #8189: the daily run also checks the workflow that watches every other schedule.
+  watch-the-schedule-watch:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    concurrency:
+      group: run-alarms-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Raise or clear the schedule watch's own alarm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/run-alarms.mjs schedules repo-automation.yml
+
+  # #8189: the first failed production apply is reported at once, whichever job
+  # of the run failed. It reads the finished run, so it uses up no attempt.
+  production-apply-alarm:
+    if: >-
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      startsWith(github.event.workflow_run.display_title, 'DB production apply ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: run-alarms-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Record a failed production apply, or clear a delivered one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/run-alarms.mjs production "$RUN_TITLE" "$CONCLUSION" "$RUN_ID"
 
   # From ci-red-owner.yml (job `report`).
   ci-red-owner:

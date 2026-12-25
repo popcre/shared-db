@@ -946,6 +946,11 @@ PREVIEW_PRODUCER_PATHS = (
 PREVIEW_RUNTIME_DATA_DIRS = ("supabase", "config")
 
 PREVIEW_RUNTIME_DATA_EXEMPTIONS = {
+    "config/scheduled-workflows.json": (
+        "Never read by the preview job. Read only by scripts/run-alarms.mjs, which "
+        "watches finished scheduled runs and opens or closes alarm issues (#8189); "
+        "it cannot change migration bytes or preview evidence."
+    ),
     "config/pgss-capacity-restart.json": (
         "Never read by the preview job. Read only by the standalone "
         "apply-pgss-capacity-restart.yml workflow for #5609 pg_stat_statements "

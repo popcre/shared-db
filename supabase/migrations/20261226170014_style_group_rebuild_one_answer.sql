@@ -3,11 +3,13 @@
 -- of its files, with that batch's file details, so groups whose files disagree were
 -- rewritten about 4.5 times a night and marked themselves changed for the next night.
 --   1. A group's details now come from all of its live files. Where files disagree,
---      ColdLion decides, detail by detail: Licensor with Property, division, each
---      merchandise group. Its size code is a placeholder and is not used. Where it does
---      not decide, a group keeps the code, folder and product category it shows now while
---      a file still has it, else takes the first file's; Licensor and Property take the last file's. A group's code that ColdLion
---      confirms is never replaced. Files named for another style are excluded as before.
+--      ColdLion decides Licensor with Property, and division. A division it confirms is
+--      never replaced. Every other detail, and a division it does not decide, stays what
+--      the group shows now while a file still has it, else comes from the first file;
+--      Licensor and Property come from the last file. ColdLion does not decide merchandise
+--      groups, because its codes were rebuilt and older items keep their old meaning, nor
+--      size, where its code is a placeholder. A merchandise group name never gives way to
+--      a bare code. Files named for another style are excluded as before.
 --   2. The no-change guard ignores names and codes that the shared-name trigger owns.
 --   3. The two-argument version calls the three-argument one, so both follow one rule.
 -- Signatures, returned columns, settings and grants are unchanged.
@@ -171,21 +173,22 @@ BEGIN
     WHERE sg.sku IN (SELECT df.sku FROM deciding_files df) AND d.code IS NOT NULL
   ),
   -- ColdLion decides item facts, so it is asked only where the files disagree
-  -- with each other or with the group. Its size code is left out: it is the
-  -- placeholder NS on every item (docs/coldlion-issue3-verification-20260828.md).
+  -- with each other or with the group. Its merchandise group codes are left out: they
+  -- were rebuilt in May 2025 and mean something else on older items. So is its size
+  -- code, the placeholder NS (docs/coldlion-issue3-verification-20260828.md).
   coldlion_items AS MATERIALIZED (
     SELECT i.style_number, i.licensor_code, i.property_code, i.mg05_code,
-           i.division_code, i.mg01_code, i.mg02_code, i.mg03_code
+           i.division_code
     FROM api.plm_item_list i
     WHERE i.style_number = ANY (ARRAY(
         SELECT df.sku FROM deciding_files df GROUP BY df.sku
         HAVING count(DISTINCT df.licensor_id) > 1 OR count(DISTINCT df.property_id) > 1
         UNION
         SELECT v.sku FROM (
-          SELECT fd.sku, fd.kind, fd.code FROM file_details fd
+          SELECT fd.sku, fd.code FROM file_details fd WHERE fd.kind = 'division'
           UNION
-          SELECT gd.sku, gd.kind, gd.code FROM group_details gd
-        ) v WHERE v.kind <> 'size' GROUP BY v.sku, v.kind HAVING count(*) > 1))
+          SELECT gd.sku, gd.code FROM group_details gd WHERE gd.kind = 'division'
+        ) v GROUP BY v.sku HAVING count(*) > 1))
   ),
   -- Items whose own Licensor and Property codes contradict each other are left out:
   -- either code can be the wrong one (u2giants/popdam3#2175).
@@ -197,18 +200,12 @@ BEGIN
     WHERE i.mg05_code IS NULL OR i.mg05_code = i.licensor_code
   ),
   coldlion_details AS (
-    SELECT i.style_number AS sku, d.kind, array_agg(DISTINCT d.code) AS codes
+    SELECT i.style_number AS sku, 'division'::text AS kind, array_agg(DISTINCT i.division_code) AS codes
     FROM coldlion_items i
-    CROSS JOIN LATERAL (VALUES
-      ('division', i.division_code),
-      ('mg01', i.mg01_code),
-      ('mg02', i.mg02_code),
-      ('mg03', i.mg03_code)
-    ) d(kind, code)
-    WHERE d.code IS NOT NULL
-    GROUP BY i.style_number, d.kind
+    WHERE i.division_code IS NOT NULL
+    GROUP BY i.style_number
   ),
-  -- 1. The code ColdLion has, when it has exactly one. 2. The code the group shows
+  -- 1. The division ColdLion has, when it has exactly one. 2. The code the group shows
   -- now. 3. The first file with a code; batches walk upwards by id, so a new group
   -- gets the same answer however its files are split. A group's own code counts only
   -- while a file has it or ColdLion confirms it.
@@ -228,14 +225,20 @@ BEGIN
       COALESCE(c.code = gd.code, false) DESC,
       c.id
   ),
+  -- The name comes from a file with the chosen code: the one the group shows now, else
+  -- the first. For a merchandise group a name that is only a code ("F", or "DD" for DD)
+  -- comes last, and never replaces the name the group shows for the same code.
   detail_pairs AS (
     SELECT DISTINCT ON (dc.sku, dc.kind) dc.sku, dc.kind, dc.code,
-      COALESCE(fd.name, CASE WHEN gd.code = dc.code THEN gd.name END) AS name
+      CASE WHEN gd.code = dc.code AND gd.name IS NOT NULL AND (fd.name IS NULL OR b.is_bare)
+           THEN gd.name ELSE fd.name END AS name
     FROM detail_codes dc
     LEFT JOIN file_details fd
       ON fd.sku = dc.sku AND fd.kind = dc.kind AND fd.code = dc.code AND fd.name IS NOT NULL
     LEFT JOIN group_details gd ON gd.sku = dc.sku AND gd.kind = dc.kind
-    ORDER BY dc.sku, dc.kind, COALESCE(gd.code = dc.code AND fd.name = gd.name, false) DESC, fd.id
+    CROSS JOIN LATERAL (SELECT COALESCE(starts_with(dc.kind, 'mg')
+      AND (length(btrim(fd.name)) <= 1 OR (length(fd.name) = 2 AND fd.name = dc.code)), false) AS is_bare) b
+    ORDER BY dc.sku, dc.kind, COALESCE(gd.code = dc.code AND fd.name = gd.name, false) DESC, b.is_bare, fd.id
   ),
   sku_details AS (
     SELECT sku,

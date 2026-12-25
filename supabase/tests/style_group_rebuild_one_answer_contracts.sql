@@ -104,6 +104,26 @@ BEGIN
     RAISE EXCEPTION 'CONTRACT: the group lost a code that one of its files still has';
   END IF;
 
+  -- A name is not replaced by a bare code or by nothing, whatever the batch; a file's
+  -- real name for the same code still arrives, and wins over a bare code.
+  FOREACH size IN ARRAY ARRAY[1, 2, 500] LOOP
+    FOREACH prop_name IN ARRAY ARRAY['E', 'x', NULL] LOOP
+      UPDATE public.assets SET mg01_code = 'E', mg01_name = prop_name WHERE id IN (f1, f2, f3);
+      writes := pg_temp.walk(base_cursor, size, NULL);
+      IF writes <> 0 OR (SELECT mg01_code || mg01_name FROM public.style_groups WHERE id = g) IS DISTINCT FROM 'EName E' THEN
+        RAISE EXCEPTION 'CONTRACT: batch size % replaced a name by a bare code or nothing (%)', size, prop_name;
+      END IF;
+    END LOOP;
+    UPDATE public.assets SET mg01_name = CASE WHEN id = f3 THEN 'Better E' ELSE 'E' END WHERE id IN (f1, f2, f3);
+    writes := pg_temp.walk(base_cursor, size, NULL);
+    IF writes <> 1 OR (SELECT mg01_code || mg01_name FROM public.style_groups WHERE id = g) IS DISTINCT FROM 'EBetter E' THEN
+      RAISE EXCEPTION 'CONTRACT: batch size % kept a real name from its group', size;
+    END IF;
+    UPDATE public.style_groups SET mg01_name = 'Name E' WHERE id = g;
+  END LOOP;
+  UPDATE public.assets SET mg01_name = 'Name E' WHERE id = f2;
+  UPDATE public.assets SET mg01_code = 'F', mg01_name = 'Name F' WHERE id IN (f1, f3);
+
   -- A new group gets the same codes however its files are split over batches.
   FOREACH size IN ARRAY ARRAY[1, 2, 500] LOOP
     UPDATE public.assets SET style_group_id = NULL WHERE id IN (f1, f2, f3, stray);
@@ -189,6 +209,28 @@ BEGIN
   IF (SELECT division_code FROM public.style_groups WHERE id = ig) IS DISTINCT FROM 'ZZ009' THEN
     RAISE EXCEPTION 'CONTRACT: a division was invented that no file has';
   END IF;
+
+  -- ColdLion's merchandise group codes were rebuilt: they never replace the group's,
+  -- not even when a file has them.
+  UPDATE plm.item SET raw = raw || '{"merchGroup01": "N1", "merchGroup02": "N2", "merchGroup03": "N3"}'::jsonb
+  WHERE item_number = v_item;
+  IF NOT EXISTS (SELECT 1 FROM api.plm_item_list
+                 WHERE style_number = v_item AND mg01_code = 'N1' AND mg02_code = 'N2' AND mg03_code = 'N3') THEN
+    RAISE EXCEPTION 'SETUP: the ColdLion item list does not show the merchandise groups';
+  END IF;
+  UPDATE public.assets SET
+    mg01_code = CASE WHEN id = f1 THEN 'O1' ELSE 'N1' END, mg01_name = CASE WHEN id = f1 THEN 'Old one' ELSE 'New one' END,
+    mg02_code = CASE WHEN id = f1 THEN 'O2' ELSE 'N2' END, mg02_name = CASE WHEN id = f1 THEN 'Old two' ELSE 'New two' END,
+    mg03_code = CASE WHEN id = f1 THEN 'O3' ELSE 'N3' END, mg03_name = CASE WHEN id = f1 THEN 'Old three' ELSE 'New three' END
+  WHERE id IN (f1, f2, f3);
+  UPDATE public.style_groups SET mg01_code = 'O1', mg01_name = 'Old one', mg02_code = 'O2', mg02_name = 'Old two',
+    mg03_code = 'O3', mg03_name = 'Old three' WHERE id = ig;
+  FOREACH size IN ARRAY ARRAY[1, 2, 3, 200, 500] LOOP
+    writes := pg_temp.walk(base_cursor, size, NULL);
+    IF writes <> 0 THEN
+      RAISE EXCEPTION 'CONTRACT: batch size % replaced a merchandise group by ColdLion''s', size;
+    END IF;
+  END LOOP;
 
   -- ColdLion's size code is a placeholder and never replaces a real size.
   UPDATE plm.item SET raw = raw || '{"sizeRangeCode": "NS"}'::jsonb WHERE item_number = v_item;

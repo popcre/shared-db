@@ -104,9 +104,9 @@ BEGIN
      'issue-8411-contract-test', ARRAY['licensor_id', 'name', 'code', 'status'], clock_timestamp() + interval '1 minute');
   INSERT INTO core.licensor (name, code, status) VALUES ('ZZ8411 Licensor', 'ZZ8411L', 'active') RETURNING id INTO lic;
   INSERT INTO core.property (licensor_id, name, code, status)
-  VALUES (lic, prop_name, 'ZZ8411P', 'active') RETURNING id INTO prop_right;
+  VALUES (lic, prop_name, 'ZZ8411P', 'potential') RETURNING id INTO prop_right;
   INSERT INTO core.property (licensor_id, name, code, status)
-  VALUES (lic, 'ZZ8411 Other', 'ZZ8411O', 'active') RETURNING id INTO prop_other;
+  VALUES (lic, 'ZZ8411 Other', 'ZZ8411O', 'potential') RETURNING id INTO prop_other;
   UPDATE public.assets SET licensor_id = lic, licensor_name = 'other spelling', property_id = prop_right,
     property_name = 'other spelling' WHERE id IN (f1, f2, f3);
   PERFORM pg_temp.walk(base_cursor, 100, NULL);

@@ -439,7 +439,8 @@ insert into t2875_expected values
   ('constraint', 'sample_approval_event.sample_approval_event_sample_id_fk_idempotency_key_key', '51ea4ac902fea71b6c692d72631f5618'),
   ('constraint', 'sample_approval_event.sample_approval_rejection_reason_check', '544485885aa56f50e37af3df869812cd'),
   ('constraint', 'sample_box.sample_box_custody_pair_check', 'ff14c37ba29e89bc35198ef4ecd58f73'),
-  ('constraint', 'sample_box.sample_box_owner_factory_fkey', '743c00d1a95f4bbb1c0866a1e8e4d700'),
+  -- Verified on dflow_prod by 20261226165403 (#8165); the canonical copy still reads NOT VALID.
+  ('constraint', 'sample_box.sample_box_owner_factory_fkey', '5c24f4724d2e4bbb1a56a396d6442544'),
   ('constraint', 'sample_box.sample_box_ownership_state_check', 'e4a254e1c429800412b4174014850af0'),
   ('constraint', 'sample_carrier.sample_carrier_carrier_code_check', 'd176b32b21574d11e662db924b616429'),
   ('constraint', 'sample_carrier.sample_carrier_carrier_code_key', '332e1b7108526faa849858124e2d9534'),
@@ -844,9 +845,8 @@ from rel r join pg_attribute a on a.attrelid = r.oid and a.attnum > 0 and not a.
 left join pg_attrdef d on d.adrelid = r.oid and d.adnum = a.attnum
 where r.relkind in ('r', 'v')
 union all
--- Existing rows were checked on dflow_prod only (#8165), so NOT VALID is not a difference.
 select r.s, 'constraint', r.relname || '.' || co.conname,
-       regexp_replace(pg_get_constraintdef(co.oid), ' NOT VALID$', '') || ' cmt=' || coalesce(obj_description(co.oid, 'pg_constraint'), '-')
+       pg_get_constraintdef(co.oid) || ' cmt=' || coalesce(obj_description(co.oid, 'pg_constraint'), '-')
 from rel r join pg_constraint co on co.conrelid = r.oid and co.contype <> 'n'
 union all
 select r.s, 'index', r.relname || '.' || i.relname,

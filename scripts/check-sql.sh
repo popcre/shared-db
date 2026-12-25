@@ -785,7 +785,7 @@ fi
 if [[ "${#plpgsql_lint_files[@]}" -gt 0 ]] && command -v python3 >/dev/null; then
   while IFS= read -r finding; do
     [[ -n "$finding" ]] && echo "::warning title=Table lock (advisory)::${finding#"$root_dir"/}"
-  done < <(python3 "$source_dir/scripts/large_table_preflight.py" --advise "${plpgsql_lint_files[@]}" 2>/dev/null || true) || true
+  done < <(python3 -B "$source_dir/scripts/large_table_preflight.py" --advise "${plpgsql_lint_files[@]}" 2>/dev/null || true) || true
 fi
 rm -f "$added_versions_file" "$migration_names_file"
 

@@ -34,15 +34,15 @@ SUPABASE = {
 }
 
 PSQL_BUILD = "18.7-1.pgdg26.04+5"
-_PGDG = "https://apt-archive.postgresql.org/pub/repos/apt/pool/main/p/postgresql-18/"
+_PGDG = "https://apt-archive.postgresql.org/pub/repos/apt/pool/"
 PSQL = {
     ("x86_64", "26.04"): {
         "postgresql-client-18": (
-            _PGDG + "postgresql-client-18_18.7-1.pgdg26.04%2B5_amd64.deb",
+            _PGDG + "main/p/postgresql-18/postgresql-client-18_18.7-1.pgdg26.04%2B5_amd64.deb",
             "7f87faf871f9f0beb6035af03d0a3680d9eb2677370de8035012aa4b016f9877",
         ),
         "libpq5": (
-            _PGDG + "libpq5_18.7-1.pgdg26.04%2B5_amd64.deb",
+            _PGDG + "18/p/postgresql-18/libpq5_18.7-1.pgdg26.04%2B5_amd64.deb",
             "532223c1c952183b9de0435a2923853d5ef5d8c405a253bc6b36bd7adfec25c8",
         ),
     },
@@ -110,9 +110,11 @@ def installed_psql_is_exact(packages: list[str]) -> bool:
         query = subprocess.run(
             ["dpkg-query", "-W", "-f", "${Status} ${Version}", package], capture_output=True, text=True)
         if query.returncode != 0 or query.stdout != f"install ok installed {PSQL_BUILD}":
+            print(f"runner image has {package}: {query.stdout or 'not installed'}")
             return False
     verified = subprocess.run(["dpkg", "--verify", *packages], capture_output=True, text=True)
     if verified.returncode != 0 or verified.stdout.strip():
+        print(f"runner image client was modified: {verified.stdout.strip()[:300]}")
         return False
     found = subprocess.run(["psql", "--version"], capture_output=True, text=True)
     return found.returncode == 0 and PSQL_BUILD in found.stdout

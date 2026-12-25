@@ -1,0 +1,20 @@
+# Keeps the exact pins of #8182 current. Each kind arrives as one weekly pull
+# request that passes the ordinary checks; nothing here merges by itself.
+# The Supabase CLI and psql builds are pinned in scripts/install_database_tools.py
+# and change by hand, because each needs a tested promotion first.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /config
+    schedule:
+      interval: weekly
+    groups:
+      database-driver:
+        patterns: ["*"]

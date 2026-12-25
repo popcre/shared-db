@@ -1404,6 +1404,17 @@ select (select count(*) from actor_characters)=98
 """
 
 CATALOG_CONTRACTS = {
+    "merch_group_master_retired_v1": r"""
+(select count(*) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where c.relkind = 'r' and n.nspname in ('core', 'dflow_prod')
+       and c.relname in ('merchGroupMaster_retired_20261224', 'merchGroupRelations_retired_20261224')) = 4
+and (select count(*) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where n.nspname in ('core', 'dflow_prod') and c.relname in ('merchGroupMaster', 'merchGroupRelations')) = 0
+and (select array_agg(p.proname::text order by p.proname::text collate "C") from pg_catalog.pg_proc p
+     where p.pronamespace = to_regnamespace('dflow_prod') and p.proname ~ '^get_(child|parent)_id') =
+    array['get_child_id_retired_20261224', 'get_parent_id_retired_20261224']
+and to_regclass('dflow_prod."merchGroup"') is not null
+""",
     "oracle_sample_factory_read_v1": r"""
 (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."itemHeader"') and attnum > 0 and not attisdropped

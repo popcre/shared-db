@@ -106,14 +106,15 @@ class Check(unittest.TestCase):
     def test_each_application_is_asked_with_its_own_address_and_key(self):
         dam, crm = use.PAGES["PopDAM"][0], use.PAGES["PopCRM"][0]
         self.world.replies = {
-            f"{dam}assets/": (200, f'const Us="{REF}",Vs=`https://${{Us}}.supabase.co`,k="sb_publishable_dam"'),
+            f"{dam}assets/": (200, f'const Us="{"d" * 20}",Vs=`https://${{Us}}.supabase.co`,k="sb_publishable_dam"'),
             f"{crm}assets/": (200, "no address here"),
         }
-        own = f"https://{REF}.supabase.co"
         self.assertEqual(
             use.public_addresses(self.world.get),
-            {"PopPIM": (own, "sb_publishable_abc"), "PopDAM": (own, "sb_publishable_dam"), "PopCRM": (own, "sb_publishable_abc")},
+            {"PopPIM": (f"https://{REF}.supabase.co", "sb_publishable_abc"), "PopDAM": (f"https://{'d' * 20}.supabase.co", "sb_publishable_dam")},
         )
+        self.assertEqual(self.failures(), {"PopCRM": [use.DATA]})  # it shows none, and gets nobody else's
+        del self.world.replies[f"{crm}assets/"]
         # A key the service refuses for one application is that application's failure only.
         answer = self.world.get
         refuse = lambda url, headers=None: (
@@ -206,7 +207,7 @@ class Check(unittest.TestCase):
 
     def test_requires_expected_body(self):
         self.world.replies = {"dam.designflow.app": (200, "<h1>Something went wrong</h1>")}
-        self.assertEqual(self.failures(), {"PopDAM": ["page"]})
+        self.assertEqual(self.failures(), {"PopDAM": [use.DATA, "page"]})  # no page, so no address either
         self.world.replies = {"api.designflow.app": (200, '{"status":"DOWN"}')}
         self.assertEqual(self.failures(), {"DesignFlow": ["server health"]})
 

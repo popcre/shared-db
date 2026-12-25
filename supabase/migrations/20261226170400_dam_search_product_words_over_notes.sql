@@ -37,8 +37,11 @@ create function dam.search_group_product_text_words(p_style_group_id uuid)
 returns tsvector language sql stable security definer
 set search_path = pg_catalog, public, dam, extensions as $$
   select to_tsvector('english', regexp_replace(concat_ws(' ',
-      sg.sku, sg.folder_path, dam.search_text_embedding_input('style_group', sg.id),
-      sg.division_name, sg.size_name,
+      sg.sku, sg.folder_path, sg.item_description, sg.cover_description, sg.group_ai_description,
+      sg.customer, sg.program, sg.licensor_name, sg.property_name, sg.product_category,
+      sg.mg01_name, sg.mg02_name, sg.mg03_name, sg.division_name, sg.size_name,
+      -- character names, from the one place that already joins them
+      substring(dam.search_text_embedding_input('style_group', sg.id) from 'Characters: ([^\n]*)'),
       dam.jsonb_leaf_text(m.meta - array['production_specs','legal','compliance']),
       dam.jsonb_leaf_text(m.meta #> '{production_specs,materials}'),
       dam.jsonb_leaf_text(m.meta #> '{production_specs,finish}'),

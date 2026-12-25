@@ -14,7 +14,8 @@
 -- no cover, because every new value is null.
 -- Rollback: a forward migration restoring the two prior bodies, then dropping the column.
 
-set local lock_timeout = '10s';
+set local lock_timeout = '5s';
+set local statement_timeout = '2min';
 
 alter table public.style_groups
   add column if not exists chosen_cover_asset_id uuid

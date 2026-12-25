@@ -30,8 +30,8 @@ WORK_ISSUE = 8154
 EXTRA_SETTINGS = {'log_temp_files': '64MB'}
 ALLOWED_MODES = ('preview_only', 'preview_and_production')
 WINDOW_TZ = 'America/New_York'
-# One owner-approved exception (#8154): December 25, 2026, 2:30 to 3:00 AM New York. It expires by itself.
-ONE_TIME_WINDOW = (datetime(2026, 12, 25, 7, 30, tzinfo=timezone.utc), datetime(2026, 12, 25, 8, 0, tzinfo=timezone.utc))
+# One owner-approved exception (#8154): December 25, 2026, 9:00 AM to 12:00 PM New York. It expires by itself.
+ONE_TIME_WINDOW = (datetime(2026, 12, 25, 14, 0, tzinfo=timezone.utc), datetime(2026, 12, 25, 17, 0, tzinfo=timezone.utc))
 CANDIDATE_NAMES = (
     'idx_assets_tags',
 )

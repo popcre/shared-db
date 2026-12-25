@@ -236,7 +236,9 @@ export function acquireExclusive(kind, metadata, io = githubIo) {
       if (metadata.headSha !== tip && !(io.productionPrefixOk ?? productionPrefixOk)(metadata.headSha, tip)) throw new LaneError('production lane requires the exact current main SHA or a verified prefix of it')
       if (io.readRef(EXCLUSIVE_REFS.merge)) throw new LaneError(`a guarded merge is active; production promotion must wait; ${leaseHoldText('merge',io)}`)
     } else if (kind === 'preview-maintenance') {
-      if(metadata.headSha!==io.mainSha?.())throw new LaneError('preview maintenance requires exact current main')
+      // main moves between dispatch and run; accept the same verified prefix as the lanes above (#5886).
+      const tip = io.mainSha?.()
+      if (!tip || (metadata.headSha !== tip && !(io.productionPrefixOk ?? productionPrefixOk)(metadata.headSha, tip))) throw new LaneError('preview maintenance requires exact current main or a verified prefix of it')
       const pr=io.getPr?.(metadata.pr)
       if(pr?.merged!==true||!pr.merge_commit_sha)throw new LaneError('preview maintenance requires a merged source PR')
       assertMergeCommitInMainHistory(pr.merge_commit_sha,metadata.headSha,io)

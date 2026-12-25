@@ -2801,8 +2801,10 @@ class ApplyLaneTests(unittest.TestCase):
         ][-1]
         verify = [i for i, c in enumerate(commands) if "verify-dry-run" in c][-1]
         push = [
-            i for i, c in enumerate(commands) if "db push" in c and "--dry-run" not in c
+            i for i, c in enumerate(commands) if "scripts/lock_guarded_push.py" in c
         ][-1]
+        # The guard is the only thing that may push, so no other push can hide here.
+        self.assertFalse([c for c in commands if "db push" in c and "--dry-run" not in c])
         self.assertLess(bounded, dry)
         self.assertLess(dry, verify)
         self.assertLess(verify, push)

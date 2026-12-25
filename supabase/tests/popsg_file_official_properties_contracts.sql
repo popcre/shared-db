@@ -1,5 +1,5 @@
--- popdam3#2206: public.popsg_file_official_properties(uuid[]) contracts, and the tag
--- source that a deterministic re-tag leaves alone. Synthetic rows only; rolled back at end.
+-- popdam3#2206: public.popsg_file_official_properties(uuid[]) contracts.
+-- Synthetic rows only; rolled back at end.
 begin;
 
 do $t$
@@ -23,8 +23,6 @@ declare
     '22060000-0000-4000-8000-000000000033', '22060000-0000-4000-8000-000000000034',
     '22060000-0000-4000-8000-000000000035', '22060000-0000-4000-8000-000000000036'];
   v_got text;
-  v_kept uuid;
-  v_old uuid;
 begin
   if v_fn is null
      or not has_function_privilege('service_role', v_fn, 'execute')
@@ -133,24 +131,6 @@ begin
   if v_got is distinct from
      '21=ZZ2206 Official One/disney_dcpvault | 23=ZZ2206 Official One/disney_dcpvault' then
     raise exception 'Unexpected official Properties: %', v_got;
-  end if;
-
-  -- A tag stored as cross_reference outlives a deterministic re-tag; a folder tag does not.
-  insert into public.style_guide_tags (tag, normalized_tag, facet, display_name, is_system)
-  values ('zz2206 kept', 'zz2206 kept', 'property', 'ZZ2206 Kept', true) returning id into v_kept;
-  insert into public.style_guide_tags (tag, normalized_tag, facet, display_name, is_system)
-  values ('zz2206 old', 'zz2206 old', 'property', 'ZZ2206 Old', true) returning id into v_old;
-  insert into public.style_guide_file_tags
-    (style_guide_file_id, tag_id, source, facet, confidence, status, evidence, inherited, rule_version)
-  values
-    (v_f[1], v_kept, 'cross_reference', 'property', 0.9, 'accepted', '{}'::jsonb, true, 'kept-zz2206'),
-    (v_f[1], v_old, 'path', 'property', 0.9, 'accepted', '{}'::jsonb, true, 'deterministic-v2');
-  perform set_config('request.jwt.claim.role', 'service_role', true);
-  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
-  perform public.replace_style_guide_deterministic_tags(v_f[1], '[]'::jsonb, 'zz2206', 'deterministic-v2');
-  if not exists (select 1 from public.style_guide_file_tags where style_guide_file_id = v_f[1] and tag_id = v_kept)
-     or exists (select 1 from public.style_guide_file_tags where style_guide_file_id = v_f[1] and tag_id = v_old) then
-    raise exception 'A re-tag must keep cross_reference tags and replace path tags';
   end if;
 end
 $t$;

@@ -707,4 +707,4 @@ jobs:
       - name: Prove the guards' decision logic offline
         run: |
           set -euo pipefail
-          node --test scripts/check-workflow-yaml.test.mjs scripts/check-action-pins.test.mjs scripts/check-production-logins.test.mjs scripts/db-flow/lane-watchdog.test.mjs
+          node --test scripts/check-workflow-yaml.test.mjs scripts/check-action-pins.test.mjs scripts/check-production-logins.test.mjs scripts/application-check-alarm.test.mjs scripts/db-flow/lane-watchdog.test.mjs

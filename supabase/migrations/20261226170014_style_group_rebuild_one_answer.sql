@@ -6,7 +6,8 @@
 --      ColdLion decides Licensor with Property, and division. A division it confirms is
 --      never replaced. Every other detail, and a division it does not decide, stays what
 --      the group shows now while a file still has it, else comes from the first file;
---      Licensor and Property come from the last file. ColdLion does not decide merchandise
+--      Licensor and Property come from the last file. ColdLion does not decide a Property
+--      that the latest submissions contradict (owner ruling 6.50), nor merchandise
 --      groups, because its codes were rebuilt and older items keep their old meaning, nor
 --      size, where its code is a placeholder. A merchandise group name never gives way to
 --      a bare code. Files named for another style are excluded as before.
@@ -191,13 +192,30 @@ BEGIN
         ) v GROUP BY v.sku HAVING count(*) > 1))
   ),
   -- Items whose own Licensor and Property codes contradict each other are left out:
-  -- either code can be the wrong one (u2giants/popdam3#2175).
+  -- either code can be the wrong one (u2giants/popdam3#2175). So are items whose latest
+  -- submissions all name one other Property that ColdLion has a code for: the licensor's
+  -- submission outranks ColdLion (owner ruling 6.50).
   coldlion_answers AS (
     SELECT DISTINCT i.style_number AS sku, l.id AS licensor_id, p.id AS property_id
     FROM coldlion_items i
     JOIN core.licensor l ON l.code = i.licensor_code
     JOIN core.property p ON p.licensor_id = l.id AND p.code = i.property_code
-    WHERE i.mg05_code IS NULL OR i.mg05_code = i.licensor_code
+    WHERE (i.mg05_code IS NULL OR i.mg05_code = i.licensor_code)
+      AND NOT EXISTS (
+        SELECT 1
+        FROM (
+          SELECT min(latest.properties[1]) AS property_name
+          FROM (
+            SELECT s.properties, rank() OVER (ORDER BY s.submission_year DESC) AS age
+            FROM plm.licensor_submission_pdf s
+            JOIN plm.licensor_submission_pdf_capture c ON c.id = s.capture_id AND c.status = 'complete'
+            WHERE s.style_code = i.style_number AND s.submission_year IS NOT NULL AND cardinality(s.properties) > 0
+          ) latest
+          WHERE latest.age = 1
+          HAVING count(DISTINCT lower(latest.properties[1])) = 1 AND max(cardinality(latest.properties)) = 1
+        ) submitted
+        JOIN core.property sp ON sp.licensor_id = l.id AND lower(sp.name) = lower(submitted.property_name)
+        WHERE sp.code IS NOT NULL AND sp.status <> 'inactive' AND lower(sp.name) <> lower(p.name))
   ),
   coldlion_details AS (
     SELECT i.style_number AS sku, 'division'::text AS kind, array_agg(DISTINCT i.division_code) AS codes

@@ -34,6 +34,7 @@ DECLARE
   first_answer jsonb;
   cutoff timestamptz;
   old_clock timestamptz;
+  cap uuid;
 BEGIN
   IF EXISTS (SELECT 1 FROM public.assets WHERE NOT is_deleted AND id > base_cursor) THEN
     RAISE EXCEPTION 'SETUP: existing rows overlap one-answer fixture UUID range';
@@ -177,6 +178,42 @@ BEGIN
   END IF;
   IF pg_temp.walk(base_cursor, 1, NULL) <> 0 THEN
     RAISE EXCEPTION 'CONTRACT: the ColdLion answer changes from batch to batch';
+  END IF;
+
+  -- The licensor's submission outranks ColdLion: when the latest ones all name another
+  -- Property that has a code, ColdLion does not decide and the last file does.
+  INSERT INTO plm.licensor_submission_pdf_capture
+    (capture_key, source_root, year_from, year_to, reader, expected_file_count, status, completed_at)
+  VALUES ('issue-8411-contract', 'contract', 2024, 2026, 'contract', 4, 'complete', now()) RETURNING id INTO cap;
+  INSERT INTO plm.licensor_submission_pdf
+    (capture_id, nas_path, file_size_bytes, licensor_folder, submission_year, style_code, portal_system, properties, text_length)
+  VALUES (cap, 'old.pdf', 1, 'contract', 2024, v_item, 'contract', ARRAY[prop_name], 1),
+         (cap, 'new.pdf', 1, 'contract', 2026, v_item, 'contract', ARRAY['zz8411 other'], 1);
+  FOREACH size IN ARRAY ARRAY[1, 500] LOOP
+    UPDATE public.style_groups SET property_id = prop_right WHERE id = ig;
+    PERFORM pg_temp.walk(base_cursor, size, NULL);
+    IF (SELECT property_id FROM public.style_groups WHERE id = ig) IS DISTINCT FROM prop_other THEN
+      RAISE EXCEPTION 'CONTRACT: ColdLion overruled the latest submission';
+    END IF;
+  END LOOP;
+  -- ColdLion decides again when the latest submissions disagree, name a Property nobody
+  -- has approved, or come from a load that is not complete.
+  FOREACH answer IN ARRAY ARRAY['["ZZ8411 Property"]', '["ZZ8411 Unknown"]', '["ZZ8411 Other", "ZZ8411 Property"]']::jsonb[] LOOP
+    INSERT INTO plm.licensor_submission_pdf
+      (capture_id, nas_path, file_size_bytes, licensor_folder, submission_year, style_code, portal_system, properties, text_length)
+    VALUES (cap, 'second.pdf', 1, 'contract', 2026, v_item, 'contract',
+            ARRAY(SELECT jsonb_array_elements_text(answer)), 1);
+    PERFORM pg_temp.walk(base_cursor, 100, NULL);
+    IF (SELECT property_id FROM public.style_groups WHERE id = ig) IS DISTINCT FROM prop_right THEN
+      RAISE EXCEPTION 'CONTRACT: unclear submissions (%) overruled ColdLion', answer;
+    END IF;
+    DELETE FROM plm.licensor_submission_pdf WHERE capture_id = cap AND nas_path = 'second.pdf';
+    PERFORM pg_temp.walk(base_cursor, 100, NULL);
+  END LOOP;
+  UPDATE plm.licensor_submission_pdf_capture SET status = 'loading', completed_at = NULL WHERE id = cap;
+  PERFORM pg_temp.walk(base_cursor, 100, NULL);
+  IF (SELECT property_id FROM public.style_groups WHERE id = ig) IS DISTINCT FROM prop_right THEN
+    RAISE EXCEPTION 'CONTRACT: an incomplete load overruled ColdLion';
   END IF;
 
   -- Division, both directions: ColdLion's is taken when one file has it, and kept

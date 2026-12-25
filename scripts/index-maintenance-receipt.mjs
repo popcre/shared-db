@@ -3,6 +3,7 @@ import {githubIo,parseAuthorLease,acquireExclusive,assertExclusive,releaseExclus
 import {claimWorkIssue} from './lib/lanes/claim-maintenance.mjs'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
 import {parseQueueScope} from './lib/lanes/queue-routing.mjs'
 import {conflicts} from './lib/hold-reason.mjs'
 const prefix='db-index-maintenance-v1 '
@@ -89,13 +90,32 @@ export function verifyHealthInitialClaim(request,io=githubIo){
  return {admitted:true,claim_issue:5622,work_issue:5622,kind:request.kind,
          scope_sha256:createHash('sha256').update(JSON.stringify(ownership)).digest('hex')}
 }
+// Same list and rule as GOVERNED_PATHS and same_governed_source in nontransactional_index_maintenance.py
+// (a test compares them): a newer main is fine while nothing that steers the operation changed (#5886).
+export const GOVERNED_PATHS=[
+ 'config/nontransactional-index-maintenance.json','config/table-repack-allowlist.json',
+ 'config/health-initial-index-definitions.json','.github/workflows/shared-supabase-migrations.yml',
+ 'scripts/nontransactional_index_maintenance.py','scripts/table_repack_maintenance.py',
+ 'scripts/health_initial_index_maintenance.py','scripts/index-maintenance-receipt.mjs',
+ 'scripts/atomic_migration_apply.py','scripts/review_finding_hold.py']
+export function sameGovernedSource(head,tip){
+ if(![head,tip].every(sha=>/^[a-f0-9]{40}$/.test(sha??'')))return false
+ const git=(...args)=>execFileSync('git',args,{encoding:'utf8',timeout:60000,killSignal:'SIGKILL',stdio:['ignore','pipe','ignore']})
+ try{
+  // The tip may have arrived after this checkout.
+  try{git('cat-file','-e',tip)}catch{git('fetch','--no-tags','origin',tip)}
+  git('merge-base','--is-ancestor',head,tip)
+  const touched=git('diff','--name-only','--no-renames','-z',head,tip).split('\0')
+  return !GOVERNED_PATHS.some(path=>touched.includes(path))
+ }catch{return false}
+}
 export function maintenanceExclusive(mode,request,io=githubIo){
  if(!request||!['preview','production'].includes(request.target)||!Number.isSafeInteger(request.run_id)||request.run_id<=0||!Number.isSafeInteger(request.source_pr)||!/^([a-f0-9]{40})$/.test(request.head_sha??''))throw Error('maintenance exclusive request refused')
  const kind=request.target==='production'?'production':'preview-maintenance'
  if(mode==='acquire'){
   verifyMaintenanceClaim(request.claim,io)
   const metadata={owner:`github-actions:${request.run_id}:index-maintenance`,pr:request.source_pr,headSha:request.head_sha,githubRunId:request.run_id,githubRunAttempt:1,maintenanceClaim:request.claim}
-  return acquireExclusive(kind,metadata,{...io,verifyMaintenanceClaim:r=>verifyMaintenanceClaim(r,io)})
+  return acquireExclusive(kind,metadata,{productionPrefixOk:sameGovernedSource,...io,verifyMaintenanceClaim:r=>verifyMaintenanceClaim(r,io)})
  }
  if(!request.lease?.holderId||!Number.isSafeInteger(request.lease.generation))throw Error('maintenance exclusive identity refused')
  if(request.claim?.kind==='health-initial/v1'&&request.lease.kind!==kind)throw Error('health exclusive target changed')

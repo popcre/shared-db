@@ -1,4 +1,4 @@
--- Contract for migration 20261226174836: oracle_directory_reader reads a Master
+-- Contract for migration 20261226184332: oracle_directory_reader reads a Master
 -- Data row's style number and cells, no other column, and writes nothing.
 do $contract$
 declare

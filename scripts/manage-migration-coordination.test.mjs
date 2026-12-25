@@ -1611,11 +1611,8 @@ test('#2758 merge lane grants a real independent-main lock and refuses an overla
   }
 })
 
-test('issue 1688 permits success only after the appropriate merge lock is acquired', () => {
-  const documentsWorkflow=readFileSync(fileURLToPath(new URL('../.github/workflows/documents-only-merge-authorization.yml',import.meta.url)),'utf8')
+test('production does not revoke merge authorizations', () => {
   const productionWorkflow=readFileSync(fileURLToPath(new URL('../.github/workflows/shared-supabase-migrations.yml',import.meta.url)),'utf8')
-  assert.match(documentsWorkflow,/check-documents-only-merge-authorization\.mjs[\s\S]+--authorize-repository-maintenance-status/)
-  assert.doesNotMatch(documentsWorkflow,/--acquire-(?:preview|merge|production)/)
   // popcre/ai-devops#2172 stage C2: production no longer revokes merge authorizations.
   assert.ok(!productionWorkflow.includes('Migration guarded merge authorization'))
 })

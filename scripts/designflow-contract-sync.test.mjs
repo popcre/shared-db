@@ -3,8 +3,11 @@ import assert from 'node:assert';
 import { manifestDigest, validateManifest } from './lib/designflow-db-release.mjs';
 import { releasePolicy } from './designflow-db-release.mjs';
 import {
-  buildPolicyUpdate, verifiedPolicyUpdate, mergeWhenGreen, classifyVerificationError, runSync, syncApp,
+  buildPolicyUpdate, verifiedPolicyUpdate, mergeWhenGreen, classifyVerificationError, runSync, syncApp, isSyncIssue, isSyncChange,
 } from './designflow-contract-sync.mjs';
+
+// A forgotten stub must fail here, never reach the real repository.
+for (const name of Object.keys(process.env)) if (name.toUpperCase() === 'PATH') process.env[name] = '';
 
 const baseManifest = {
   schema_version: 1,
@@ -208,7 +211,9 @@ function stubs(overrides = {}) {
         return [{ production_catalog_proof: { ...goodProof } }];
       },
       findOpenPR: () => null,
+      onlySyncCommits: () => true,
       findOpenIssue: () => null,
+      closeSyncIssues: () => {},
       openIssue: (title, body) => {
         calls.issues.push({ title, body });
         return String(6000 + calls.issues.length);
@@ -297,6 +302,7 @@ test('an invalid manifest is routed and does not stop the other applications (fi
     readProduction: async () => [{ production_catalog_proof: { production_project_ref: 'qsllyeztdwjgirsysgai', failures: [], checked_contracts: 0 } }],
     findOpenPR: () => null,
     findOpenIssue: () => null,
+    closeSyncIssues: () => {},
     openIssue: (title, body) => { calls.issues.push({ title, body }); return '7000'; },
     createContractPR: (repository, digest) => { calls.prs.push({ repository, digest }); return 7100; },
     mergeWhenGreen: (pr) => { calls.merges.push(pr); return 'queued'; },
@@ -338,16 +344,72 @@ test('an existing open contract-update PR is resumed instead of duplicated', asy
 });
 
 
-test('stale open PR is never resumed or duplicated', async () => {
-  const { calls, io } = stubs({
-    findOpenPR: () => ({ number: 6109, head: { sha: 'old-head' } }),
-    readPRPolicy: () => basePolicy('a'.repeat(64)),
-  });
+const stalePR = { findOpenPR: () => ({ number: 6109, head: { sha: 'old-head' } }), readPRPolicy: () => basePolicy('a'.repeat(64)) };
+
+test('an open PR with an older digest is replaced after the same checks a new one gets', async () => {
+  const retired = [];
+  const { calls, io } = stubs({ ...stalePR, onlySyncCommits: () => true, retirePR: (pr, by) => retired.push([pr.number, by]) });
+  const result = await syncApp(basePolicy().repositories[0], basePolicy(), io);
+  assert.equal(result.status, 'pr-merged');
+  assert.equal(calls.reads.length, 1);
+  assert.deepEqual(calls.prs.map(p => p.digest), [manifestDigest(baseManifest)]);
+  assert.deepEqual(retired, [[6109, 6101]]);
+  assert.deepEqual(calls.merges, [6101]);
+});
+
+test('an older PR stays open when the current contract fails the policy check', async () => {
+  const { calls, io } = stubs({ ...stalePR, onlySyncCommits: () => true, retirePR: () => assert.fail('must not retire') });
+  const policy = basePolicy();
+  policy.repositories[0].schemas = ['other'];
+  const result = await syncApp(policy.repositories[0], policy, io);
+  assert.equal(result.status, 'issue-created');
+  assert.deepEqual([calls.prs.length, calls.merges.length, calls.reads.length], [0, 0, 0]);
+});
+
+test('keeps_human_commits: a PR someone else edited is left alone and routed', async () => {
+  const { calls, io } = stubs({ ...stalePR, onlySyncCommits: () => false, retirePR: () => assert.fail('must not retire') });
   const result = await syncApp(basePolicy().repositories[0], basePolicy(), io);
   assert.equal(result.status, 'pr-open');
-  assert.match(result.reason, /digest differs/);
-  assert.equal(calls.merges.length, 0);
-  assert.equal(calls.prs.length, 0);
+  assert.match(calls.issues[0].title, /needs a decision/);
+  assert.deepEqual([calls.prs.length, calls.merges.length], [0, 0]);
+});
+
+test('keeps_human_commits: a matching contract does not let the sync merge someone else\'s work', async () => {
+  const { calls, io } = stubs({ ...stalePR, readPRPolicy: () => basePolicy(manifestDigest(baseManifest)),
+    onlySyncCommits: () => false, retirePR: () => assert.fail('must not retire') });
+  const result = await syncApp(basePolicy().repositories[0], basePolicy(), io);
+  assert.equal(result.status, 'pr-open');
+  assert.match(calls.issues[0].title, /needs a decision/);
+  assert.deepEqual([calls.prs.length, calls.merges.length], [0, 0]);
+});
+
+test('recovery closes the app\'s sync issues on every route: new PR, resumed PR, already in sync', async () => {
+  const digest = manifestDigest(baseManifest);
+  const routes = [['pr-merged', basePolicy(), {}], ['in-sync', basePolicy(digest), {}],
+    ['pr-resumed', basePolicy(), { findOpenPR: () => ({ number: 6109, head: { sha: 'h' } }), readPRPolicy: () => basePolicy(digest) }]];
+  for (const [status, policy, overrides] of routes) {
+    const closed = [];
+    const { io } = stubs({ ...overrides, closeSyncIssues: repository => closed.push(repository) });
+    assert.equal((await syncApp(policy.repositories[0], policy, io)).status, status);
+    assert.deepEqual(closed, ['popcre/designflow-backend'], status);
+  }
+  const { io } = stubs({ closeSyncIssues: () => assert.fail('a refused contract closes nothing'),
+    readProduction: async () => [{ production_catalog_proof: { ...goodProof, failures: [{ schema: 'dflow_prod', relation: 'users', reason: 'missing_relation' }] } }] });
+  assert.equal((await syncApp(basePolicy().repositories[0], basePolicy(), io)).status, 'issue-created');
+});
+
+test('an open issue does not stop the retry', async () => {
+  const { calls, io } = stubs({ findOpenIssue: () => ({ number: 77 }) });
+  assert.equal((await syncApp(basePolicy().repositories[0], basePolicy(), io)).status, 'pr-merged');
+  assert.equal(calls.prs.length, 1);
+});
+
+test('only this sync\'s own issues for exactly that app are closed', () => {
+  const app = 'popcre/designflow-backend';
+  for (const title of [`Contract sync: ${app} develop abc`, `Contract sync could not verify: ${app} develop unknown`,
+    `Contract sync needs a decision: ${app}`]) assert.ok(isSyncIssue(title, app), title);
+  for (const title of ['Contract sync: popcre/designflow-bff develop abc', `Contract sync: ${app}-two develop abc`,
+    `Fix Contract sync: ${app} develop abc`, `DesignFlow release blocked: ${app}`]) assert.ok(!isSyncIssue(title, app), title);
 });
 
 test('matching open PR cannot resume when production proof now fails', async () => {
@@ -407,4 +469,17 @@ test('matching open PR is refused when its policy disallows the contract', async
   await assert.rejects(syncApp(basePolicy().repositories[0], basePolicy(), io), /Schema is outside/);
   assert.equal(calls.merges.length, 0);
   assert.equal(calls.prs.length, 0);
+});
+
+test('a sync pull request is recognized by its one-line change, not by its author name alone', () => {
+  const commit = { commit: { author: { email: 'github-actions[bot]@users.noreply.github.com' }, message: 'Contract sync: popcre/designflow-backend' } };
+  const file = { filename: 'config/designflow-db-releases.json', status: 'modified', additions: 1, deletions: 1 };
+  assert.equal(isSyncChange([commit], [file]), true);
+  for (const [commits, files] of [
+    [[commit, commit], [file]], [[], [file]], [[commit], []],
+    [[commit], [file, { ...file, filename: 'scripts/x.mjs' }]],
+    [[commit], [{ ...file, filename: 'scripts/x.mjs' }]],
+    [[commit], [{ ...file, additions: 2 }]],
+    [[{ commit: { ...commit.commit, author: { email: 'someone@example.test' } } }], [file]],
+  ]) assert.equal(isSyncChange(commits, files), false);
 });

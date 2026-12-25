@@ -68,7 +68,9 @@ BEGIN
       RAISE EXCEPTION 'CONTRACT: batch size % wrote the group % times in one run', size, writes;
     END IF;
     SELECT style_group_changed_at INTO old_clock FROM public.style_groups WHERE id = g;
-    IF pg_temp.walk(base_cursor, size, NULL) <> 0
+    -- Run first, read after: one statement would not see what the run wrote.
+    writes := pg_temp.walk(base_cursor, size, NULL);
+    IF writes <> 0
        OR (SELECT style_group_changed_at FROM public.style_groups WHERE id = g) IS DISTINCT FROM old_clock THEN
       RAISE EXCEPTION 'CONTRACT: batch size % wrote an unchanged group in the next run', size;
     END IF;
@@ -83,7 +85,8 @@ BEGIN
   -- A real change to a file reaches its group in a changes-only run.
   cutoff := clock_timestamp();
   UPDATE public.assets SET mg01_code = 'D' WHERE id = f3;
-  IF pg_temp.walk(base_cursor, 1, cutoff) <> 1
+  writes := pg_temp.walk(base_cursor, 1, cutoff);
+  IF writes <> 1
      OR (SELECT mg01_code FROM public.style_groups WHERE id = g) IS DISTINCT FROM 'D' THEN
     RAISE EXCEPTION 'CONTRACT: a real change to a file did not reach its group';
   END IF;

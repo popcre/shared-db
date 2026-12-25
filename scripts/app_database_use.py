@@ -42,13 +42,14 @@ class Use:
     kind: str  # "function" | "table"
     schema: str  # "" when the code leaves the schema to its client
     name: str
+    browser: bool = False  # asked by the page itself, so with the employee's own rights
 
     @property
     def label(self) -> str:
-        return f"{self.schema}.{self.name}" if self.schema else self.name
+        return (f"{self.schema}.{self.name}" if self.schema else self.name) + (" for employees" if self.browser else "")
 
 
-def scan_text(text: str) -> tuple[set[Use], int]:
+def scan_text(text: str, browser: bool = False) -> tuple[set[Use], int]:
     uses: set[Use] = set()
     dynamic = 0
     for found in _CALL.finditer(text):
@@ -59,7 +60,7 @@ def scan_text(text: str) -> tuple[set[Use], int]:
             dynamic += 1
             continue
         schema = found["schema"] or (found["helper"] if found["helper"] in CLIENT_SCHEMAS else "")
-        uses.add(Use("function" if found["verb"] == "rpc" else "table", schema or "", found["name"]))
+        uses.add(Use("function" if found["verb"] == "rpc" else "table", schema or "", found["name"], browser))
     return uses, dynamic
 
 
@@ -82,7 +83,8 @@ def scan_app(root: Path) -> AppUse:
         if file.suffix not in SUFFIXES or SKIPPED.search(relative) or file.is_symlink() or not file.is_file():
             continue
         text = file.read_text(encoding="utf-8", errors="replace")
-        found, skipped = scan_text(text)
+        # In all three applications src/ is the page; workers and functions live elsewhere.
+        found, skipped = scan_text(text, relative.startswith("src/"))
         uses |= found
         dynamic += skipped
         texts.append(text)
@@ -93,6 +95,7 @@ def scan_app(root: Path) -> AppUse:
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "supabase" / "migrations"
 CALLERS = ("anon", "authenticated", "service_role")
+EMPLOYEE = ("authenticated",)
 PAGE, HEALTHY, DATA, VERSION, CATALOG = "page", "server health", "live data", "running version", "database check"
 
 # Already failing before any change this check ever judged. Reported every time,
@@ -143,20 +146,24 @@ def ledger_sql(versions: list[str]) -> str:
 
 
 def uses_sql(uses: list[Use]) -> str:
-    """One row per use: can any calling role reach it where the application looks?"""
+    """One row per use: can its caller reach it where the application looks?
+
+    A page asks as the signed-in employee, so the server's wider rights prove nothing for it.
+    """
     from post_batch_app_verification import build_pgrst_schemas_expr
 
-    rows = ", ".join(f"('{u.kind}', '{u.schema}', '{u.name}')" for u in uses)
+    rows = ", ".join(f"('{u.kind}', '{u.schema}', '{u.name}', {str(u.browser).lower()})" for u in uses)
 
     def reachable(right: str) -> str:
         return " or ".join(
-            f"(has_schema_privilege('{role}', n.oid, 'USAGE') and {right.format(role=role)})" for role in CALLERS
+            f"({'' if role in EMPLOYEE else 'not w.browser and '}"
+            f"has_schema_privilege('{role}', n.oid, 'USAGE') and {right.format(role=role)})" for role in CALLERS
         )
 
     where = "n.nspname = any(e.names) and (w.schema = '' or n.nspname = w.schema)"
-    return f"""with wanted(kind, schema, name) as (values {rows}),
+    return f"""with wanted(kind, schema, name, browser) as (values {rows}),
 exposed as (select string_to_array(replace(({build_pgrst_schemas_expr()}), ' ', ''), ',') as names)
-select jsonb_agg(jsonb_build_object('kind', w.kind, 'schema', w.schema, 'name', w.name, 'usable', case w.kind
+select jsonb_agg(jsonb_build_object('kind', w.kind, 'schema', w.schema, 'name', w.name, 'browser', w.browser, 'usable', case w.kind
   when 'function' then exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where p.proname = w.name and {where}
       and ({reachable("has_function_privilege('{role}', p.oid, 'EXECUTE')")}))
@@ -169,11 +176,11 @@ select jsonb_agg(jsonb_build_object('kind', w.kind, 'schema', w.schema, 'name', 
 def judge_uses(uses: list[Use], rows: object) -> list[str]:
     """The checks that failed. A use the database said nothing about has failed."""
     usable = {
-        (r.get("kind"), r.get("schema"), r.get("name"))
+        (r.get("kind"), r.get("schema"), r.get("name"), r.get("browser"))
         for r in (rows if isinstance(rows, list) else [])
         if isinstance(r, dict) and r.get("usable") is True
     }
-    return [f"{u.kind} {u.label}" for u in uses if (u.kind, u.schema, u.name) not in usable]
+    return [f"{u.kind} {u.label}" for u in uses if (u.kind, u.schema, u.name, u.browser) not in usable]
 
 
 def fetch(url: str, headers: dict[str, str] | None = None, timeout: float = 20) -> tuple[int, str]:

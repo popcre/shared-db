@@ -282,6 +282,9 @@ ALTER TABLE core.taxonomy_source_ref
  DROP COLUMN last_seen_at RESTRICT,
  DROP COLUMN missing_since RESTRICT;
 \ir ../migrations/20260911152203_character_alias_provenance_forward_repair.sql
+-- Verified later by 20261226165403 (#8165), so the replayed 20260911152203 alone cannot restore it.
+ALTER TABLE core.taxonomy_source_ref VALIDATE CONSTRAINT taxonomy_source_ref_seen_order;
+ALTER TABLE core.taxonomy_source_ref VALIDATE CONSTRAINT taxonomy_source_ref_missing_after_first_seen;
 DO $fresh_verify$
 BEGIN
  IF EXISTS ((SELECT * FROM fresh_base_rows EXCEPT ALL

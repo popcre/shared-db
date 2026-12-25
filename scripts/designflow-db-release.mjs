@@ -688,20 +688,22 @@ function promote(requirement) {
 }
 
 // What a readiness verdict rests on besides the application commit itself: the
-// central policy, this checker's code and the production migration ledger.
+// repository's code, workflows, configuration and migrations, and the full
+// content of the production migration ledger. Any of them moving means a new check.
 const basisTag = basis => `[basis ${basis}]`;
 export function isSettled(status, basis) {
   return status?.state === 'success' && status.creator?.login === 'pop-ai-watchers[bot]' &&
     String(status.description ?? '').endsWith(basisTag(basis));
 }
+export const BASIS_TREES = ['scripts', 'config', '.github/workflows', 'supabase/migrations'];
 async function decisionBasis() {
   const rows = await readProduction(`BEGIN READ ONLY;
-    SELECT encode(sha256(convert_to(coalesce(string_agg(version, ',' ORDER BY version), ''), 'UTF8')), 'hex') AS ledger, count(*)::int AS applied
+    SELECT encode(sha256(convert_to(coalesce(string_agg(version || ':' || md5(coalesce(array_to_json(statements)::text, '')), ',' ORDER BY version), ''), 'UTF8')), 'hex') AS ledger, count(*)::int AS applied
     FROM supabase_migrations.schema_migrations;
     COMMIT;`);
   if (rows.length !== 1 || !/^[a-f0-9]{64}$/.test(rows[0].ledger ?? '') || !(rows[0].applied > 0)) throw new OperationalError('Live migration ledger is unreadable');
-  const scripts = execFileSync('git', ['rev-parse', 'HEAD:scripts'], { encoding: 'utf8', timeout: 10_000 }).trim();
-  return hash([readFileSync(policyPath, 'utf8'), scripts, rows[0].ledger].join('\n')).slice(0, 16);
+  const trees = execFileSync('git', ['rev-parse', ...BASIS_TREES.map(path => `HEAD:${path}`)], { encoding: 'utf8', timeout: 10_000 }).trim();
+  return hash([trees, rows[0].ledger].join('\n')).slice(0, 16);
 }
 
 // Rows are verdicts about applications. `faults` lists what this checker could

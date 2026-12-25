@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { manifestDigest } from './lib/designflow-db-release.mjs';
-import { runObserver, reportOutcome, redactedMessage, isSettled, releasePolicy, OperationalError } from './designflow-db-release.mjs';
+import { runObserver, reportOutcome, redactedMessage, isSettled, releasePolicy, OperationalError, BASIS_TREES } from './designflow-db-release.mjs';
 import { alarmPlan, applyAlarmPlan, URGENT_AFTER_MS } from './lib/designflow-release-alarm.mjs';
 
 const head = 'a'.repeat(40), moved = 'b'.repeat(40), pr = 'f'.repeat(40);
@@ -120,6 +120,10 @@ test('a changed basis, an unresolved row, a foreign writer or an unreadable stat
   assert.equal((await observe({ basis, latestStatus: null })).checked.length, 2);
 });
 
+test('the basis covers the workflows and migrations that evidence rests on', () => {
+  assert.deepEqual(BASIS_TREES, ['scripts', 'config', '.github/workflows', 'supabase/migrations']);
+});
+
 test('a new release pull request is checked on its own head', async () => {
   const run = await observe({ basis, latestStatus: async (repo, sha) => sha === pr ? undefined : proven(),
     mainPullHeads: async repo => repo === APPS[0] ? [{ number: 7, head: pr }] : [], pullHead: async () => pr });
@@ -144,6 +148,7 @@ test('one alarm per app: opened, kept, made urgent after 30 minutes, closed on r
   const [urgent] = at(URGENT_AFTER_MS / 60_000, [row(), row({ branch: 'main' })], [issue]);
   assert.deepEqual([urgent.action, urgent.urgent], ['update', true]);
   assert.deepEqual(at(45, [row(), row({ branch: 'main' })], [{ ...issue, labels: [{ name: 'now' }] }]), []);
+  assert.deepEqual(at(50, [row({ status: 'ready' }), row({ branch: 'main', status: 'pending' })], [issue]), [], 'waiting is not recovered');
   assert.deepEqual(at(50, [row({ status: 'ready' })], [issue]).map(s => [s.action, s.number]), [['close', 9]]);
 });
 

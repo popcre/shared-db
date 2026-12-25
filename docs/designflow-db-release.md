@@ -65,8 +65,9 @@ retain that requirement; automatic promotion does not capture ad-hoc sandbox SQL
 - **Red:** the checker could not do its job (a read, a status write or a listing
   failed, or its code broke). `CHECKER FAULT` lines name the application and error.
 
-A head already proven ready is skipped while the central policy, the checker's
-code and the production migration ledger are unchanged. Blocked and waiting heads
+A head already proven ready is skipped while this repository's scripts,
+configuration, workflows and migrations and the production migration ledger are
+unchanged. Blocked and waiting heads
 are always checked, and an hourly run checks everything. Waiting runs queue; they
 are no longer cancelled by the next notification.
 

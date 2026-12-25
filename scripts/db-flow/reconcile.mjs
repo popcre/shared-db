@@ -262,6 +262,7 @@ export function reconcileFlow(input,io,{capacityOnly=false}={}){
       capacityUnverifiable=true
       actions.push({issue:issue.issue,domain:CAPACITY_DOMAIN,action:'capacity-unverifiable',mutates:false,reason:issue.capacity_error})
     }else{
+      if(issue.title_note)actions.push({issue:issue.issue,domain:CAPACITY_DOMAIN,action:'claim-title-note',mutates:false,reason:issue.title_note})
       if(issue.capacity_state==='expired-unconfirmed')actions.push(expiredUnconfirmedReport(issue))
       if(issue.blocker?.durable&&!issue.blocker.resolved&&issue.capacity_state==='active')actions.push({issue:issue.issue,domain:CAPACITY_DOMAIN,action:'relinquish-capacity',mutates:mutating,result:mutating?io.relinquishCapacity(issue):null})
       if(issue.blocker?.resolved&&issue.capacity_state==='relinquished')actions.push({issue:issue.issue,domain:CAPACITY_DOMAIN,action:'resume-capacity',mutates:mutating,result:mutating?io.resumeCapacity(issue):null})

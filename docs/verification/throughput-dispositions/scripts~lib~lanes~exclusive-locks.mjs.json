@@ -20,8 +20,8 @@
     },
     {
       "source": "scripts/lib/lanes/exclusive-locks.mjs",
-      "site": "scripts/lib/lanes/exclusive-locks.mjs:240",
-      "semantic_key": "scripts/lib/lanes/exclusive-locks.mjs:edd9522c827b9793833f73e03172024d7b1bf2c0354e269ec0131cd4dc6a2c92:context-78f28793eac74abd7ca212cb567db7b66ba215e8fbdad9bbe03a817a33393003",
+      "site": "scripts/lib/lanes/exclusive-locks.mjs:266",
+      "semantic_key": "scripts/lib/lanes/exclusive-locks.mjs:edd9522c827b9793833f73e03172024d7b1bf2c0354e269ec0131cd4dc6a2c92:context-adb6cf37c4c503d1bce858ea386b1643947452d198b06ba78ae383b86214a28e",
       "line_sha256": "edd9522c827b9793833f73e03172024d7b1bf2c0354e269ec0131cd4dc6a2c92",
       "disposition": "excluded",
       "reason": "This existing call site keeps its established refusal behavior and is outside this no-behavior-change implementation."

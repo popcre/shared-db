@@ -61,7 +61,7 @@ begin
   values ('EDGEHOME', 'CW001', p || 'IT1', 'Wall', v_run1, now(), repeat('d', 64), now(), now()),
          ('EDGEHOME', 'CW001', p || 'IT2', 'Tabletop', v_run1, now(), repeat('d', 64), now(), now());
   insert into coldlion.item_merch_group (company_code, division_code, item_no, slot_no, mg_code, run_id, fetched_at, source_hash, first_seen_at, last_seen_at)
-  values ('EDGEHOME', 'CW001', p || 'IT1', 2, p || 'CLCAT', v_run1, now(), repeat('e', 64), now(), now()),
+  values ('EDGEHOME', 'CW001', p || 'IT1', 2, p || 'CLCAT', v_run1, now(), repeat('e', 64), now() - interval '10 days', now() - interval '10 days'),
          ('EDGEHOME', 'CW001', p || 'IT2', 2, p || 'OTHCAT', v_run1, now(), repeat('e', 64), now(), now());
   insert into dflow_prod."itemHeader" (div_code, udf_merchgroup02) values ('CW001', p || 'CARRIED');
 
@@ -158,6 +158,32 @@ begin
      or exists (select 1 from core.merch_group where metadata->>'retired_reason' is not null and metadata->>'source_identity' like '%' || p || '%') then
     raise exception 'D: dry run wrong: %', v_r;
   end if;
+
+  -- D2 (#8158): a slot is present when its item row is. IT1's slot date above is 10 days old
+  -- and its item was just read, so CLCAT stayed out of the two candidates in D. The
+  -- same must hold for a SKU-level slot, and an item ColdLion stopped sending protects nothing.
+  begin
+    update coldlion.item_header set first_seen_at = now() - interval '4 days', last_seen_at = now() - interval '4 days' where item_no = p || 'IT1';
+    v_r := plm.sync_core_merch_group_from_coldlion(false);
+    if v_r->>'would_retire' is distinct from '3' or coalesce(v_r->'retire_keys' ? ('CW001/02/Wall/' || p || 'CLCAT'), false) is false then
+      raise exception 'D2: an absent item still protected its value: %', v_r;
+    end if;
+    insert into coldlion.item_detail (company_code, division_code, item_no, item_pkey, run_id, fetched_at, source_hash, first_seen_at, last_seen_at)
+    values ('EDGEHOME', 'CW001', p || 'IT1', 'SKU1', v_run1, now(), repeat('d', 64), now(), now());
+    update coldlion.item_merch_group set item_pkey = 'SKU1' where item_no = p || 'IT1';
+    v_r := plm.sync_core_merch_group_from_coldlion(false);
+    if v_r->>'would_retire' is distinct from '2' then
+      raise exception 'D2: a SKU-level slot did not follow its SKU row: %', v_r;
+    end if;
+    update coldlion.item_detail set first_seen_at = now() - interval '4 days', last_seen_at = now() - interval '4 days' where item_no = p || 'IT1';
+    v_r := plm.sync_core_merch_group_from_coldlion(false);
+    if v_r->>'would_retire' is distinct from '3' then
+      raise exception 'D2: an absent SKU still protected its value: %', v_r;
+    end if;
+    raise exception 'D2_UNDO';
+  exception when others then
+    if sqlerrm <> 'D2_UNDO' then raise; end if;
+  end;
 
   -- E: apply switches off only what no item carries.
   v_r := plm.sync_core_merch_group_from_coldlion(true);

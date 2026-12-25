@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clearAlarms, publishAlarm, fingerprint, TITLE } from './report-ledger-drift-alarm.mjs'
+import { clearAlarms, publishAlarm, fingerprint, TITLE, titleFor } from './report-ledger-drift-alarm.mjs'
 const version = '20261006170117'
 const result = () => ({ target:'production', projectRef:'production', baseRef:'origin/main', drift:{ mergedCount:2, appliedCount:1, mergedNotApplied:[version], intentionallyExcluded:[], foreignTarget:[], actionableMergedNotApplied:[version], appliedNotMerged:[], driftFound:true }, fileByVersion:{[version]:`supabase/migrations/${version}_test.sql`}, pendingClassifications:{[version]:{kind:'genuinely-pending',reason:'requires governed promotion'}} })
 const args = () => ({result:result(),report:'Verified actionable version; promotion owner remains unchanged.',repository:'popcre/shared-db',runUrl:'https://github.com/popcre/shared-db/actions/runs/123',event:'push'})
@@ -29,7 +29,7 @@ test('a new alarm links to the latest closed alarm history', () => {
 })
 test('publication and readback failures refuse success',()=>{for(const method of ['listIssues','readIssue','listComments','comment','readComment']){const f=fixture();f.io[method]=()=>{throw Error('unreadable')};assert.throws(()=>publishAlarm(args(),f.io))}})
 test('closed and ambiguous alarms refuse success',()=>{const f=fixture();f.io.listIssues=()=>[{number:2508,state:'open',title:TITLE},{number:2,state:'open',title:TITLE}];assert.throws(()=>publishAlarm(args(),f.io),/multiple/);const g=fixture();g.io.readIssue=()=>({number:2508,state:'closed',title:TITLE});assert.throws(()=>publishAlarm(args(),g.io),/no longer open/)})
-test('manual dispatch, preview, invalid data and missing report never become reported success',()=>{for(const modify of [a=>a.event='workflow_dispatch',a=>a.result.target='preview',a=>a.result.drift.appliedCount=0,a=>a.report='',a=>a.runUrl='https://evil.example/123']){const a=args();modify(a);assert.throws(()=>publishAlarm(a,fixture().io))}})
+test('manual dispatch, an unknown database, invalid data and missing report never become reported success',()=>{for(const modify of [a=>a.event='workflow_dispatch',a=>a.result.target='sandbox',a=>a.result.drift.appliedCount=0,a=>a.report='',a=>a.runUrl='https://evil.example/123']){const a=args();modify(a);assert.throws(()=>publishAlarm(a,fixture().io))}})
 test('actionable fingerprint ignores workflow identity and ordering',()=>{assert.equal(fingerprint(result()),fingerprint(result()))})
 
 test('workflow keeps unknown/manual failures red and gates automatic success on durable publication', async()=>{
@@ -77,16 +77,41 @@ test('clearance records non-actionable gaps and links to the check', () => {
     assert.match(f.log[0][2], /actions\/runs\/45050827440/)
   }
 })
-test('drift, preview, invalid data or bad run identity never close an alarm', () => {
-  for (const mk of [()=>clearArgs(result()), ()=>{const a=clearArgs(clean());a.result.target='preview';return a}, ()=>{const a=clearArgs(clean());a.result.drift.appliedCount=0;return a}, ()=>{const a=clearArgs(clean());a.runUrl='https://evil.example/1';return a}]) {
+test('drift, an unknown database, invalid data or bad run identity never close an alarm', () => {
+  for (const mk of [()=>clearArgs(result()), ()=>{const a=clearArgs(clean());a.result.target='sandbox';return a}, ()=>{const a=clearArgs(clean());a.result.drift.appliedCount=0;return a}, ()=>{const a=clearArgs(clean());a.runUrl='https://evil.example/1';return a}]) {
     const f = clearFixture([{number:6740,title:TITLE,state:'open'}]); assert.throws(()=>clearAlarms(mk(), f.io)); assert.equal(f.log.length, 0)
   }
 })
 test('close that does not read back closed refuses success', () => { const f = clearFixture([{number:6740,title:TITLE,state:'open'}]); f.io.closeIssue=()=>{}; assert.throws(()=>clearAlarms(clearArgs(clean()), f.io), /did not close/) })
-test('workflow clears only on verified exit 0 production result', async () => {
+test('workflow clears only on verified exit 0 result', async () => {
   const { readFileSync } = await import('node:fs')
   const s = readFileSync(new URL('../.github/workflows/sync.yml', import.meta.url), 'utf8')
-  assert.match(s, /0\)\n\s+echo "No drift."\n\s+if \[ "\$TARGET" = "production" \]; then echo "clean=true"/)
+  assert.match(s, /0\)\n\s+echo "No drift."\n\s+echo "clean=true"/)
   assert.match(s, /if: steps\.check\.outputs\.clean == 'true'/)
   assert.match(s, /report-ledger-drift-alarm\.mjs --clear \/tmp\/drift\.json/)
+})
+
+// #8189: one alarm per database.
+const PREVIEW = titleFor('preview')
+const both = () => [{number:1,title:TITLE,state:'open'},{number:2,title:PREVIEW,state:'open'}]
+const on = (target, r) => { r.target = target; return r }
+test('a clean result closes only its own database alarm', () => {
+  assert.notEqual(PREVIEW, TITLE)
+  assert.deepEqual(clearAlarms(clearArgs(on('production', clean())), clearFixture(both()).io).closed, [1])
+  assert.deepEqual(clearAlarms(clearArgs(on('preview', clean())), clearFixture(both()).io).closed, [2])
+})
+test('preview drift opens its own alarm beside an open production alarm', () => {
+  const f = fixture(), a = args()
+  a.result.target = 'preview'
+  f.io.listIssues = () => [{number:1,title:TITLE,state:'open'}]
+  f.io.listClosedAlarms = () => []
+  publishAlarm(a, f.io)
+  assert.equal(f.io.readIssue(2508).title, PREVIEW)
+  assert.match(f.io.readIssue(2508).body, /Verified preview drift reported/)
+})
+test('unreadable_is_not_clean: the alarm for a failed read names its database', async () => {
+  const { readFileSync } = await import('node:fs')
+  const s = readFileSync(new URL('../.github/workflows/sync.yml', import.meta.url), 'utf8')
+  assert.match(s, /TITLE="\$\(node scripts\/report-ledger-drift-alarm\.mjs --title "\$TARGET"\)"/)
+  assert.throws(() => titleFor('toString'), /no alarm/)
 })

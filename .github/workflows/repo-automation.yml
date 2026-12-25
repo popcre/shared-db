@@ -17,6 +17,8 @@
 # are read-only; each job declares its own scopes (job-level permissions replace
 # the workflow's), so no job gains a scope it did not have before.
 name: Repository automation
+# scripts/run-alarms.mjs tells the schedules apart by this title (#8189).
+run-name: ${{ github.event_name == 'schedule' && format('Schedule {0}', github.event.schedule) || '' }}
 
 on:
   schedule:
@@ -26,6 +28,8 @@ on:
     - cron: '7,37 * * * *'    # no-progress-alarm
     - cron: '*/5 * * * *'     # coldlion-item-heartbeat
     - cron: '15 8 * * *'      # coldlion-property-scrape-name-check
+    - cron: '40 10 * * *'     # backup-freshness (5:40 AM EST)
+    - cron: '50 */4 * * *'    # schedule-watch
   pull_request:
     types: [opened, reopened, ready_for_review]
   issues:
@@ -43,6 +47,8 @@ on:
           - sandbox-prod-drift-check
           - coldlion-item-heartbeat
           - coldlion-property-scrape-name-check
+          - backup-freshness
+          - schedule-watch
       post:
         description: "db-bloat-weekly: post the reading to the Weekly database health issue"
         type: boolean
@@ -68,6 +74,29 @@ permissions:
   contents: read
 
 jobs:
+  # #8189: a scheduled job that fails, or stops starting, raises one issue for
+  # its workflow. sync.yml's daily run checks this workflow in turn.
+  schedule-watch:
+    if: github.event.schedule == '50 */4 * * *' || (github.event_name == 'workflow_dispatch' && inputs.check == 'schedule-watch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    concurrency:
+      group: run-alarms-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Raise or clear the alarm of every watched schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/run-alarms.mjs schedules
+
   # From handoff-stale-report.yml (job `report`).
   handoff-stale-report:
     if: github.event.schedule == '0 13 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.check == 'handoff-stale-report')
@@ -82,9 +111,9 @@ jobs:
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -107,16 +136,17 @@ jobs:
       cancel-in-progress: false
     name: Weekly bloat/churn check
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The repack proposer pushes its branch with SYNC_TOKEN; no persisted GITHUB_TOKEN header.
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Test the check
@@ -166,13 +196,14 @@ jobs:
       cancel-in-progress: false
     name: Compare sandbox structure with production
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: "3.12"}
       - name: Run the read-only drift check
         id: check
@@ -217,8 +248,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
       - name: Prove the alarm before trusting it
@@ -228,19 +259,19 @@ jobs:
       # script's 6-minute limit (#5602). Restore only: the trigger owns and
       # saves all three, and an absent ledger list is reported as cannot-measure.
       - name: Restore the production ledger the trigger last read
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/production-ledger.json
           key: promotion-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: promotion-ledger-v1-
       - name: Restore the workflow-run cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/promotion-run-cache.json
           key: promotion-run-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: promotion-run-cache-v1-
       - name: Restore the selector PR cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/promotion-pr-cache.json
           key: promotion-pr-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -264,6 +295,32 @@ jobs:
           node scripts/db-flow/no-progress-alarm.mjs "${args[@]}" | tee alarm.json
           { echo '### No-progress alarm'; echo '```json'; grep -v '"body"' alarm.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+  # Is production still restorable? (#8185) Read-only; reports in one issue.
+  backup-freshness:
+    if: github.event.schedule == '40 10 * * *' || (github.event_name == 'workflow_dispatch' && inputs.check == 'backup-freshness')
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: backup-freshness-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    name: Backup freshness
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Prove the check before trusting it
+        run: node --test scripts/check-backup-freshness.test.mjs
+      - name: Read the backup position and report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/check-backup-freshness.mjs --report
+
   # From coldlion-item-heartbeat.yml (job `probe`).
   coldlion-item-heartbeat:
     if: github.event.schedule == '*/5 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.check == 'coldlion-item-heartbeat')
@@ -277,9 +334,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -341,11 +398,12 @@ jobs:
     env:
       PRODUCTION_PROJECT_REF: qsllyeztdwjgirsysgai
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -361,8 +419,8 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PRODUCTION }}
         run: |
           set -euo pipefail
-          supabase login --token "$SUPABASE_ACCESS_TOKEN"
-          supabase link --project-ref "$PRODUCTION_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase login
+          supabase link --project-ref "$PRODUCTION_PROJECT_REF"
           LINKED=$(cat supabase/.temp/project-ref)
           if [ "$LINKED" != "$PRODUCTION_PROJECT_REF" ]; then
             echo "::error::Refusing: linked project $LINKED is not production ${PRODUCTION_PROJECT_REF}." >&2
@@ -421,8 +479,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Require the checklist headings in the issue body

@@ -89,60 +89,22 @@ jobs:
             *) echo "::error::Unregistered runner lane: $LANE"; exit 1 ;;
           esac
 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
-      # TRUSTED PURE-PROSE FAST CI ROUTE (issue #3383).
-      #
-      # A proven pure-prose change skips the engineering suite below. The proof
-      # is an exact base/head git inventory including file modes, and it is
-      # computed by the classifier taken from the PROTECTED BASE, never from the
-      # pull request head, so a head cannot rewrite its own grader. Fail closed:
-      # every other outcome keeps the full engineering path. This step never
-      # renames or softens the required context; it only decides whether the
-      # suite below needs to run.
+      # Fail closed: only a proven pure-prose change skips the suites (#3383).
       - name: Decide the CI route from a trusted pure-prose inventory
         id: route
         env:
-          # #4960: merge_group carries base_sha/head_sha. The dotted spellings
-          # of those two fields are ALWAYS EMPTY, which silently forced every
-          # queue entry onto the full engineering path. And a push to main has
-          # no pull request, so its range is the previous main tip and the
-          # pushed commit; the classifier is extracted from that previous tip,
-          # trusted main. An unreadable pair still keeps the full suite below.
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
-        run: |
-          set -euo pipefail
-          echo 'pure_prose=false' >> "$GITHUB_OUTPUT"
-          if [ -z "${BASE_SHA:-}" ] || [ -z "${HEAD_SHA:-}" ]; then
-            echo 'Full engineering path: no base/head pair to prove an inventory against.'
-            exit 0
-          fi
-          if ! git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"; then
-            echo 'Full engineering path: base/head objects could not be fetched.'
-            exit 0
-          fi
-          # Extract the classifier from the protected base tree without
-          # touching the working tree, so the suite below still tests the head.
-          scratch="$(mktemp -d)"
-          if ! git archive "$BASE_SHA" scripts/check-documents-ci-route.mjs scripts/lib/documents-only-change.mjs | tar -x -C "$scratch"; then
-            echo 'Full engineering path: the protected base does not carry the route classifier.'
-            exit 0
-          fi
-          if node "$scratch/scripts/check-documents-ci-route.mjs" "$BASE_SHA" "$HEAD_SHA"; then
-            echo 'pure_prose=true' >> "$GITHUB_OUTPUT"
-            echo 'Pure-prose fast route proven; the engineering suite is skipped.'
-            echo '::notice::Pure-prose fast route proven from a trusted inventory; the engineering suites below are skipped.'
-          else
-            echo 'Full engineering path: the change is not proven pure prose.'
-          fi
+        run: bash scripts/ci-prose-route.sh
 
       # THE ROUTE-SAFETY SUITES GATE THE REQUIRED CONTEXT ITSELF (issue #3383
       # review H1/M1). They are deliberately NOT skip-gated: the classifier
@@ -349,7 +311,7 @@ jobs:
           done
           test "$access_ready" = true
           DFLOW_TRACKING_ACCESS_TEST_CONTAINER="$access_container" node --test scripts/proofs/shared-db-2873-observation.test.mjs scripts/proofs/dflow-tracking-access-exception.test.mjs
-          COLDLION_WRITER_TEST_CONTAINER="$container" node --test tools/coldlion-order-intake-identity-pg.test.mjs tools/coldlion-order-intake-prod-only-pg.test.mjs tools/coldlion-order-intake-distro-pg.test.mjs
+          COLDLION_WRITER_TEST_CONTAINER="$container" node --test tools/coldlion-order-intake-identity-pg.test.mjs tools/coldlion-order-intake-prod-only-pg.test.mjs tools/coldlion-order-intake-distro-pg.test.mjs tools/coldlion-item-slot-gate-pg.test.mjs
 
       - name: Test the exact Tracking catalogue against isolated PostgreSQL17
         if: steps.route.outputs.pure_prose != 'true'
@@ -382,7 +344,10 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          FILES=(tools/*.test.mjs)
+          # "ColdLion promotion contract tests" runs the files it names on every event
+          # that runs this job, so each test runs once (#8191).
+          mapfile -t FILES < <(comm -23 <(printf '%s\n' tools/*.test.mjs | sort) \
+            <(grep -oE 'tools/[a-z0-9-]+\.test\.mjs' .github/workflows/coldlion-promotion-contract-tests.yml | sort -u))
           if [ "${#FILES[@]}" -eq 0 ]; then
             echo "::error::No tools/*.test.mjs files found â€” the glob or the checkout is wrong." >&2
             exit 1
@@ -408,7 +373,7 @@ jobs:
               exit 1
             fi
           done
-          echo "All four Step 7A test files present and covered by the glob above."
+          echo "All four Step 7A test files present; this job or the ColdLion contract job runs each."
 
       # ---------------------------------------------------------------------------------
       # #654 â€” the skills-versus-rulebook drift check must actually RUN, not skip.
@@ -423,7 +388,7 @@ jobs:
       # ---------------------------------------------------------------------------------
       - name: Check out the ai-devops skills so the drift check has something to compare
         if: steps.route.outputs.pure_prose != 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: popcre/ai-devops
           # Avoid checkout's default-branch API lookup; main is the skills source.
@@ -474,8 +439,8 @@ jobs:
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - run: node scripts/check-business-rule-library.test.mjs
@@ -487,8 +452,8 @@ jobs:
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - run: node scripts/check-prepack-exclusion.test.mjs
@@ -503,14 +468,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out shared-db
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Check out accepted task-gate engine
         # popcre/ai-devops is public, so the default token can read this exact
         # source-of-truth commit without a cross-repository secret.
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: popcre/ai-devops
           ref: dc33fa813cae7bada6336370290a4a910a371dce
@@ -537,7 +502,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Require a sidecar or no-op line for each added migration the catalog check cannot read
@@ -551,7 +516,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python -m unittest discover -s scripts -p 'test_automatic_promotion_candidates.py' -v
       - run: python -m unittest discover -s scripts -p 'test_review_finding_hold.py' -v
       - run: python -m unittest discover -s scripts -p 'test_install_database_tools.py' -v
@@ -572,17 +537,21 @@ jobs:
           --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s
           --health-timeout 5s --health-retries 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Install the PostgreSQL 17 client
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y -qq postgresql-client-17
+      - name: Decide the CI route from a trusted pure-prose inventory
+        id: route
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        run: bash scripts/ci-prose-route.sh
+      - name: Install the verified PostgreSQL client
+        if: steps.route.outputs.pure_prose != 'true'
+        run: python3 scripts/install_database_tools.py psql
       - name: Run every disposable-database curation suite
+        if: steps.route.outputs.pure_prose != 'true'
         env:
           T2_CURATION_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/t2_curation
         working-directory: scripts/tests
@@ -608,11 +577,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - name: Decide the CI route from a trusted pure-prose inventory
+        id: route
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        run: bash scripts/ci-prose-route.sh
       - name: Run the isolated pgvector drills
+        if: steps.route.outputs.pure_prose != 'true'
         env:
           DAM_BATCH_ANCHOR_DOCKER: '1'
         run: python -m unittest -v scripts/test_dam_batched_semantic_anchors.py

@@ -7069,6 +7069,31 @@ CATALOG_CONTRACTS["data_rules_verified_8165_v1"] = _shape_contract(
 )
 
 
+# Issue #8167: the hand-made backups are out of public and their own schema, and the
+# archived copies are closed to application roles and readable by the checking login.
+# Preview never held them, so there "none of the eight" is the correct final state.
+CATALOG_CONTRACTS["leftover_backups_archived_8167_v1"] = """
+    (to_regclass('public._bak_subq_fix_20261203') is null
+     and to_regclass('public._bak_functional_wall_20261204') is null
+     and to_regnamespace('ep001_backup_20261124') is null
+     and (select count(*) in (0, 8)
+             and coalesce(bool_and(
+                 not has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+                 and not has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+                 and not has_table_privilege('service_role', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+                 and has_table_privilege('ai_readonly_reader', c.oid, 'SELECT')
+                 and not has_table_privilege('ai_readonly_reader', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')
+                 and obj_description(c.oid, 'pg_class') like 'BACKUP (#8167).%May be dropped from 2027-%'), true)
+            from pg_class c
+            join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'archive'
+             and c.relname in (
+               'ep001_item_header_20261124', 'ep001_item_detail_20261124', 'ep001_item_order_links_20261124',
+               'ep001_merch_group_20261124', 'ep001_merch_group_headers_20261124', 'ep001_season_code_20261124',
+               'product_category_before_ruling_20261203', 'product_category_before_ruling_20261204')))
+"""
+
+
 # Issue #8160: every rule named here runs its role check once per query. Removing the
 # "( SELECT app.helper(constants) AS helper)" form must leave no helper call behind.
 # The migration itself aborts unless wrapping is the only change to any rule.

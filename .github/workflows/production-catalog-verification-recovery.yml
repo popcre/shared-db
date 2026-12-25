@@ -69,8 +69,8 @@ jobs:
           echo "APPLY_ARTIFACT_ID=$(jq -r --arg n "$name" '.artifacts[] | select(.name == $n) | .id' <<<"$artifacts")" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/apply-evidence"
           gh run download "$APPLY_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/apply-evidence"
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
-        with: {version: 2.105.0}
+      - name: Install the verified Supabase CLI
+        run: python3 scripts/install_database_tools.py supabase
       - name: Independently prove the applied production ledger
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

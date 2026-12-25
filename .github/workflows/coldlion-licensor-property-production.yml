@@ -265,9 +265,8 @@ jobs:
           fi
           echo "All three required secret names are populated."
 
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
-        with:
-          version: latest
+      - name: Install the verified Supabase CLI
+        run: python3 scripts/install_database_tools.py supabase
 
       - name: Link the production project only, and prove it
         env:

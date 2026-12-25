@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "migration_version": "20261226182100",
-  "migration_sha256": "9a689032c30342c084b1cdc96d31164c248a5c298c88e6aaacf9078e4668b320",
+  "migration_version": "20261226184500",
+  "migration_sha256": "ba0d7d75af2f21ebb0d79294359f4c29a32a4e2db43ceee36c59592aa35516fa",
   "checks": [
     {
       "id": "crm_write_policies_8477",

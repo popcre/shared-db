@@ -22,6 +22,7 @@ import { isForeignToMigrationTarget } from './lib/production-migration-targets.m
 
 import { proposeTrain, trainRecordRef, assertDispatchMatchesTrain } from './db-flow/migration-train.mjs';
 import { fetchReadOnlyQuery } from './lib/designflow-db-query-fetch.mjs';
+import { alarmPlan, applyAlarmPlan } from './lib/designflow-release-alarm.mjs';
 
 const CANONICAL = 'popcre/shared-db';
 const WORKFLOW = 'shared-supabase-migrations.yml';
@@ -29,8 +30,30 @@ const SHA = /^[a-f0-9]{40}$/;
 const hash = value => createHash('sha256').update(value).digest('hex');
 const policyPath = new URL('../config/designflow-db-releases.json', import.meta.url);
 
+// The checker could not do its job: a read, a status write or a listing failed.
+// Everything else that stops an application is a verdict about that application.
+export class OperationalError extends Error {
+  constructor(message) { super(message); this.name = 'OperationalError'; }
+}
+// An unexpected error class (TypeError and the like) is a defect in this checker.
+// The lane manager's transport reports its own failures with a fixed prefix.
+export function isOperational(error) {
+  return !(error instanceof Error) || error instanceof OperationalError || error.message.startsWith('GitHub command failed') ||
+    [TypeError, RangeError, ReferenceError, SyntaxError].some(kind => error instanceof kind);
+}
+// These lines reach a public log.
+export function redactedMessage(error) {
+  return String(error?.message ?? error)
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s'"]+/gi, '[address removed]')
+    .replace(/\b(?:gh[a-z]_|github_pat_|sbp_|sb_secret_|eyJ)[\w.-]+/g, '[secret removed]')
+    .replace(/((?:password|token|secret|apikey|authorization)\w*["']?\s*[=:]\s*)(?:bearer\s+)?\S+/gi, '$1[removed]')
+    .replace(/\s+/g, ' ').slice(0, 300);
+}
+
 export function releasePolicy(manifest, policy) {
-  const m = validateManifest(manifest);
+  let m;
+  // A malformed manifest is the application's to correct, whatever its shape.
+  try { m = validateManifest(manifest); } catch (error) { throw Error(error.message); }
   const app = policy.repositories.find(row => row.repository === m.repository);
   if (!app || policy.schema_version !== 1 || policy.branch !== 'develop' ||
       policy.production_project_ref !== m.production_project_ref) throw Error('Unrecognized release policy/target');
@@ -103,7 +126,7 @@ export function command(args, { input, timeout = 60_000, token, bypassReadToken 
     ? ((file, argv, options) => spawn(file, argv, { ...options, env: { ...env, GH_TOKEN: token } }))
     : (bypassReadToken ? ((file, argv, options) => spawn(file, argv, { ...options, env })) : undefined);
   try { return run(args, { executor, input, timeoutMs: timeout, maxBuffer: 20 * 1024 * 1024 }); }
-  catch { throw Error(`GitHub operation refused or unavailable: ${args[0]}`); }
+  catch { throw new OperationalError(`GitHub operation refused or unavailable: ${args[0]}`); }
 }
 export function api(endpoint, body, { token, bypassReadToken = false, env = process.env, run = runGitHubCommand, spawn = execFileSync } = {}) {
   const args = ['api', endpoint];
@@ -117,35 +140,35 @@ export function assertOperatorApiReserve({ env = process.env, read = api } = {})
     ...(operatorToken ? { token: operatorToken } : { bypassReadToken: true }),
     env,
   })?.resources?.core?.remaining;
-  if (!Number.isSafeInteger(remaining) || remaining < 1000) throw Error('GitHub API reserve is unavailable');
+  if (!Number.isSafeInteger(remaining) || remaining < 1000) throw new OperationalError('GitHub API reserve is unavailable');
   return remaining;
 }
 function pages(endpoint, limit = 5) {
   const rows = [];
   for (let page = 1; page <= limit; page++) {
     const batch = api(`${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
-    if (!Array.isArray(batch)) throw Error('GitHub page is not an array');
+    if (!Array.isArray(batch)) throw new OperationalError('GitHub page is not an array');
     rows.push(...batch);
     if (batch.length < 100) return rows;
   }
-  throw Error('GitHub pagination limit reached; completeness is not proven');
+  throw new OperationalError('GitHub pagination limit reached; completeness is not proven');
 }
 export function workflowRuns(read, endpoint, limit = 50) {
   const runs = [];
   let total = null;
   for (let page = 1; page <= limit; page++) {
     const response = read(`${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
-    if (!response || !Array.isArray(response.workflow_runs)) throw Error('Workflow run page is unreadable');
+    if (!response || !Array.isArray(response.workflow_runs)) throw new OperationalError('Workflow run page is unreadable');
     if (total === null) {
       if (!Number.isSafeInteger(response.total_count) || response.total_count < response.workflow_runs.length)
-        throw Error('Workflow run count is unreadable');
+        throw new OperationalError('Workflow run count is unreadable');
       total = response.total_count;
     }
     runs.push(...response.workflow_runs);
     if (runs.length >= total) return runs;
-    if (response.workflow_runs.length < 100) throw Error('Workflow run page ended before the counted total');
+    if (response.workflow_runs.length < 100) throw new OperationalError('Workflow run page ended before the counted total');
   }
-  throw Error('Workflow run pagination bound reached; discovery is incomplete');
+  throw new OperationalError('Workflow run pagination bound reached; discovery is incomplete');
 }
 
 // GitHub lists at most 1000 runs per query while total_count keeps counting past that, so a wide
@@ -154,13 +177,13 @@ export function workflowRuns(read, endpoint, limit = 50) {
 export const RUN_SEARCH_CAP = 1000;
 export function workflowRunsInRange(read, endpoint, from, to, depth = 0) {
   const a = Date.parse(from), b = Date.parse(to);
-  if (!Number.isFinite(a) || !Number.isFinite(b) || a > b) throw Error('Workflow run date range is unreadable');
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a > b) throw new OperationalError('Workflow run date range is unreadable');
   const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
   const ranged = `${endpoint}${endpoint.includes('?') ? '&' : '?'}created=${encodeURIComponent(`${iso(a)}..${iso(b)}`)}`;
   const first = read(`${ranged}&per_page=1&page=1`);
-  if (!first || !Number.isSafeInteger(first.total_count)) throw Error('Workflow run count is unreadable');
+  if (!first || !Number.isSafeInteger(first.total_count)) throw new OperationalError('Workflow run count is unreadable');
   if (first.total_count <= RUN_SEARCH_CAP) return workflowRuns(read, ranged);
-  if (b - a < 2000 || depth > 40) throw Error('Workflow run pagination bound reached; discovery is incomplete');
+  if (b - a < 2000 || depth > 40) throw new OperationalError('Workflow run pagination bound reached; discovery is incomplete');
   const mid = Math.floor((a + b) / 2000) * 1000;
   const seen = new Set(), runs = [];
   for (const row of [...workflowRunsInRange(read, endpoint, iso(mid + 1000), iso(b), depth + 1), ...workflowRunsInRange(read, endpoint, iso(a), iso(mid), depth + 1)])
@@ -177,7 +200,7 @@ export function artifactContainsSource(requirement, files) {
 }
 
 const sourceTree = createTreeReader({ json: args => JSON.parse(command(args)), raw: args => command(args),
-  wrapError: () => Error('Canonical source tree is unavailable or incomplete') });
+  wrapError: () => new OperationalError('Canonical source tree is unavailable or incomplete') });
 function content(repository, path, ref) {
   const text = sourceTree.readFileAtRef(repository, path, ref);
   if (typeof text !== 'string' || Buffer.byteLength(text) > 8 * 1024 * 1024)
@@ -254,7 +277,7 @@ export function sourceFacts(requirement, sourceIo = { api, pages, content, githu
   const { api, pages, content, githubIo } = sourceIo;
   const pr = api(`repos/${CANONICAL}/pulls/${requirement.source_pr}`);
   const closing = binding ? githubIo.closingIssuesForPr(requirement.source_pr) : null;
-  if (binding && !Array.isArray(closing)) throw Error('Canonical closing links are unreadable');
+  if (binding && !Array.isArray(closing)) throw new OperationalError('Canonical closing links are unreadable');
   let issue;
   if (!binding || closing.length) {
     const linked = binding ? closing : mergedPrSourceIssues(githubIo, `${requirement.source_pr}:${requirement.work_issue}`);
@@ -413,14 +436,14 @@ async function productionArchive(run, artifactId, expectedDigest) {
   let bytes;
   try { bytes = runGitHubCommand(['api', `repos/${CANONICAL}/actions/artifacts/${artifactId}/zip`],
     { encoding: null, timeoutMs: 60_000, maxBuffer: 16 * 1024 * 1024 }); }
-  catch { throw Error('Batch production archive is unavailable'); }
+  catch { throw new OperationalError('Batch production archive is unavailable'); }
   if (`sha256:${hash(bytes)}` !== expectedDigest) throw Error('Batch archive digest differs');
   return selectArtifactFiles(readZipEntries(bytes), ['production-apply.txt', 'production-ledger-before.txt', 'production-ledger-after.txt',
     'migration-content-manifest.json', 'production-catalog-verification.json']);
 }
 
 export function validatedTrainRefFromLog(log) {
-  if (typeof log !== 'string' || Buffer.byteLength(log) > 20 * 1024 * 1024) throw Error('Batch guard log is unreadable');
+  if (typeof log !== 'string' || Buffer.byteLength(log) > 20 * 1024 * 1024) throw new OperationalError('Batch guard log is unreadable');
   const refs = [...new Set([...log.matchAll(/^\d{4}-\d{2}-\d{2}T[^ \r\n]+Z[ \t]+TRAIN_REF: (refs\/db-migration-trains\/[a-f0-9]{64}\/[0-9]{6}-dispatched)[ \t]*\r?$/gm)].map(m => m[1]))];
   if (refs.length !== 1) throw Error('Batch exact validated train input is unavailable');
   return refs[0];
@@ -469,7 +492,7 @@ async function ledgerFingerprints(requirement, facts) {
     FROM supabase_migrations.schema_migrations s
     JOIN jsonb_array_elements_text('${literal}'::jsonb) wanted(version) ON wanted.version=s.version;
     COMMIT;`);
-  if (rows.length !== 1 || !rows[0].ledger || Array.isArray(rows[0].ledger)) throw Error('Live migration ledger is unreadable');
+  if (rows.length !== 1 || !rows[0].ledger || Array.isArray(rows[0].ledger)) throw new OperationalError('Live migration ledger is unreadable');
   const fingerprints = {};
   for (const m of requirement.migrations) {
     const live = rows[0].ledger[m.version];
@@ -533,7 +556,7 @@ async function productionEvidence(requirement, facts, bindings) {
       let bytes;
       try { bytes = runGitHubCommand(['api', `repos/${CANONICAL}/actions/artifacts/${artifact.id}/zip`],
         { encoding: null, timeoutMs: 60_000, maxBuffer: 16 * 1024 * 1024 }); }
-      catch { throw Error('Production artifact download is unavailable'); }
+      catch { throw new OperationalError('Production artifact download is unavailable'); }
       if (artifact.digest !== `sha256:${hash(bytes)}`) throw Error('Production archive digest differs');
       const files = selectArtifactFiles(readZipEntries(bytes), ['production-apply.txt', 'production-ledger-before.txt', 'production-ledger-after.txt',
         'migration-content-manifest.json', 'production-catalog-verification.json']);
@@ -664,19 +687,58 @@ function promote(requirement) {
   return { state: 'awaiting-production-evidence', ready_id: ready.ready_id };
 }
 
-export async function runObserver(policy, io) {
+// What a readiness verdict rests on besides the application commit itself: the
+// repository's code, workflows, configuration and migrations, and the full
+// content of the production migration ledger. Any of them moving means a new check.
+const basisTag = basis => `[basis ${basis}]`;
+export function isSettled(status, basis) {
+  return status?.state === 'success' && status.creator?.login === 'pop-ai-watchers[bot]' &&
+    String(status.description ?? '').endsWith(basisTag(basis));
+}
+export const BASIS_TREES = ['scripts', 'config', '.github/workflows', 'supabase/migrations'];
+async function decisionBasis() {
+  const rows = await readProduction(`BEGIN READ ONLY;
+    SELECT encode(sha256(convert_to(coalesce(string_agg(version || ':' || md5(coalesce(array_to_json(statements)::text, '')), ',' ORDER BY version), ''), 'UTF8')), 'hex') AS ledger, count(*)::int AS applied
+    FROM supabase_migrations.schema_migrations;
+    COMMIT;`);
+  if (rows.length !== 1 || !/^[a-f0-9]{64}$/.test(rows[0].ledger ?? '') || !(rows[0].applied > 0)) throw new OperationalError('Live migration ledger is unreadable');
+  const trees = execFileSync('git', ['rev-parse', ...BASIS_TREES.map(path => `HEAD:${path}`)], { encoding: 'utf8', timeout: 10_000 }).trim();
+  return hash([trees, rows[0].ledger].join('\n')).slice(0, 16);
+}
+
+// Rows are verdicts about applications. `faults` lists what this checker could
+// not do; the other applications are still checked after each one.
+export async function runObserver(policy, sourceIo, faults = []) {
+  const operational = work => async (...args) => {
+    try { return await work(...args); }
+    catch (error) { throw new OperationalError(error.message); }
+  };
+  const io = { ...sourceIo, status: operational(sourceIo.status) };
+  const blocked = (row, error) => {
+    if (isOperational(error)) faults.push({ repository: row.repository, branch: row.branch, error: error?.name ?? 'Error', message: redactedMessage(error) });
+    results.push({ ...row, status: 'blocked', reason: redactedMessage(error), ...(isOperational(error) ? { fault: true } : {}) });
+  };
+  const verified = 'Required production database changes and contracts verified' + (io.basis ? ` ${basisTag(io.basis)}` : '');
+  // A head already proven ready against this same basis has nothing left to
+  // decide. An unreadable answer means "check it", never "skip it".
+  const settled = async (repository, head) => {
+    if (!io.basis || !io.latestStatus) return false;
+    try { return isSettled(await io.latestStatus(repository, head), io.basis); } catch { return false; }
+  };
   // GitHub refuses a status once one commit and context has 1000. One head we
   // cannot mark must not stop the rest; it stays blocked and nothing is authorized.
   const markFailed = async (repository, head) => {
     try { await io.status(repository, head, 'failure', 'Database readiness could not be proven; see central run'); }
-    catch { /* the caller records the head as blocked */ }
+    catch (error) { faults.push({ repository, error: error.name, message: redactedMessage(error) }); }
   };
   const results = [];
-  for (const app of policy.repositories) for (const branch of policy.release_branches ?? ['develop']) {
+  for (const app of policy.repositories) for (const branch of policy.release_branches ?? ['develop'])
+   for (let attempt = 1; attempt <= 2; attempt++) {
     let head;
     try {
       head = await io.applicationHead(app.repository, branch);
       if (!SHA.test(head)) throw Error('Application head is not an exact SHA');
+      if (await settled(app.repository, head)) { results.push({ repository: app.repository, branch, head_sha: head, status: 'ready', settled: true }); break; }
       await io.status(app.repository, head, 'pending', 'Checking required production database changes');
       const manifest = await io.manifest(app.repository, head);
       // Main is reached by protected PRs that were themselves verified (develop
@@ -685,13 +747,17 @@ export async function runObserver(policy, io) {
       const tipIo = branch === 'main' ? { ...io, sourceAllowed: async () => true } : io;
       const result = await assessRelease({ repository: app.repository, head, manifest, policy, branch }, tipIo);
       await io.status(app.repository, head, result.status === 'ready' ? 'success' : 'pending',
-        result.status === 'ready' ? 'Required production database changes and contracts verified'
+        result.status === 'ready' ? verified
           : result.progress?.recovery_command ? 'Current-live reverification required; exact recovery command in run summary'
           : 'Required database promotion remains pending');
       results.push(result);
+      break;
     } catch (error) {
+      // The branch moved while it was being checked: check the new head once.
+      if (attempt === 1 && /head changed before/.test(error.message)) continue;
       if (head && SHA.test(head)) await markFailed(app.repository, head);
-      results.push({ repository: app.repository, branch, head_sha: head, status: 'blocked', reason: error.message });
+      blocked({ repository: app.repository, branch, head_sha: head }, error);
+      break;
     }
   }
   // Release PRs into main (for example cherry-picks from promote/* branches) are
@@ -699,23 +765,24 @@ export async function runObserver(policy, io) {
   // only develop can start database work. Uma's merge remains the release review.
   if (io.mainPullHeads) for (const app of policy.repositories) {
     let pulls;
-    try { pulls = await io.mainPullHeads(app.repository); }
-    catch (error) { results.push({ repository: app.repository, branch: 'main-pr', status: 'blocked', reason: error.message }); continue; }
+    try { pulls = await operational(io.mainPullHeads)(app.repository); }
+    catch (error) { blocked({ repository: app.repository, branch: 'main-pr' }, error); continue; }
     for (const { number, head } of pulls) {
       try {
         if (!SHA.test(head) || !Number.isSafeInteger(number)) throw Error('Pull request head is not exact');
+        if (await settled(app.repository, head)) { results.push({ repository: app.repository, branch: 'main-pr', pull_request: number, head_sha: head, status: 'ready', settled: true }); continue; }
         const prIo = { ...io, sourceAllowed: async () => true,
           applicationHead: async () => io.pullHead(app.repository, number) };
         await io.status(app.repository, head, 'pending', 'Checking required production database changes');
         const manifest = await io.manifest(app.repository, head);
         const result = await assessRelease({ repository: app.repository, head, manifest, policy, branch: 'main' }, prIo);
         await io.status(app.repository, head, result.status === 'ready' ? 'success' : 'pending',
-          result.status === 'ready' ? 'Required production database changes and contracts verified'
+          result.status === 'ready' ? verified
             : 'Required database promotion remains pending (promote through develop first)');
         results.push({ ...result, branch: 'main-pr', pull_request: number });
       } catch (error) {
         if (SHA.test(head ?? '')) await markFailed(app.repository, head);
-        results.push({ repository: app.repository, branch: 'main-pr', pull_request: number, head_sha: head, status: 'blocked', reason: error.message });
+        blocked({ repository: app.repository, branch: 'main-pr', pull_request: number, head_sha: head }, error);
       }
     }
   }
@@ -725,24 +792,25 @@ export async function runObserver(policy, io) {
 async function readProduction(query) {
   const project = 'qsllyeztdwjgirsysgai';
   if (!process.env.SUPABASE_ACCESS_TOKEN)
-    throw Error('Authenticated production catalog access is unavailable');
+    throw new OperationalError('Authenticated production catalog access is unavailable');
   // Target comes from reviewed central policy and the fixed HTTPS endpoint.
   // A project label returned by SQL is never used as connection authority.
-  const response = await fetchReadOnlyQuery(`https://api.supabase.com/v1/projects/${project}/database/query`, {
+  let response;
+  try { response = await fetchReadOnlyQuery(`https://api.supabase.com/v1/projects/${project}/database/query`, {
     method: 'POST', redirect: 'error',
     headers: { Authorization: `Bearer ${process.env.SUPABASE_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, read_only: true }),
-  });
-  if (!response.ok) throw Error(`Production catalog service refused (${response.status})`);
+  }); } catch (error) { throw new OperationalError(`Production catalog is unreachable: ${error.message}`); }
+  if (!response.ok) throw new OperationalError(`Production catalog service refused (${response.status})`);
   const body = await response.json();
-  if (!Array.isArray(body)) throw Error('Production catalog envelope changed');
+  if (!Array.isArray(body)) throw new OperationalError('Production catalog envelope changed');
   return body;
 }
 
 async function catalog(contracts, project) {
   if (project !== 'qsllyeztdwjgirsysgai') throw Error('Production catalog target mismatch');
   const rows = await readProduction(productionCatalogQuery(contracts));
-  if (rows.length !== 1) throw Error('Production catalog envelope changed');
+  if (rows.length !== 1) throw new OperationalError('Production catalog envelope changed');
   return verifyCatalogProof(contracts, rows[0].production_catalog_proof);
 }
 
@@ -796,7 +864,7 @@ function proveAssignedSource(requirement) {
   return hash(proveCurrentLiveAssignedSource(requirement.source_pr));
 }
 export function parseOriginalUpload(log,run,jobId,accepted=new Set([applyArtifactName(run?.head_sha)])) {
-  if(typeof log!=='string'||Buffer.byteLength(log)>20*1024*1024)throw Error('Original upload log unavailable');
+  if(typeof log!=='string'||Buffer.byteLength(log)>20*1024*1024)throw new OperationalError('Original upload log unavailable');
   const digests=[...new Set([...log.matchAll(/SHA256 digest of uploaded artifact zip is ([a-f0-9]{64})/g)].map(x=>x[1]))];
   const ids=[...new Set([...log.matchAll(/Artifact ID(?: is)? ([1-9][0-9]*)/g)].map(x=>Number(x[1])))];
   const names=[...new Set([...log.matchAll(/Artifact (production-migration-apply-[a-f0-9]{40})\.zip successfully finalized/g)].map(x=>x[1]))];
@@ -808,12 +876,12 @@ function originalArtifact(upload,run) {
   // Same authenticated principal must read the repository, original Actions job
   // and artifact listing. A hidden repository or unavailable Actions scope never
   // becomes an accepted 404. All calls use the governed transport.
-  const repo=api(`repos/${CANONICAL}`);if(repo.full_name!==CANONICAL)throw Error('Artifact repository unavailable');
+  const repo=api(`repos/${CANONICAL}`);if(repo.full_name!==CANONICAL)throw new OperationalError('Artifact repository unavailable');
   const listed=api(`repos/${CANONICAL}/actions/runs/${run.id}/artifacts?per_page=100`);
-  if(!Array.isArray(listed.artifacts)||listed.total_count>100)throw Error('Artifact visibility is incomplete');
+  if(!Array.isArray(listed.artifacts)||listed.total_count>100)throw new OperationalError('Artifact visibility is incomplete');
   let artifact;
   try { const raw=runGitHubCommand(['api','-i',`repos/${CANONICAL}/actions/artifacts/${upload.artifact_id}`],{timeoutMs:60_000,maxBuffer:1024*1024});
-    const text=String(raw),at=text.search(/\r?\n\r?\n/);if(at<0)throw Error('Artifact response headers unavailable');artifact=JSON.parse(text.slice(at).trim()); }
+    const text=String(raw),at=text.search(/\r?\n\r?\n/);if(at<0)throw new OperationalError('Artifact response headers unavailable');artifact=JSON.parse(text.slice(at).trim()); }
   catch(error){authenticatedMissingArtifact(error);if(listed.artifacts.some(a=>a.id===upload.artifact_id))throw Error('Artifact listing contradicts 404');return {artifact:null,absence:'authenticated-404'};}
   if(artifact.expired!==true)throw Error('Original archive remains available; use the original verification route');
   return {artifact,absence:'verified-expiration'};
@@ -851,7 +919,7 @@ async function runCurrentLiveReverification() {
   const approval_sha256=proveAssignedSource(requirement),ledger=await ledgerFingerprints(requirement,facts);
   if(Object.keys(ledger).length!==versions.length)throw Error('Applied source is incomplete');
   const rows=await readProduction('BEGIN READ ONLY; SELECT version FROM supabase_migrations.schema_migrations ORDER BY version LIMIT 10001; ROLLBACK;');
-  if(rows.length>10000||rows.some(r=>!/^\d{14}$/.test(r.version)))throw Error('Current ledger co-presence capture incomplete');
+  if(rows.length>10000||rows.some(r=>!/^\d{14}$/.test(r.version)))throw new OperationalError('Current ledger co-presence capture incomplete');
   const out=process.env.CURRENT_LIVE_OUTPUT;if(!out)throw Error('Current-live output directory required');mkdirSync(out,{recursive:true,mode:0o700});
   writeFileSync(join(out,'current-ledger.txt'),rows.map(r=>` | ${r.version} |`).join('\n')+'\n',{mode:0o600});
   execFileSync('python',['-c','import os,sys;from pathlib import Path;sys.path.insert(0,"scripts");from production_catalog_recovery_evidence import verify_current_live_catalog;verify_current_live_catalog(Path.cwd(),os.environ["CURRENT_LIVE_ALLOWLIST"],Path(os.environ["CURRENT_LIVE_OUTPUT"]),os.environ["SUPABASE_ACCESS_TOKEN"])'],{stdio:['ignore','pipe','pipe'],timeout:180_000,env:{...process.env,CURRENT_LIVE_ALLOWLIST:versions.join(',')}});
@@ -974,7 +1042,7 @@ async function currentLiveEvidence(requirement,facts,ledger) {
       if(!a||a.expired===true)candidates.push({artifact:{id:proof.artifact_id,digest:proof.artifact_digest},packageFiles:retainedCurrentLivePackage(receipt,proof)});
       else candidates.push({artifact:a});
     }else{
-      const artifacts=api(`repos/${CANONICAL}/actions/runs/${run.id}/artifacts?per_page=100`);if(!Array.isArray(artifacts.artifacts)||artifacts.total_count!==artifacts.artifacts.length||artifacts.total_count>100)throw Error('Current-live artifacts incomplete');
+      const artifacts=api(`repos/${CANONICAL}/actions/runs/${run.id}/artifacts?per_page=100`);if(!Array.isArray(artifacts.artifacts)||artifacts.total_count!==artifacts.artifacts.length||artifacts.total_count>100)throw new OperationalError('Current-live artifacts incomplete');
       for(const a of artifacts.artifacts.filter(a=>a.name.startsWith(`production-current-live-${requirement.source_pr}-`)&&a.expired===false))candidates.push({artifact:a});
     }
     for(const candidate of candidates){
@@ -1026,7 +1094,16 @@ export async function main() {
     return cache.get(key);
   };
   const url = `https://github.com/${CANONICAL}/actions/runs/${process.env.GITHUB_RUN_ID}`;
+  const faults = [];
+  let basis = null;
+  try { basis = await decisionBasis(); }
+  catch (error) { faults.push({ repository: CANONICAL, error: error.name, message: redactedMessage(error) }); }
   const io = {
+    basis,
+    // The hourly full check reads no earlier answer, so drift outside the
+    // ledger (a changed grant, for example) is still found.
+    latestStatus: process.env.DFLOW_FULL_RECHECK === 'true' ? null
+      : (repo, head) => api(`repos/${repo}/commits/${head}/statuses?per_page=100`).find(row => row.context === policy.status_context),
     applicationHead: (repo, branch = 'develop') => api(`repos/${repo}/git/ref/heads/${branch}`).object.sha,
     sourceAllowed: (repo, mainHead) => {
       const commit = api(`repos/${repo}/commits/${mainHead}`);
@@ -1040,7 +1117,10 @@ export async function main() {
       .filter(p => p.head.repo?.full_name === repo && p.base.repo.full_name === repo && p.head.ref !== 'develop')
       .map(p => ({ number: p.number, head: p.head.sha })),
     pullHead: (repo, number) => api(`repos/${repo}/pulls/${number}`).head.sha,
-    manifest: (repo, head) => JSON.parse(content(repo, policy.manifest_path, head)),
+    manifest: (repo, head) => {
+      const text = content(repo, policy.manifest_path, head);
+      try { return JSON.parse(text); } catch { throw Error('Application contract file is not valid JSON'); }
+    },
     sourceFacts: (requirement, repository) => memo(factsCache, `${repository}:${requirement.work_issue}:${requirement.source_pr}`,
       () => sourceFacts(requirement, undefined, nonclosingSourceBinding(policy, repository, requirement))),
     productionEvidence: (requirement, facts, repository) => memo(evidenceCache, `${repository}:${requirement.work_issue}:${requirement.source_pr}`,
@@ -1054,7 +1134,7 @@ export async function main() {
     catalog,
     status: (repo, head, state, description) => publishAppStatus(repo, head, { state, context: policy.status_context, description, target_url: url }, process.env.DFLOW_READINESS_STATUS_TOKEN),
   };
-  const results = await runObserver(policy, io);
+  const results = await runObserver(policy, io, faults);
   process.stdout.write(JSON.stringify(results, null, 2) + '\n');
   const summary = process.env.GITHUB_STEP_SUMMARY;
   if (summary) {
@@ -1067,7 +1147,28 @@ export async function main() {
         + `Works in bash, zsh, and PowerShell. Once the run succeeds, the readiness observer restamps the gate by itself within five minutes.\n`);
     }
   }
-  if (results.some(r => r.status === 'blocked')) process.exitCode = 1;
+  try {
+    const open = pages(`repos/${CANONICAL}/issues?state=open`, 10)
+      // This repository is public: only our own issues can be an alarm.
+      .filter(row => !row.pull_request && ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(row.author_association));
+    applyAlarmPlan(alarmPlan(results, faults, open, { digest: value => hash(value).slice(0, 16), url }), command, CANONICAL);
+  } catch (error) { faults.push({ repository: CANONICAL, error: error.name, message: `alarm: ${redactedMessage(error)}` }); }
+  reportOutcome(results, faults);
+}
+
+// Green means every application has a published verdict, blocked ones included.
+// Red means the checker itself needs repair.
+export function reportOutcome(results, faults, { write = text => process.stderr.write(text), summary = process.env.GITHUB_STEP_SUMMARY } = {}) {
+  const lines = [
+    ...faults.map(f => `CHECKER FAULT ${f.repository} ${f.branch ?? ''}: ${f.error}: ${f.message}`),
+    ...results.filter(r => r.status === 'blocked').map(r => `blocked ${r.repository} ${r.branch}${r.pull_request ? ` #${r.pull_request}` : ''}: ${r.reason}`),
+  ];
+  for (const line of lines) write(line + '\n');
+  if (summary && lines.length) appendFileSync(summary, `## Release check\n\n${lines.map(l => `- ${l.replaceAll('`', "'")}`).join('\n')}\n\n`);
+  if (faults.length || !results.length) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  main().catch(() => { process.stderr.write('Database release observer refused; no readiness was authorized.\n'); process.exitCode = 1; });
+  main().catch(error => {
+    process.stderr.write(`Database release observer refused; no readiness was authorized. ${error?.name ?? 'Error'}: ${redactedMessage(error)}\n`);
+    process.exitCode = 1;
+  });

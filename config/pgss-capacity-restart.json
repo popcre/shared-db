@@ -2,7 +2,7 @@
   "schema_version": 1,
   "operation": "pg-stat-statements-capacity-restart/v1",
   "work_issue": 8154,
-  "source_pr": 8261,
+  "source_pr": 8405,
   "owner": "shared-db issue 8154",
   "necessity": "Return pg_stat_statements.max from 40000 to 10000 so that reading query statistics stops writing hundreds of GB of temporary files a day, and log large temporary files, in one restart.",
   "retirement": "Remove this capacity-restart route after issue 8154 has its live proof and is closed.",

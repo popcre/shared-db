@@ -417,6 +417,50 @@ Albert's exact words, about 5:16 PM EST:
 
 Source record: [shared-db#7926](https://github.com/popcre/shared-db/issues/7926).
 
+### Short internal names are not customs names — Settled, owner ruling by Albert Hazan, 2026-12-25
+
+Albert was asked whether short names made by ScaleDown could fill the blank customs search phrases on live items. His exact words:
+
+> "no. scaledown's shortened name works for us internally, but is not customs-friendly. "glass shadowbox" is how we refer to a framed piece of art in shadowbox (as opposed to flat) frame. but for customs purposes it is "framed wall art with lithographic print"."
+
+- ScaleDown's short names do not bulk-fill the customs search phrases on live items. The later answer below does not authorize that fill either.
+- Some internal names are still enough for customs: see [when a Customs name is needed](#internal-customs-and-licensor-core-product-type--settled-owner-ruling-by-albert-hazan-2026-12-25).
+- This overrides the 2026-11-27 and 2026-12-10 lines below only where they treat one Core Product Type wording as enough for customs. Everything else in them stands.
+- "Framed wall art with lithographic print" is his example for a glass shadowbox. It does not prove how every glass shadowbox is printed.
+
+### Internal, Customs and Licensor Core Product Type — Settled, owner ruling by Albert Hazan, 2026-12-25
+
+Albert raised the idea in the same message:
+
+> "maybe we should have an Internal Core Product Type (like this, a Customs Core Product Type (like "framed wall art with lithographic print"), and a Licensor Core Product Type where necessary (it wouldn't be necessary here because wall art is explicitly in the contract but for a Trinket Tray we'd need to call it 'Jewelry Storage' in licensor submissions and royalty reports)."
+
+He then adopted it, about 9:01 AM EST, as answer A to question 134:
+
+> "Q134: A. but know that sometimes a customs name is not needed. what we internally call a "nonwoven storage cube" is (probably) enough for our HTS ai classification to make it's determination. what we call "molded shadowbox" is definitely not usable for customs purposes."
+
+Answer A, as he was shown it: "Yes. Each item keeps one real product type, with a Customs name and, only where a contract needs it, a Licensor name linked to it. Sourcing approves Customs names. The licensor names also go into submissions and royalty reports. You see a short plan before anything is built, and it covers the app's automatic short names."
+
+| Name | Used for | When it is blank |
+|---|---|---|
+| **Internal Core Product Type** | The item's one real product type, today's Core Product Type. Internal grouping, reporting and merchandise groups. Example: glass shadowbox. | Follows today's Core Product Type rules |
+| **Customs Core Product Type** | Customs purposes, where the internal name is not usable. Approved by Sourcing. Example: framed wall art with lithographic print. | Either **not needed** or **needed but missing**; the two must be told apart |
+| **Licensor Core Product Type** | Item Descriptions, licensor submissions and royalty reports, only where a contract needs it. Example: a Trinket Tray called "Jewelry Storage". | Normal: the internal name is used |
+
+**When a Customs name is needed:** only where the internal name is not usable for customs.
+
+- **Not needed:** the internal name is enough for the HTS AI classification. Albert's example is "nonwoven storage cube", which he said is "(probably)" enough.
+- **Needed:** "molded shadowbox" is "definitely not usable for customs purposes". Until Sourcing approves a Customs name, it is missing, and the internal name does not stand in for it.
+
+The Licensor name uses the existing per-Licensor exceptions in [Licensor-compatible product description](#licensor-compatible-product-description-for-licensed-products--settled-owner-ruling-by-albert-hazan-2026-12-10), now also in submissions and royalty reports.
+
+**Before building:** Albert sees a short plan first. It covers the short names the app now gives new items automatically.
+
+**Unknown:** who or what decides whether an internal name is usable for customs. Sourcing approves Customs names, but the ruling does not say who decides that one is needed.
+
+**Proposed, advice from Claude and Codex, not an owner ruling:** a Customs name states only verified facts about the item, such as material and printing method, and is never chosen to reach a duty rate. One standard Customs name per Core Product Type is used only when it is true of every item of that type.
+
+Source record: [designflow-item-master#564](https://github.com/popcre/designflow-item-master/issues/564).
+
 ## Assembled item descriptions (designers pick parts)
 
 Work issue: popcre/designflow-item-master#194. Built and running on the sandbox (switched off in production until the approval pass); these are the business rules it follows.

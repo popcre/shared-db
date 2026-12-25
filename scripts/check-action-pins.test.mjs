@@ -17,6 +17,7 @@ test('movable labels, short commits, missing references and missing comments are
     assert.equal(unpinnedReferences(`      - name: x\r\n        uses: ${value}\r\n`)[0].line, 2, value)
   }
   assert.equal(unpinnedReferences('      - {name: x, uses: a/b@v1}\n').length, 1)
+  assert.equal(unpinnedReferences('    steps: [{uses: a/b@v1}]\n').length, 1)
   assert.equal(unpinnedReferences('      - "uses": a/b@v1\n').length, 1)
 })
 

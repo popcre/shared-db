@@ -2,6 +2,7 @@
 // Daily read of the production backup position (#8185). Read-only: it raises,
 // updates or closes one issue and changes nothing in the database project.
 // An unreadable answer is an alarm, never a pass.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { runGitHubCommand } from './lib/github-transport.mjs';
 
@@ -44,6 +45,14 @@ export async function readBackups({ token = process.env.SUPABASE_ACCESS_TOKEN, s
   return null;
 }
 
+/** What could be restored if the production change about to start goes wrong. */
+export function restorePoint(result, ledger, now = new Date()) {
+  // `supabase migration list` prints local | remote | time; only remote is applied.
+  const applied = String(ledger ?? '').split('\n').map(line => line.split(/[|│]/)[1]?.trim()).filter(version => /^\d{14}$/.test(version));
+  return { recordedAt: eastern(now), recordedAtUtc: now.toISOString(), ledgerHead: applied.sort().at(-1) ?? 'unreadable',
+    newestRestorable: result.newest ?? 'unreadable', gapMinutes: result.ageMinutes ?? 'unreadable', problems: result.problems };
+}
+
 export function report(result, { run, repository, url, now = new Date() }) {
   const at = ['--repo', repository];
   const open = JSON.parse(run(['issue', 'list', ...at, '--state', 'open', '--limit', '1000', '--json', 'number,title,body']))
@@ -61,7 +70,14 @@ export function report(result, { run, repository, url, now = new Date() }) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = assess(await readBackups());
-  console.log(JSON.stringify(result, null, 2));
+  const record = process.argv.indexOf('--record');
+  if (record > 0) {
+    let ledger = '';
+    try { ledger = readFileSync(process.argv[record + 2], 'utf8'); } catch { /* recorded as unreadable */ }
+    const text = JSON.stringify(restorePoint(result, ledger), null, 2);
+    writeFileSync(process.argv[record + 1], `${text}\n`);
+    console.log(`RESTORE POINT ${text}`);
+  } else console.log(JSON.stringify(result, null, 2));
   if (process.argv.includes('--report')) {
     const url = `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
     console.log(report(result, { run: args => runGitHubCommand(args), repository: process.env.GITHUB_REPOSITORY, url }));

@@ -2614,6 +2614,35 @@ def verify(
     return 1
 
 
+def check_promotion(
+    raw_versions: str, output_dir: Path, project_ref: str, token: str, query=run_query, **options
+) -> int:
+    """0: every application passed. 1: one did not. 2: nothing could be judged.
+
+    The report is published and this repository is public: only names from our
+    own code and fixed words go into it, never an error text or a reply.
+    """
+    import app_database_use as use
+
+    try:
+        versions = use.parse_versions(raw_versions)
+        report = use.check_applications(
+            versions, lambda sql: extract_report(query(project_ref, token, sql)), **options
+        )
+    except use.Refused as exc:
+        print(f"APPLICATION CHECK REFUSED: {exc}.", file=sys.stderr)
+        return 2
+    except (OSError, ValueError, VerificationError):
+        print("APPLICATION CHECK REFUSED: production could not be read.", file=sys.stderr)
+        return 2
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "application-check.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    markdown = use.render(report)
+    (output_dir / "application-check.md").write_text(markdown, encoding="utf-8")
+    print(markdown)
+    return 0 if report["passed"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Verify PopPIM / PopDAM / PopCRM database dependencies after a "
@@ -2625,6 +2654,12 @@ def main(argv: list[str] | None = None) -> int:
         "--versions",
         help="comma- or space-separated migration versions just applied; the "
         "highest must be one of the ten legal resting points in contract §6",
+    )
+    group.add_argument(
+        "--promotion",
+        help="any migration versions a production apply attempted: checks every "
+        "application against the code it runs now (#8184). The batch options "
+        "above stay for the August 2026 promotion.",
     )
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--project-ref", required=True)
@@ -2646,6 +2681,11 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
+    if args.promotion is not None:
+        if args.batch or args.versions:
+            print("APPLICATION CHECK REFUSED: --promotion stands alone.", file=sys.stderr)
+            return 2
+        return check_promotion(args.promotion, args.output_dir, args.project_ref, token)
     try:
         resolution = resolve_batch(args.batch, args.versions)
     except VerificationError as exc:

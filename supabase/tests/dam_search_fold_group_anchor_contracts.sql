@@ -42,7 +42,7 @@ begin
          ('zq1430fk.pdf','zq1430f/k.pdf','pdf','zq1430fk', now(), now(), 'https://example.invalid/k.png', g_key);
   insert into public.assets (filename, relative_path, file_type, quick_hash, modified_at, file_created_at, thumbnail_url, style_group_id)
   values ('zq1430fm.pdf','zq1430f/m.pdf','pdf','zq1430fm', now(), now(), 'https://example.invalid/m.png', g_mid) returning id into a;
-  insert into public.asset_licensor_characters (asset_id, character_id) values (a, ch);
+  insert into public.asset_characters (asset_id, character_id) values (a, ch);
   insert into public.dam_search_documents (document_type, entity_id, asset_id, style_group_id, title, path, embedding, embedding_model)
   values ('style_group', g_near, null, g_near, 'cerulean near', '/lampstone/n', near, 'google/siglip2-base-patch16-naflex'),
          ('style_group', g_mid, null, g_mid, 'cerulean mid', '/lampstone/m', mid, 'google/siglip2-base-patch16-naflex'),

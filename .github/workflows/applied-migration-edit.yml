@@ -1,0 +1,85 @@
+# Refuse an edit to a migration that a database already has (#2037), with code
+# from main (#8181). Reading the live ledgers needs a database token, and code
+# from a pull request must never hold one. So main's copy of the check runs
+# here, the change is a folder of data beside it, and the verdict is a commit
+# status that `SQL migration guards` requires without holding any token.
+name: Applied migration check
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main]
+    paths: ['supabase/migrations/**']
+  # The merge queue builds a new commit, and the ledgers are read again for that
+  # exact commit. `merge_group` itself would run the queued code, not main's.
+  workflow_run:
+    workflows: [Merge Queue Gate]
+    types: [requested]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Pull request number to check again
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: applied-migration-edit-${{ github.event.pull_request.number || inputs.pull_request || github.event.workflow_run.head_sha }}-${{ vars.LANE_EPOCH || '0' }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Applied migration check
+    if: github.repository == 'popcre/shared-db' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'merge_group')
+    runs-on: ubuntu-latest
+    environment: preview
+    timeout-minutes: 8
+    steps:
+      - name: Check out main's code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Place the change beside it, as data only
+        id: change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number || inputs.pull_request }}
+          QUEUED_COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "$QUEUED_COMMIT" ]; then
+            [[ "$QUEUED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --no-tags origin "$QUEUED_COMMIT"
+          else
+            [[ "$PULL_REQUEST" =~ ^[1-9][0-9]*$ ]]
+            git fetch --no-tags origin "refs/pull/${PULL_REQUEST}/head"
+          fi
+          head="$(git rev-parse FETCH_HEAD)"
+          git -c core.hooksPath=/dev/null worktree add --detach "$RUNNER_TEMP/change" "$head"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+      - name: Judge the change against both live ledgers
+        id: judge
+        env:
+          # Read-only use: one constant SELECT per ledger.
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set +e
+          node scripts/check-applied-migration-edit.mjs --base origin/main --repo "$RUNNER_TEMP/change"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Record the verdict on the exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ steps.change.outputs.head }}
+          CODE: ${{ steps.judge.outputs.code }}
+        run: |
+          set -euo pipefail
+          node scripts/applied-migration-verdict.mjs --publish "$HEAD_SHA" "$CODE" --base origin/main
+          exit "$CODE"

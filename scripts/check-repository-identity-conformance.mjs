@@ -48,7 +48,6 @@ export const ALLOWLIST = {
   'tools/sync-warner-starlabs.mjs': [1, PROSE],
   'scripts/tests/test-task-gates.sh': [1, 'throwaway fixture repository origin; the gate under test only needs a GitHub URL'],
   'scripts/check-cancelled-work.test.mjs': [2, FIXTURE],
-  'scripts/check-documents-only-merge-authorization.test.mjs': [2, FIXTURE],
   'scripts/check-documents-only-pull-request.test.mjs': [4, FIXTURE],
   'scripts/check-github-transport-conformance.test.mjs': [1, FIXTURE],
   'scripts/check-handoff-contract.test.mjs': [2, FIXTURE],

@@ -80,8 +80,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
@@ -92,18 +92,24 @@ jobs:
       - name: Require a holder id
         env:
           HOLDER_ID: ${{ inputs.holder_id }}
-        run: test -n "$HOLDER_ID" || { echo "::error::holder_id is required for action=exclusive-lane"; exit 1; }
+          LANE: ${{ inputs.lane }}
+        run: |
+          test -n "$HOLDER_ID" || { echo "::error::holder_id is required for action=exclusive-lane"; exit 1; }
+          [[ "$HOLDER_ID" =~ ^[A-Za-z0-9._:-]{1,200}$ ]] || { echo "::error::holder_id may hold only letters, digits, dot, dash, underscore and colon"; exit 1; }
+          [[ "$LANE" =~ ^[a-z][a-z-]{0,40}$ ]] || { echo "::error::lane is not a lane name"; exit 1; }
 
       - name: Inspect the lane
         env:
+          LANE: ${{ inputs.lane }}
+          HOLDER_ID: ${{ inputs.holder_id }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           node scripts/manage-migration-coordination.mjs \
-            --recover-exclusive "${{ inputs.lane }}" \
-            --holder-id "${{ inputs.holder_id }}" | tee /tmp/dry-run.json
+            --recover-exclusive "$LANE" \
+            --holder-id "$HOLDER_ID" | tee /tmp/dry-run.json
           {
-            echo "## Dry run — ${{ inputs.lane }}"
+            echo "## Dry run — $LANE"
             echo
             echo '```json'
             cat /tmp/dry-run.json
@@ -113,15 +119,17 @@ jobs:
       - name: Take the lane over
         if: ${{ inputs.apply_recovery }}
         env:
+          LANE: ${{ inputs.lane }}
+          HOLDER_ID: ${{ inputs.holder_id }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           node scripts/manage-migration-coordination.mjs \
-            --recover-exclusive "${{ inputs.lane }}" \
-            --holder-id "${{ inputs.holder_id }}" \
+            --recover-exclusive "$LANE" \
+            --holder-id "$HOLDER_ID" \
             --apply-recovery | tee /tmp/applied.json
           {
-            echo "## Recovered — ${{ inputs.lane }}"
+            echo "## Recovered — $LANE"
             echo
             echo '```json'
             cat /tmp/applied.json
@@ -151,8 +159,8 @@ jobs:
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Require exact confirmation and recover only the proven stale owner
@@ -183,15 +191,17 @@ jobs:
           ISSUE: ${{ inputs.issue }}
           COMMIT_SHA: ${{ inputs.commit_sha }}
         run: test -n "$ISSUE" && test -n "$COMMIT_SHA"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit_sha }}
           fetch-depth: 1
       - name: Acquire recoverable shared preview lock
         env:
+          ISSUE: ${{ inputs.issue }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          node scripts/manage-preview-maintenance-lock.mjs --acquire --issue "${{ inputs.issue }}" --owner "github-actions:${GITHUB_RUN_ID}" --head-sha "${{ inputs.commit_sha }}" > "$RUNNER_TEMP/preview-lock.json"
+          node scripts/manage-preview-maintenance-lock.mjs --acquire --issue "$ISSUE" --owner "github-actions:${GITHUB_RUN_ID}" --head-sha "$COMMIT_SHA" > "$RUNNER_TEMP/preview-lock.json"
           cat "$RUNNER_TEMP/preview-lock.json"
           owner_sha="$(jq -r .ownerSha "$RUNNER_TEMP/preview-lock.json")"
           {

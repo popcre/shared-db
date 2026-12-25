@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "migration_version": "20261226165512",
-  "migration_sha256": "f8f2d6c4e542a2dd13a995e48badbae6ef0f40775479c1848ef4461103864cf4",
+  "migration_sha256": "4bed54e0bb9a136c4996179ee29273a2e5ab7f57f8d41ead40331948a86d6666",
   "checks": [
     {
       "id": "asset_licensor_characters_gone",

@@ -43,13 +43,15 @@ Read on December 24, 2026 at 4:13 PM EST; `main` was [4b05dae2c](https://github.
 - **Someone else is on finding 3** ([popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154)): the Claude chat "Search and database speed issues (8 issues)" (96cb4a46) on edge-dev4 claimed it at 3:02 PM and has [popcre/shared-db#8233](https://github.com/popcre/shared-db/pull/8233) open. That pull request changes the ColdLion loader files that finding 7 also changes.
 - **Finding 6 has better evidence now** ([popcre/shared-db#8157](https://github.com/popcre/shared-db/issues/8157)): the DesignFlow performance review commented with heavier callers, a better index order for `licensingStatus`, an existing index name to reuse for `user_notification`, and a fifth table, `itemDetail`. Read that comment before step 1.
 
-**Coordinator update, December 24, 2026, 6:45 PM EST** (chat edac47be). This replaces the lines above where they differ.
+**Coordinator update, December 24, 2026, 9:00 PM EST** (chat edac47be). This replaces the lines above where they differ.
 
 - **Finished:** finding 1.
 - **Released, waiting only for the live proof.** The exact re-check is the last comment on each issue: finding 4 ([popcre/shared-db#8155](https://github.com/popcre/shared-db/issues/8155), due December 25, 5:10 PM), finding 6 ([popcre/shared-db#8157](https://github.com/popcre/shared-db/issues/8157), December 25, 6:15 to 10:15 PM), finding 21 ([popcre/shared-db#8172](https://github.com/popcre/shared-db/issues/8172), December 25, 6:35 PM).
-- **Half released:** finding 5 ([popcre/shared-db#8156](https://github.com/popcre/shared-db/issues/8156)). The item lookup is live, proof due December 25, 6:37 PM. The read access for art and style-review text waits on the owner's answer to Q76, because DesignFlow's `GATEKEEPER.md` rule 1 needs prior approval.
-- **Releasing:** finding 2 ([popcre/shared-db#8153](https://github.com/popcre/shared-db/issues/8153)).
-- **Freeze:** the owner approved one production restart on December 25 between 10:20 and 11:20 PM ([popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154)). Merge and promote nothing in that hour, and save the index-use counters for findings 10 and 11 before it.
+- **Half released:** finding 5 ([popcre/shared-db#8156](https://github.com/popcre/shared-db/issues/8156)). The item lookup is live, proof due December 25, 6:37 PM. The owner approved the read access for art and style-review text on December 24 ("Q76: A"); it is in [popcre/shared-db#8298](https://github.com/popcre/shared-db/pull/8298).
+- **Released, proof due December 25, 8:00 PM:** finding 2 ([popcre/shared-db#8153](https://github.com/popcre/shared-db/issues/8153)).
+- **In progress, each in its own session:** findings 7, 13, 14 and 15.
+- **Order for finding 9:** leave the `crm` rules until the coordinator of popcrm-web#147 says its changes are live; see [popcre/shared-db#8160](https://github.com/popcre/shared-db/issues/8160).
+- **Freeze:** the owner moved the production restart to December 25, 2:30 to 3:00 AM ([popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154)). Promote nothing between 2:15 and 3:15 AM. The index-use counters for findings 10 and 11 were saved on December 24 at 3:05 PM in `docs/verification/database-efficiency/20261224T200848Z/run1/indexes.csv`.
 
 ## 4. Everything we tried that did not work
 

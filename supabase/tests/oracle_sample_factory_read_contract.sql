@@ -1,5 +1,10 @@
 -- Contract for migration 20261226165300: oracle_directory_reader reads only the
 -- named columns of these DesignFlow tables, and writes none.
+-- CI loads the dflow_prod tables after the migrations, when its guards have
+-- already skipped them. Replay both idempotent migrations before checking.
+\ir ../migrations/20261226163600_oracle_designflow_live_licensing_read.sql
+\ir ../migrations/20261226165300_oracle_sample_factory_read.sql
+
 do $contract$
 declare
   r record;

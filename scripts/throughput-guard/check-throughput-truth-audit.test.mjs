@@ -55,6 +55,17 @@ test('a blanket default cannot dispose an unlisted site', () => { assert.equal(d
 
 test('moving an unchanged reviewed line does not require mechanical renumbering', () => { assert.match(run(fixture('\nprint("NOT_DERIVABLE")', 'print("NOT_DERIVABLE")')), /^truth audit OK: call_sites=1 /); });
 
+test('a new version of a pinned tool beside a reviewed line needs no new review, another tool does', () => {
+  const root = tempRoot(), target = path.join(root, '.github/workflows/x.yml');
+  const step = (tool, digit, version) => `steps:\n  - uses: actions/${tool}@${digit.repeat(40)} # ${version}\n  - run: echo NOT_DERIVABLE\n`;
+  fs.writeFileSync(target, step('checkout', 'a', 'v4.4.0'));
+  writeCatalogues(root);
+  fs.writeFileSync(target, step('checkout', 'b', 'v7.0.1'));
+  assert.match(run(root), /^truth audit OK/);
+  fs.writeFileSync(target, step('cache', 'b', 'v7.0.1'));
+  assert.throws(() => run(root), /semantic inventory drift/);
+});
+
 test('changing line meaning cannot reuse the old disposition', () => { assert.throws(() => run(fixture('print("missing now")', 'print("NOT_DERIVABLE")')), /semantic inventory drift/); });
 
 test('disposition_unknown_site_refuses', () => {

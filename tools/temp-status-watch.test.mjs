@@ -17,7 +17,7 @@ const read = (file) => readFileSync(file, "utf8").replace(/\r\n/g, "\n");
 const code = (sql) => sql.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n");
 
 const HISTORY = "20261226180100_licensing_status_history.sql";
-const REMOVAL = "20261226170503_remove_temp_status_watch.sql";
+const REMOVAL = "20261226200000_remove_temp_status_watch.sql";
 const history = code(read(path.join(migrationsDir, HISTORY)));
 const removal = code(read(path.join(migrationsDir, REMOVAL)));
 const later = readdirSync(migrationsDir)

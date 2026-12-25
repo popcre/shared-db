@@ -338,16 +338,44 @@ test('an existing open contract-update PR is resumed instead of duplicated', asy
 });
 
 
-test('stale open PR is never resumed or duplicated', async () => {
-  const { calls, io } = stubs({
-    findOpenPR: () => ({ number: 6109, head: { sha: 'old-head' } }),
-    readPRPolicy: () => basePolicy('a'.repeat(64)),
-  });
+const stalePR = { findOpenPR: () => ({ number: 6109, head: { sha: 'old-head' } }), readPRPolicy: () => basePolicy('a'.repeat(64)) };
+
+test('an open PR with an older digest is replaced after the same checks a new one gets', async () => {
+  const retired = [];
+  const { calls, io } = stubs({ ...stalePR, onlySyncCommits: () => true, retirePR: (pr, by) => retired.push([pr.number, by]) });
+  const result = await syncApp(basePolicy().repositories[0], basePolicy(), io);
+  assert.equal(result.status, 'pr-merged');
+  assert.equal(calls.reads.length, 1);
+  assert.deepEqual(calls.prs.map(p => p.digest), [manifestDigest(baseManifest)]);
+  assert.deepEqual(retired, [[6109, 6101]]);
+  assert.deepEqual(calls.merges, [6101]);
+});
+
+test('an older PR stays open when the current contract fails the policy check', async () => {
+  const { calls, io } = stubs({ ...stalePR, onlySyncCommits: () => true, retirePR: () => assert.fail('must not retire') });
+  const policy = basePolicy();
+  policy.repositories[0].schemas = ['other'];
+  const result = await syncApp(policy.repositories[0], policy, io);
+  assert.equal(result.status, 'issue-created');
+  assert.deepEqual([calls.prs.length, calls.merges.length, calls.reads.length], [0, 0, 0]);
+});
+
+test('keeps_human_commits: a PR someone else edited is left alone and routed', async () => {
+  const { calls, io } = stubs({ ...stalePR, onlySyncCommits: () => false, retirePR: () => assert.fail('must not retire') });
   const result = await syncApp(basePolicy().repositories[0], basePolicy(), io);
   assert.equal(result.status, 'pr-open');
-  assert.match(result.reason, /digest differs/);
-  assert.equal(calls.merges.length, 0);
-  assert.equal(calls.prs.length, 0);
+  assert.match(calls.issues[0].title, /needs a decision/);
+  assert.deepEqual([calls.prs.length, calls.merges.length], [0, 0]);
+});
+
+test('an existing issue is retried, and closed once its contract passes', async () => {
+  const closed = [];
+  const title = `Contract sync: popcre/designflow-backend develop ${manifestDigest(baseManifest).slice(0, 12)}`;
+  const { calls, io } = stubs({ findOpenIssue: t => t === title ? { number: 77 } : null, closeIssue: (...args) => closed.push(args) });
+  const result = await syncApp(basePolicy().repositories[0], basePolicy(), io);
+  assert.equal(result.status, 'pr-merged');
+  assert.equal(calls.prs.length, 1);
+  assert.deepEqual(closed, [[77, 6101]]);
 });
 
 test('matching open PR cannot resume when production proof now fails', async () => {

@@ -6,8 +6,10 @@
 -- What fails this file:   the ten rules of #8165 losing their verified state, an undated
 --                         taxonomy source row, or the detector below missing a fixture.
 -- What only warns:        any other rule left NOT VALID for more than 14 days. The age
---                         comes from the migration version that last names the rule; a
---                         rule no recorded migration names is reported too.
+--                         comes from the latest migration that adds the rule, or the
+--                         first to name it when the add is built dynamically. A later
+--                         unrelated mention does not reset it (#8377). A rule no
+--                         recorded migration names is reported too.
 -- Not looked at:          schemas Supabase manages, and the retired DesignFlow copy
 --                         (dflow), which production no longer has.
 --
@@ -39,11 +41,17 @@ begin
                 where table_schema = 'supabase_migrations'
                   and table_name = 'schema_migrations' and column_name = 'statements') then
       execute $q$
-        select to_timestamp(max(version), 'YYYYMMDDHH24MISS')
-          from supabase_migrations.schema_migrations
-         where version ~ '^[0-9]{14}$'
-           and position($1 in array_to_string(statements, ' ')) > 0 $q$
-        into v_added using r.conname;
+        select to_timestamp(coalesce(max(m.version) filter (where s.sql ~* $2 and position($3 in s.sql) > 0),
+                                     min(m.version)), 'YYYYMMDDHH24MISS')
+          from supabase_migrations.schema_migrations m
+         cross join lateral unnest(m.statements) x(raw)
+         cross join lateral (select regexp_replace(x.raw, '--[^\n]*', '', 'g')) s(sql)
+         where m.version ~ '^[0-9]{14}$'
+           and position($1 in s.sql) > 0 $q$
+        into v_added
+       using r.conname,
+             'add\s+constraint\s+"?' || regexp_replace(r.conname, '(\W)', '\\\1', 'g') || '\M',
+             r.relname;
     end if;
     if v_added is null or v_added < now() - p_older_than then
       rule := format('%I.%I: %I', r.nspname, r.relname, r.conname);
@@ -64,6 +72,32 @@ begin
                   where rule = 'public.zz_fixture_8165: zz_fixture_8165_positive') then
     raise exception '#8165: the detector missed an unverified rule';
   end if;
+end
+$detector$;
+
+-- Its age is the migration that added it: a later migration that only names it, even in
+-- a comment about adding it, must not postpone the warning; adding it again does.
+create schema if not exists supabase_migrations;
+create table if not exists supabase_migrations.schema_migrations (version text primary key);
+alter table supabase_migrations.schema_migrations add column if not exists statements text[];
+insert into supabase_migrations.schema_migrations (version, statements) values
+  ('19990101000000', array['alter table public.zz_fixture_8165 add constraint zz_fixture_8165_positive check (n > 0) not valid']),
+  ('29991231000000', array[E'-- add constraint zz_fixture_8165_positive\ncomment on table public.zz_fixture_8165 is $$see zz_fixture_8165_positive$$']);
+do $detector$
+begin
+  if not exists (select 1 from pg_temp.unvalidated_constraints('14 days')
+                  where rule = 'public.zz_fixture_8165: zz_fixture_8165_positive'
+                    and extract(year from added_on) = 1999) then
+    raise exception '#8377: an unrelated later migration postponed the warning';
+  end if;
+  update supabase_migrations.schema_migrations set statements = (
+    select statements from supabase_migrations.schema_migrations where version = '19990101000000')
+   where version = '29991231000000';
+  if exists (select 1 from pg_temp.unvalidated_constraints('14 days')
+              where rule like 'public.zz_fixture_8165:%') then
+    raise exception '#8377: a rule added again recently is reported as old';
+  end if;
+  delete from supabase_migrations.schema_migrations where version in ('19990101000000', '29991231000000');
   update public.zz_fixture_8165 set n = 1;
 end
 $detector$;

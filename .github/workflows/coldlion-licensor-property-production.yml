@@ -481,7 +481,9 @@ jobs:
     # spell the production ref out.
     if: github.event_name == 'workflow_dispatch' && inputs.job == 'preflight'
     runs-on: ubuntu-latest
-    environment: production
+    # Holds the read token only. `preview` admits main alone and cannot supply the
+    # production password, which this job must never be able to reach (#548, #8181).
+    environment: preview
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     env:

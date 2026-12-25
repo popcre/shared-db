@@ -25,7 +25,7 @@ DECLARE
   prop_right uuid;
   prop_other uuid;
   prop_name text;
-  item text := 'BBB8411BB';
+  v_item text := 'BBB8411BB';
   g uuid;
   ig uuid;
   size int;
@@ -143,12 +143,12 @@ BEGIN
 
   -- Where files disagree on Property, the file that agrees with ColdLion decides.
   INSERT INTO plm.item (item_number, style_number, description, licensor_id, property_id, source_system, source_id, raw)
-  VALUES (item, item, 'contract item', lic, prop_right, 'coldlion', 'ZZCO|ZZ001|' || item,
-          jsonb_build_object('companyCode', 'ZZCO', 'divisionCode', 'ZZ001', 'itemNo', item, 'merchGroup05', 'ZZ8411L'));
-  IF NOT EXISTS (SELECT 1 FROM api.plm_item_list WHERE style_number = item AND licensor_code = 'ZZ8411L' AND property_code = 'ZZ8411P') THEN
+  VALUES (v_item, v_item, 'contract item', lic, prop_right, 'coldlion', 'ZZCO|ZZ001|' || v_item,
+          jsonb_build_object('companyCode', 'ZZCO', 'divisionCode', 'ZZ001', 'itemNo', v_item, 'merchGroup05', 'ZZ8411L'));
+  IF NOT EXISTS (SELECT 1 FROM api.plm_item_list WHERE style_number = v_item AND licensor_code = 'ZZ8411L' AND property_code = 'ZZ8411P') THEN
     RAISE EXCEPTION 'SETUP: the ColdLion item list does not show the contract item';
   END IF;
-  UPDATE public.assets SET sku = item, relative_path = 'contract/' || item || '/' || filename, style_group_id = NULL,
+  UPDATE public.assets SET sku = v_item, relative_path = 'contract/' || v_item || '/' || filename, style_group_id = NULL,
     licensor_id = lic, property_id = CASE WHEN id = f1 THEN prop_right ELSE prop_other END WHERE id IN (f1, f2, f3);
   PERFORM pg_temp.walk(base_cursor, 100, NULL);
   SELECT style_group_id INTO ig FROM public.assets WHERE id = f1;
@@ -163,7 +163,7 @@ BEGIN
   -- when the others disagree. The first and the last file are the wrong ones.
   FOREACH size IN ARRAY ARRAY[1, 2, 3, 500] LOOP
     FOREACH prop_name IN ARRAY ARRAY['ZZ001', 'ZZ002'] LOOP
-      UPDATE plm.item SET raw = raw || jsonb_build_object('divisionCode', prop_name) WHERE item_number = item;
+      UPDATE plm.item SET raw = raw || jsonb_build_object('divisionCode', prop_name) WHERE item_number = v_item;
       UPDATE public.assets SET division_code = CASE WHEN id = f2 THEN prop_name ELSE 'ZZ009' END,
         division_name = CASE WHEN id = f2 THEN 'Name ' || prop_name ELSE 'Name ZZ009' END WHERE id IN (f1, f2, f3);
       UPDATE public.style_groups SET division_code = 'ZZ009', division_name = 'Name ZZ009' WHERE id = ig;
@@ -191,7 +191,7 @@ BEGIN
   END IF;
 
   -- ColdLion's size code is a placeholder and never replaces a real size.
-  UPDATE plm.item SET raw = raw || '{"sizeRangeCode": "NS"}'::jsonb WHERE item_number = item;
+  UPDATE plm.item SET raw = raw || '{"sizeRangeCode": "NS"}'::jsonb WHERE item_number = v_item;
   UPDATE public.assets SET size_code = 'NS' WHERE id = f2;
   PERFORM pg_temp.walk(base_cursor, 1, NULL);
   IF (SELECT size_code FROM public.style_groups WHERE id = ig) IS DISTINCT FROM 'S1' THEN

@@ -94,11 +94,9 @@ jobs:
             tools/dispatch-coldlion-taxonomy-alerts.test.mjs \
             tools/evaluate-coldlion-licensor-property-cutover-readiness.test.mjs
 
-      - name: Setup Supabase CLI
+      - name: Install the verified Supabase CLI
         if: env.skip != 'true'
-        uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
-        with:
-          version: latest
+        run: python3 scripts/install_database_tools.py supabase
 
       - name: Link preview project only
         if: env.skip != 'true'

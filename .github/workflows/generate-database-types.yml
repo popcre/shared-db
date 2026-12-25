@@ -104,9 +104,8 @@ jobs:
           fi
           echo "REF OK: preview = $PREVIEW_PROJECT_REF (production $PRODUCTION_PROJECT_REF_NEVER_READ_HERE is not this job's target)."
 
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
-        with:
-          version: 2.105.0
+      - name: Install the verified Supabase CLI
+        run: python3 scripts/install_database_tools.py supabase
 
       - name: Generate the typed contract from preview
         env:
@@ -185,9 +184,8 @@ jobs:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
         run: node scripts/generated-types-proof.mjs validate-consumer --issue "$WORK_ISSUE"
 
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
-        with:
-          version: 2.105.0
+      - name: Install the verified Supabase CLI
+        run: python3 scripts/install_database_tools.py supabase
 
       - name: Authenticate the bounded Management API production identity read
         env:

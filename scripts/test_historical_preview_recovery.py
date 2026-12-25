@@ -460,7 +460,7 @@ class AfterLedgerStepTests(unittest.TestCase):
 
     def test_capture_after_guards_on_cli_setup_outcome(self):
         text = (Path(__file__).resolve().parents[1] / ".github/workflows/shared-supabase-migrations.yml").read_text(encoding="utf-8")
-        self.assertRegex(text, r"      - uses: supabase/setup-cli@[0-9a-f]{40} # v\S+\n        id: setup_supabase\n")
+        self.assertRegex(text, r"      - name: Install the verified Supabase CLI\n        id: setup_supabase\n        run: python3 scripts/install_database_tools\.py supabase\n")
         start = text.index("- name: Capture preview migration record (after)")
         step = text[start:text.index("- name:", start + 10)]
         self.assertIn("if: always()", step)

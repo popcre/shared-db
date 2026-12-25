@@ -352,9 +352,8 @@ jobs:
       - name: Unit tests (offline)
         run: node --test tools/property-name-match.test.mjs tools/check-coldlion-property-scrape-names.test.mjs tools/report-coldlion-property-skip-alert.test.mjs
 
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
-        with:
-          version: latest
+      - name: Install the verified Supabase CLI
+        run: python3 scripts/install_database_tools.py supabase
 
       - name: Link the production project only, and prove it
         env:

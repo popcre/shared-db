@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Two alarms that open, update and close their own issues (#8189).
+// Three alarms that open, update and close their own issues (#8189, #8190).
 //   schedules [workflow.yml ...]  a scheduled job that fails, or silently stops starting
 //   production <title> <conclusion> <run id>  the first failed production apply
+//   mirror <run id>  an application that did not get its copy of this repository
 // Neither starts, repeats or undoes a run.
 //
 // Exit 0 = every alarm is up to date, including one that was just raised.
@@ -16,6 +17,7 @@ const STATE = /<!-- run-alarm: (\{[^\n]*\}) -->/
 const HOUR = 3600_000
 const LIMIT = 1000
 export const PRODUCTION_TITLE = 'A database change failed to reach production'
+export const MIRROR_TITLE = 'An application did not get its shared-db copy'
 export const scheduleTitle = (workflow) => `Scheduled job needs attention: ${workflow}`
 
 export function recorded(issue) {
@@ -85,6 +87,26 @@ export function planProduction({ title, conclusion, run, issue }) {
   return step(PRODUCTION_TITLE, issue, state, lines, `Every change named here is now in production: ${link(run)}`)
 }
 
+/** `jobs` are one sync run's jobs; only a finished copy says anything about its application. */
+export function planMirror({ jobs, run, issue }) {
+  const state = { ...recorded(issue) }
+  let seen = 0
+  for (const job of jobs) {
+    const target = /^sync \(([\w.-]+\/[\w.-]+)\)$/.exec(job.name)?.[1]
+    if (!target) continue
+    seen += 1
+    if (!['success', 'failure', 'timed_out'].includes(job.conclusion) || (state[target] && run < state[target].last)) continue
+    if (job.conclusion === 'success') delete state[target]
+    else state[target] = { first: state[target]?.first ?? run, last: run }
+  }
+  if (!seen) throw new Error(`run ${run} lists no copy jobs`)
+  const link = (id) => `[run ${id}](https://github.com/${REPOSITORY}/actions/runs/${id})`
+  const lines = ['These applications still hold an older copy of this repository. The next merge tries again.', '',
+    ...Object.entries(state).map(([target, row]) => `- ${target}: first failed in ${link(row.first)}, last in ${link(row.last)}`), '',
+    'This issue closes by itself when every application named here has the newest copy.']
+  return step(MIRROR_TITLE, issue, state, lines, `Every application named here has the newest copy: ${link(run)}`)
+}
+
 export function apply(change, gh) {
   const at = ['--repo', REPOSITORY]
   if (change.action === 'open') gh(['issue', 'create', ...at, '--title', change.title, '--label', 'now', '--body', change.body])
@@ -93,14 +115,21 @@ export function apply(change, gh) {
   return change.action
 }
 
-const USAGE = 'usage: run-alarms.mjs schedules [workflow.yml ...] | production <title> <conclusion> <run id>'
+const USAGE = 'usage: run-alarms.mjs schedules [workflow.yml ...] | production <title> <conclusion> <run id> | mirror <run id>'
 
 export function main([mode, ...rest], { gh = (args) => runGitHubCommand(args), now = Date.now(), log = console.log, config } = {}) {
-  if (!['schedules', 'production'].includes(mode)) throw new Error(USAGE)
+  if (!['schedules', 'production', 'mirror'].includes(mode)) throw new Error(USAGE)
   // A plain list, not a search: a search can answer from before the last alarm.
   const open = JSON.parse(gh(['issue', 'list', '--repo', REPOSITORY, '--state', 'open', '--limit', '2000', '--json', 'number,title,body,author']))
   // Anyone may open an issue with the same title; only our own is ours to change.
   const mine = (title) => open.find((row) => row.title === title && row.author?.login === BOT)
+  if (mode === 'mirror') {
+    const [run] = rest
+    if (!/^\d+$/.test(run ?? '')) throw new Error(USAGE)
+    const { jobs } = JSON.parse(gh(['run', 'view', run, '--repo', REPOSITORY, '--json', 'jobs']))
+    log(`Copy alarm: ${apply(planMirror({ jobs, run: Number(run), issue: mine(MIRROR_TITLE) }), gh)}`)
+    return 0
+  }
   if (mode === 'production') {
     const [title, conclusion, run] = rest
     if (!title || !conclusion || !/^\d+$/.test(run ?? '')) throw new Error(USAGE)

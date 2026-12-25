@@ -47,7 +47,7 @@ jobs:
             sleep 1
           done
           test "$ready" = true
-          DFLOW_RELEASE_CATALOG_TEST_CONTAINER="$container" node --test scripts/lib/designflow-db-query-fetch.test.mjs scripts/lib/designflow-db-release.test.mjs scripts/lib/designflow-db-catalog.test.mjs scripts/designflow-db-release.test.mjs scripts/designflow-db-release-outcome.test.mjs scripts/designflow-contract-sync.test.mjs
+          DFLOW_RELEASE_CATALOG_TEST_CONTAINER="$container" node --test scripts/lib/designflow-db-query-fetch.test.mjs scripts/lib/designflow-db-release.test.mjs scripts/lib/designflow-db-catalog.test.mjs scripts/designflow-db-release.test.mjs scripts/designflow-db-release-outcome.test.mjs scripts/designflow-db-release-answered.test.mjs scripts/designflow-contract-sync.test.mjs
 
   observe:
     needs: test
@@ -57,6 +57,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
+    outputs:
+      answered: ${{ steps.answered.outputs.answered }}
     concurrency:
       group: designflow-database-release-observer-${{ vars.LANE_EPOCH || '0' }}
       cancel-in-progress: false
@@ -75,8 +77,16 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
+      # Requests wait in line, so by its turn a run may have nothing left to do (#8183).
+      - name: Step aside when a later check already answered this request
+        id: answered
+        if: github.event.schedule != '17 * * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/designflow-db-release-answered.mjs "$GITHUB_RUN_ID"
       - name: Mint the existing designated App status publisher for six applications
         id: publisher
+        if: steps.answered.outputs.answered != 'true'
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.POP_AI_WATCHERS_APP_ID }}
@@ -93,6 +103,7 @@ jobs:
           permission-statuses: write
       - name: Mint a read-only App token for the observer's GitHub reads
         id: reader
+        if: steps.answered.outputs.answered != 'true'
         continue-on-error: true
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
@@ -113,6 +124,7 @@ jobs:
           permission-pull-requests: read
           permission-statuses: read
       - name: Observe exact releases and reuse qualified canonical promotion
+        if: steps.answered.outputs.answered != 'true'
         env:
           # Existing central operator credential. Never copied to applications.
           GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
@@ -130,7 +142,7 @@ jobs:
           set -euo pipefail
           node scripts/designflow-db-release.mjs --observe | tee "$RUNNER_TEMP/designflow-database-readiness.json"
       - name: Record which allowance the observer spent (counts only, shared-db#6772)
-        if: always()
+        if: always() && steps.answered.outputs.answered != 'true'
         continue-on-error: true
         env:
           OPERATOR_TOKEN: ${{ secrets.SYNC_TOKEN }}
@@ -138,7 +150,7 @@ jobs:
         shell: bash
         run: node scripts/report-observer-allowance.mjs
       - name: Preserve exact-source readiness results, including refusals
-        if: always()
+        if: always() && steps.answered.outputs.answered != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: designflow-database-readiness
@@ -153,7 +165,8 @@ jobs:
     # Only a skipped observe (a pull request event) keeps it off.
     if: >-
       always() && github.repository == 'popcre/shared-db' && github.ref == 'refs/heads/main' &&
-      (needs.observe.result == 'success' || needs.observe.result == 'failure')
+      (needs.observe.result == 'success' || needs.observe.result == 'failure') &&
+      needs.observe.outputs.answered != 'true'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 15

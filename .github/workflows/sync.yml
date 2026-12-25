@@ -80,7 +80,7 @@ jobs:
       DEST_SUBDIR: shared-db
     steps:
       - name: Checkout canonical source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           path: source
@@ -201,11 +201,11 @@ jobs:
       # fetch-depth: 0 is REQUIRED. The script resolves origin/main to read the
       # merged migration set; on a shallow checkout it exits 2 rather than
       # guessing, which would turn every run into a failure.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -357,12 +357,13 @@ jobs:
       issues: write
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: popcre/ai-devops
+          ref: 59fea7d5fcf556652c9511bc87360a0815c390c6 # main
           path: toolkit
           persist-credentials: false
       - name: Open, update or close ci-red issues per failing job

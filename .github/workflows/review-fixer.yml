@@ -37,7 +37,7 @@ permissions:
 jobs:
   fix:
     if: github.event_name != 'issues' || github.event.label.name == 'review-finding'
-    uses: popcre/ai-devops/.github/workflows/review-fixer.yml@main
+    uses: popcre/ai-devops/.github/workflows/review-fixer.yml@59fea7d5fcf556652c9511bc87360a0815c390c6 # main
     with:
       issue: ${{ github.event.issue.number || inputs.issue }}
       runner_labels: '["self-hosted", "shared-db-linux"]'

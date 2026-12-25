@@ -61,8 +61,8 @@ BEGIN
     IF answer IS DISTINCT FROM first_answer THEN
       RAISE EXCEPTION 'CONTRACT: batch size % gives a different answer', size;
     END IF;
-    IF answer ->> 'mg01_code' IS DISTINCT FROM 'C' OR answer ->> 'size_code' IS DISTINCT FROM 'S2' THEN
-      RAISE EXCEPTION 'CONTRACT: the last own file with a value must decide, got % / %', answer ->> 'mg01_code', answer ->> 'size_code';
+    IF answer ->> 'mg01_code' IS DISTINCT FROM 'A' OR answer ->> 'size_code' IS DISTINCT FROM 'S1' THEN
+      RAISE EXCEPTION 'CONTRACT: the first own file with a value must decide, got % / %', answer ->> 'mg01_code', answer ->> 'size_code';
     END IF;
     IF writes <> 1 THEN
       RAISE EXCEPTION 'CONTRACT: batch size % wrote the group % times in one run', size, writes;
@@ -84,12 +84,36 @@ BEGIN
 
   -- A real change to a file reaches its group in a changes-only run.
   cutoff := clock_timestamp();
-  UPDATE public.assets SET mg01_code = 'D' WHERE id = f3;
+  UPDATE public.assets SET mg01_code = 'D' WHERE id = f1;
   writes := pg_temp.walk(base_cursor, 1, cutoff);
   IF writes <> 1
-     OR (SELECT mg01_code FROM public.style_groups WHERE id = g) IS DISTINCT FROM 'D' THEN
+     OR (SELECT mg01_code FROM public.style_groups WHERE id = g) IS DISTINCT FROM 'B' THEN
+    RAISE EXCEPTION 'CONTRACT: a code no file has any more stayed on the group';
+  END IF;
+  cutoff := clock_timestamp();
+  UPDATE public.assets SET mg01_code = 'E', mg01_name = 'Name E' WHERE id IN (f1, f2, f3);
+  writes := pg_temp.walk(base_cursor, 1, cutoff);
+  IF writes <> 1 OR (SELECT mg01_code || mg01_name FROM public.style_groups WHERE id = g) IS DISTINCT FROM 'EName E' THEN
     RAISE EXCEPTION 'CONTRACT: a real change to a file did not reach its group';
   END IF;
+
+  -- What the group shows now stays while a file has it, and a code brings its own name.
+  UPDATE public.assets SET mg01_code = 'F', mg01_name = 'Name F' WHERE id IN (f1, f3);
+  writes := pg_temp.walk(base_cursor, 2, NULL);
+  IF writes <> 0 OR (SELECT mg01_code || mg01_name FROM public.style_groups WHERE id = g) IS DISTINCT FROM 'EName E' THEN
+    RAISE EXCEPTION 'CONTRACT: the group lost a code that one of its files still has';
+  END IF;
+
+  -- A new group gets the same codes however its files are split over batches.
+  FOREACH size IN ARRAY ARRAY[1, 2, 500] LOOP
+    UPDATE public.assets SET style_group_id = NULL WHERE id IN (f1, f2, f3, stray);
+    DELETE FROM public.style_groups WHERE id = g;
+    PERFORM pg_temp.walk(base_cursor, size, NULL);
+    SELECT style_group_id INTO g FROM public.assets WHERE id = f1;
+    IF (SELECT mg01_code || mg01_name FROM public.style_groups WHERE id = g) IS DISTINCT FROM 'FName F' THEN
+      RAISE EXCEPTION 'CONTRACT: batch size % gives a new group another answer', size;
+    END IF;
+  END LOOP;
 
   -- A file spelling a linked Property's name its own way does not rewrite the group.
   prop_name := 'ZZ8411 Property';
@@ -133,6 +157,45 @@ BEGIN
   END IF;
   IF pg_temp.walk(base_cursor, 1, NULL) <> 0 THEN
     RAISE EXCEPTION 'CONTRACT: the ColdLion answer changes from batch to batch';
+  END IF;
+
+  -- Division, both directions: ColdLion's is taken when one file has it, and kept
+  -- when the others disagree. The first and the last file are the wrong ones.
+  FOREACH size IN ARRAY ARRAY[1, 2, 3, 500] LOOP
+    FOREACH prop_name IN ARRAY ARRAY['ZZ001', 'ZZ002'] LOOP
+      UPDATE plm.item SET raw = raw || jsonb_build_object('divisionCode', prop_name) WHERE item_number = item;
+      UPDATE public.assets SET division_code = CASE WHEN id = f2 THEN prop_name ELSE 'ZZ009' END,
+        division_name = CASE WHEN id = f2 THEN 'Name ' || prop_name ELSE 'Name ZZ009' END WHERE id IN (f1, f2, f3);
+      UPDATE public.style_groups SET division_code = 'ZZ009', division_name = 'Name ZZ009' WHERE id = ig;
+      writes := pg_temp.walk(base_cursor, size, NULL);
+      IF writes <> 1 OR (SELECT division_code || division_name FROM public.style_groups WHERE id = ig)
+           IS DISTINCT FROM prop_name || 'Name ' || prop_name THEN
+        RAISE EXCEPTION 'CONTRACT: batch size % did not correct the division to ColdLion''s % (% writes)', size, prop_name, writes;
+      END IF;
+      writes := pg_temp.walk(base_cursor, size, NULL);
+      IF writes <> 0 THEN
+        RAISE EXCEPTION 'CONTRACT: batch size % moved a group away from ColdLion''s division', size;
+      END IF;
+      -- No file has ColdLion's division: the group keeps it, and none is invented.
+      UPDATE public.assets SET division_code = 'ZZ009', division_name = 'Name ZZ009' WHERE id = f2;
+      writes := pg_temp.walk(base_cursor, size, NULL);
+      IF writes <> 0 THEN
+        RAISE EXCEPTION 'CONTRACT: a division ColdLion confirms was replaced by a file''s';
+      END IF;
+    END LOOP;
+  END LOOP;
+  UPDATE public.style_groups SET division_code = NULL, division_name = NULL WHERE id = ig;
+  PERFORM pg_temp.walk(base_cursor, 2, NULL);
+  IF (SELECT division_code FROM public.style_groups WHERE id = ig) IS DISTINCT FROM 'ZZ009' THEN
+    RAISE EXCEPTION 'CONTRACT: a division was invented that no file has';
+  END IF;
+
+  -- ColdLion's size code is a placeholder and never replaces a real size.
+  UPDATE plm.item SET raw = raw || '{"sizeRangeCode": "NS"}'::jsonb WHERE item_number = item;
+  UPDATE public.assets SET size_code = 'NS' WHERE id = f2;
+  PERFORM pg_temp.walk(base_cursor, 1, NULL);
+  IF (SELECT size_code FROM public.style_groups WHERE id = ig) IS DISTINCT FROM 'S1' THEN
+    RAISE EXCEPTION 'CONTRACT: the placeholder size replaced a real one';
   END IF;
 
   RAISE NOTICE 'OK: one answer per group, whatever the batch.';

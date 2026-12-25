@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "source": "scripts/applied-migration-verdict.mjs",
+  "sites": [
+    {
+      "site": "scripts/applied-migration-verdict.mjs:55",
+      "semantic_key": "scripts/applied-migration-verdict.mjs:0d95a836b5f242a6713504b767c58f12f13d693b0bdb4b34f2708f9ec70f04cc:context-35a8185f15e3bb98c29724386096c9bf5a7bbb5c602ff4dcc02ac285a397c239",
+      "line_sha256": "0d95a836b5f242a6713504b767c58f12f13d693b0bdb4b34f2708f9ec70f04cc",
+      "disposition": "excluded",
+      "reason": "Fail-closed handling of a missing, stale or foreign trusted verdict (#8181); it makes no throughput or derivation claim.",
+      "legacy_semantic_key": "scripts/applied-migration-verdict.mjs:0d95a836b5f242a6713504b767c58f12f13d693b0bdb4b34f2708f9ec70f04cc:1"
+    },
+    {
+      "site": "scripts/applied-migration-verdict.mjs:61",
+      "semantic_key": "scripts/applied-migration-verdict.mjs:190a976b9a38e302f5f734d6deb86d516009e956c9c7fec54be7f128646fedfa:context-ca8c3d9e89e90d68f1692c3c322c07c32f3ef32ebc98dc5dac1741eccc1612cf",
+      "line_sha256": "190a976b9a38e302f5f734d6deb86d516009e956c9c7fec54be7f128646fedfa",
+      "disposition": "excluded",
+      "reason": "Fail-closed handling of a missing, stale or foreign trusted verdict (#8181); it makes no throughput or derivation claim.",
+      "legacy_semantic_key": "scripts/applied-migration-verdict.mjs:190a976b9a38e302f5f734d6deb86d516009e956c9c7fec54be7f128646fedfa:1"
+    },
+    {
+      "site": "scripts/applied-migration-verdict.mjs:11",
+      "semantic_key": "scripts/applied-migration-verdict.mjs:9c5a3ab22312713d2e2626f89cb1cc517f1cf5fc789cb68a755d3493e2e8c20e:context-67d0d236f169521f39b02b068414e8537e0d0ee76a8bcde275116782843ae147",
+      "line_sha256": "9c5a3ab22312713d2e2626f89cb1cc517f1cf5fc789cb68a755d3493e2e8c20e",
+      "disposition": "excluded",
+      "reason": "Fail-closed handling of a missing, stale or foreign trusted verdict (#8181); it makes no throughput or derivation claim.",
+      "legacy_semantic_key": "scripts/applied-migration-verdict.mjs:9c5a3ab22312713d2e2626f89cb1cc517f1cf5fc789cb68a755d3493e2e8c20e:1"
+    },
+    {
+      "site": "scripts/applied-migration-verdict.mjs:58",
+      "semantic_key": "scripts/applied-migration-verdict.mjs:ae3214e80c717caf2bc191f6f24d178df430d3d68a8caf0354a950c259449079:context-088992cdc8a7dafdb032559fffca87fce6f410ad01fd6248f383c3defddcc3b4",
+      "line_sha256": "ae3214e80c717caf2bc191f6f24d178df430d3d68a8caf0354a950c259449079",
+      "disposition": "excluded",
+      "reason": "Fail-closed handling of a missing, stale or foreign trusted verdict (#8181); it makes no throughput or derivation claim.",
+      "legacy_semantic_key": "scripts/applied-migration-verdict.mjs:ae3214e80c717caf2bc191f6f24d178df430d3d68a8caf0354a950c259449079:1"
+    },
+    {
+      "site": "scripts/applied-migration-verdict.mjs:60",
+      "semantic_key": "scripts/applied-migration-verdict.mjs:dfa78d29dc750dedd9d00232202a4cfec67ccc288c613b3489f2372b6339851a:context-3ba01c73dd947fb72b98950ca04886e0ed5a185a87d761a3bcd614e7848db834",
+      "line_sha256": "dfa78d29dc750dedd9d00232202a4cfec67ccc288c613b3489f2372b6339851a",
+      "disposition": "excluded",
+      "reason": "Fail-closed handling of a missing, stale or foreign trusted verdict (#8181); it makes no throughput or derivation claim.",
+      "legacy_semantic_key": "scripts/applied-migration-verdict.mjs:dfa78d29dc750dedd9d00232202a4cfec67ccc288c613b3489f2372b6339851a:1"
+    }
+  ]
+}

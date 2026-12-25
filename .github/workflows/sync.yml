@@ -12,7 +12,7 @@
 #   should ignore `shared-db/**`.
 # - Auth: a classic PAT with `repo` scope, stored as the `SYNC_TOKEN` secret.
 #
-# To change the destination folder, edit DEST_SUBDIR below.
+# To change the destination folder, edit FOLDER in scripts/publish_mirror.py.
 # To add/remove a consumer, edit the matrix.target list.
 
 name: Sync shared-db to consumers
@@ -76,52 +76,41 @@ jobs:
           - popcre/designflow-item-master
           - popcre/designflow-tracking
           - popcre/designflow-data-syncing
-    env:
-      DEST_SUBDIR: shared-db
     steps:
       - name: Checkout canonical source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           path: source
           fetch-depth: 1
 
-      - name: Clone target repo
+      # Newest main, copied with its checks, labelled with its full commit, pushed
+      # without force and rebuilt when it loses a race (#8190).
+      - name: Publish the copy
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
-        run: |
-          git clone --depth 1 \
-            "https://x-access-token:${GH_TOKEN}@github.com/${{ matrix.target }}.git" \
-            target
+          TARGET: ${{ matrix.target }}
+        run: python3 source/scripts/publish_mirror.py "$TARGET"
 
-      - name: Mirror source root into destination subfolder
-        run: |
-          # Keep this probe so the exclusion remains tested even before an app
-          # exists in the canonical apps/ workspace.
-          mkdir -p source/apps
-          touch source/apps/.sync-exclusion-probe
-
-          # Checks the list first (must-arrive paths, removal limit) and stops
-          # with nothing copied when a check fails.
-          python3 source/scripts/consumer_mirror.py source "target/${DEST_SUBDIR}"
-
-      - name: Verify mirror boundary
-        run: |
-          test ! -e "target/${DEST_SUBDIR}/apps"
-          cmp source/AGENTS.md "target/${DEST_SUBDIR}/AGENTS.md"
-
-      - name: Commit and push if changed
-        working-directory: target
-        run: |
-          git config user.name "shared-db-sync[bot]"
-          git config user.email "shared-db-sync@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No changes for ${{ matrix.target }} — already up to date."
-            exit 0
-          fi
-          git commit -m "chore: sync shared-db @ ${{ github.repository }}@${GITHUB_SHA::7}"
-          git push
+  # Names each application whose copy failed, and clears it when it recovers (#8190).
+  mirror-alarm:
+    needs: sync
+    if: always() && needs.sync.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: shared-db-mirror-alarm-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: node scripts/run-alarms.mjs mirror "$RUN_ID"
 
   # Run once after the whole matrix. A failed mirror does not strand successful heads.
   notify-designflow:
@@ -192,20 +181,27 @@ jobs:
       contents: read
       issues: write
     concurrency:
-      group: migration-ledger-drift-${{ github.ref }}-${{ vars.LANE_EPOCH || '0' }}
+      # Per database and event: neither the other database nor a push cancels the daily run (#8189).
+      group: migration-ledger-drift-${{ matrix.target }}-${{ github.event_name }}-${{ github.ref }}-${{ vars.LANE_EPOCH || '0' }}
       cancel-in-progress: true
-    name: Migration ledger drift
+    # The daily run reads both databases; a push reads production only.
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(github.event_name == 'schedule' && '["production","preview"]' || format('["{0}"]', inputs.ledger_drift_target || 'production')) }}
+    name: Migration ledger drift (${{ matrix.target }})
     runs-on: ubuntu-latest
+    environment: ${{ matrix.target == 'preview' && 'preview' || 'production' }}
     timeout-minutes: 10
     steps:
       # fetch-depth: 0 is REQUIRED. The script resolves origin/main to read the
       # merged migration set; on a shallow checkout it exits 2 rather than
       # guessing, which would turn every run into a failure.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -221,12 +217,17 @@ jobs:
           # Read-only use: the script runs one constant SELECT and has no code
           # path that can issue any other statement.
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          TARGET: ${{ inputs.ledger_drift_target || 'production' }}
+          TARGET: ${{ matrix.target }}
+          PREVIEW_PROJECT_REF: ${{ vars.PREVIEW_PROJECT_REF }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -uo pipefail
           if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ]; then
             echo "::error::SUPABASE_ACCESS_TOKEN is not available, so the ledger was NOT read. This is not a clean result." >&2
+            exit 1
+          fi
+          if [ "$TARGET" = preview ] && [ -z "${PREVIEW_PROJECT_REF// /}" ]; then
+            echo "::error::Repository variable PREVIEW_PROJECT_REF is not set, so preview was NOT read. This is not a clean result." >&2
             exit 1
           fi
           set +e
@@ -254,7 +255,7 @@ jobs:
           case "$CODE" in
             0)
               echo "No drift."
-              if [ "$TARGET" = "production" ]; then echo "clean=true" >> "$GITHUB_OUTPUT"; fi
+              echo "clean=true" >> "$GITHUB_OUTPUT"
               ;;
             1)
               if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "schedule" ]; then
@@ -276,10 +277,10 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/report-ledger-drift-alarm.mjs /tmp/drift.json /tmp/drift.txt
-          echo "Verified drift durably reported; the production ledger is NOT clean." >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified drift durably reported; the ${{ matrix.target }} ledger is NOT clean." >> "$GITHUB_STEP_SUMMARY"
 
-      # Clearance path (#6966): a VERIFIED clean production result (exit 0, any
-      # event) closes open alarm issues with a link to this run. Exit 2 never
+      # Clearance path (#6966): a VERIFIED clean result (exit 0, any
+      # event) closes that database's own alarm with a link to this run. Exit 2 never
       # sets clean=true, so "could not check" can never close an alarm.
       - name: Close open drift alarms on a verified clean ledger
         if: steps.check.outputs.clean == 'true'
@@ -289,6 +290,14 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/report-ledger-drift-alarm.mjs --clear /tmp/drift.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # A run can fail after its change landed, and nothing applies it again. The
+      # ledger, not that run, says whether production has it (#8344).
+      - name: Clear the production alarm when every merged change is there
+        if: steps.check.outputs.clean == 'true' && matrix.target == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/run-alarms.mjs landed "$GITHUB_RUN_ID"
 
       # ---------------------------------------------------------------------
       # Alarm path for the SCHEDULED leg only, copied deliberately from
@@ -303,9 +312,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          TITLE="MIGRATION LEDGER DRIFT — merged work may not be applied"
+          # One title per database, from the script that also closes the issue.
+          TITLE="$(node scripts/report-ledger-drift-alarm.mjs --title "$TARGET")"
 
           # Enumerate and match client-side, not with a server-side search
           # filter: an eventually-consistent empty answer files a duplicate.
@@ -318,7 +329,7 @@ jobs:
           fi
 
           cat > /tmp/alarm-body.md <<BODY
-          The scheduled \`Migration ledger drift\` run failed against **production**.
+          The scheduled \`Migration ledger drift\` run failed against **${TARGET}**.
 
           Either migrations are **merged to \`main\` and not applied**, or the ledger holds a
           row with **no file on \`main\`**, or the check **could not run at all**.
@@ -332,7 +343,7 @@ jobs:
 
           Check by hand:
 
-              SUPABASE_ACCESS_TOKEN=... node scripts/check-migration-ledger-drift.mjs --target production
+              SUPABASE_ACCESS_TOKEN=... node scripts/check-migration-ledger-drift.mjs --target ${TARGET}
 
           It closes automatically on the next verified clean check. It is throttled: while it is open, no
           further alarm issues are filed.
@@ -340,6 +351,56 @@ jobs:
 
           gh issue create --repo "${REPO}" --label db-work \
             --title "${TITLE}" --body-file /tmp/alarm-body.md
+
+  # #8189: the daily run also checks the workflow that watches every other schedule.
+  watch-the-schedule-watch:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    concurrency:
+      group: run-alarms-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Raise or clear the schedule watch's own alarm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/run-alarms.mjs schedules repo-automation.yml
+
+  # #8189: the first failed production apply is reported at once, whichever job
+  # of the run failed. It reads the finished run, so it uses up no attempt.
+  production-apply-alarm:
+    if: >-
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      startsWith(github.event.workflow_run.display_title, 'DB production apply ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: run-alarms-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Record a failed production apply, or clear a delivered one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/run-alarms.mjs production "$RUN_TITLE" "$CONCLUSION" "$RUN_ID"
 
   # From ci-red-owner.yml (job `report`).
   ci-red-owner:
@@ -357,10 +418,10 @@ jobs:
       issues: write
       pull-requests: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: popcre/ai-devops
           ref: 59fea7d5fcf556652c9511bc87360a0815c390c6 # main

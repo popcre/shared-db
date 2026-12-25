@@ -49,6 +49,7 @@ class InstallTests(unittest.TestCase):
         self.versions = {"supabase": tools.SUPABASE_VERSION, "psql": f"psql (PostgreSQL) 18.7 (Ubuntu {tools.PSQL_BUILD})"}
         self.calls = []
         self.patch(mock.patch.object(tools.subprocess, "run", side_effect=self.fake_run))
+        self.found = self.patch(mock.patch.object(tools.shutil, "which", return_value="/usr/bin/psql"))
 
     def patch(self, patcher):
         value = patcher.start()
@@ -130,6 +131,13 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.run_tool("psql")[0], 1)
         self.assertFalse((self.temp / "path").exists())
 
+    def test_another_client_earlier_on_the_search_path_is_not_accepted(self):
+        self.accept_payload()
+        self.installed = dict.fromkeys(("postgresql-client-18", "libpq5"), tools.PSQL_BUILD)
+        self.found.return_value = "/usr/local/bin/psql"
+        self.assertEqual(self.run_tool("psql")[0], 0)
+        self.assertEqual(len(self.ran("curl")), 2)
+
     def test_a_different_or_modified_image_client_is_replaced(self):
         self.accept_payload()
         exact = dict.fromkeys(("postgresql-client-18", "libpq5"), tools.PSQL_BUILD)
@@ -165,7 +173,7 @@ class WorkflowTests(unittest.TestCase):
                 if re.search(r"\bpip3? install\b", line):
                     found += 1
                     self.assertIn("--require-hashes -r", line, path.name)
-        self.assertEqual(found, 5)
+        self.assertEqual(found, 4)
 
     def test_no_floating_versions(self):
         for path in (ROOT / ".github" / "workflows").glob("*.yml"):

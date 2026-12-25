@@ -216,9 +216,9 @@ BEGIN
     RAISE EXCEPTION 'CONTRACT: an incomplete load overruled ColdLion';
   END IF;
 
-  -- An item on the leave-alone list: ColdLion decides neither Property nor division.
+  -- The leave-alone list: ColdLion does not decide the listed parts, and still decides the other.
   INSERT INTO public.admin_config (key, value)
-  VALUES ('FILES_FOLLOW_COLDLION', jsonb_build_object('leave_alone', jsonb_build_object(v_item, 'contract')))
+  VALUES ('FILES_FOLLOW_COLDLION', jsonb_build_object('leave_alone', jsonb_build_object(v_item, '{"division": "contract", "licensing": "contract"}'::jsonb)))
   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
   UPDATE public.assets SET division_code = CASE WHEN id = f2 THEN 'ZZ001' ELSE 'ZZ009' END WHERE id IN (f1, f2, f3);
   UPDATE public.style_groups SET division_code = 'ZZ009' WHERE id = ig;
@@ -226,6 +226,20 @@ BEGIN
   IF (SELECT property_id FROM public.style_groups WHERE id = ig) IS DISTINCT FROM prop_other
      OR (SELECT division_code FROM public.style_groups WHERE id = ig) IS DISTINCT FROM 'ZZ009' THEN
     RAISE EXCEPTION 'CONTRACT: ColdLion decided an item on the leave-alone list';
+  END IF;
+  UPDATE public.admin_config SET value = jsonb_build_object('leave_alone', jsonb_build_object(v_item, '{"division": "contract"}'::jsonb))
+  WHERE key = 'FILES_FOLLOW_COLDLION';
+  PERFORM pg_temp.walk(base_cursor, 100, NULL);
+  IF (SELECT property_id FROM public.style_groups WHERE id = ig) IS DISTINCT FROM prop_right
+     OR (SELECT division_code FROM public.style_groups WHERE id = ig) IS DISTINCT FROM 'ZZ009' THEN
+    RAISE EXCEPTION 'CONTRACT: a listed division also held the licensing';
+  END IF;
+  UPDATE public.admin_config SET value = jsonb_build_object('leave_alone', jsonb_build_object(v_item, '{"licensing": "contract"}'::jsonb))
+  WHERE key = 'FILES_FOLLOW_COLDLION';
+  PERFORM pg_temp.walk(base_cursor, 100, NULL);
+  IF (SELECT property_id FROM public.style_groups WHERE id = ig) IS DISTINCT FROM prop_other
+     OR (SELECT division_code FROM public.style_groups WHERE id = ig) IS DISTINCT FROM 'ZZ001' THEN
+    RAISE EXCEPTION 'CONTRACT: a listed licensing also held the division';
   END IF;
   DELETE FROM public.admin_config WHERE key = 'FILES_FOLLOW_COLDLION';
   PERFORM pg_temp.walk(base_cursor, 100, NULL);

@@ -7,7 +7,7 @@
 --      never replaced. Every other detail, and a division it does not decide, stays what
 --      the group shows now while a file still has it, else comes from the first file;
 --      Licensor and Property come from the last file. ColdLion does not decide a Property
---      that the latest submissions contradict (owner ruling 6.50), nor merchandise
+--      while the latest submissions name another (held for licensing, ruling 6.50), nor merchandise
 --      groups, because its codes were rebuilt and older items keep their old meaning, nor
 --      size, where its code is a placeholder. A merchandise group name never gives way to
 --      a bare code. Files named for another style are excluded as before.
@@ -177,11 +177,13 @@ BEGIN
   -- with each other or with the group. Its merchandise group codes are left out: they
   -- were rebuilt in May 2025 and mean something else on older items. So is its size
   -- code, the placeholder NS (docs/coldlion-issue3-verification-20260828.md).
-  -- Items on PopDAM's leave-alone list (setting FILES_FOLLOW_COLDLION, item number to
-  -- reason) are skipped: ColdLion itself is doubtful there and decides nothing.
+  -- PopDAM's leave-alone list (setting FILES_FOLLOW_COLDLION, item number to
+  -- {division, licensing}) names the parts of an item that ColdLion does not decide.
   coldlion_items AS MATERIALIZED (
     SELECT i.style_number, i.licensor_code, i.property_code, i.mg05_code,
-           i.division_code
+           i.division_code,
+           coalesce((SELECT a.value -> 'leave_alone' -> i.style_number FROM public.admin_config a
+                     WHERE a.key = 'FILES_FOLLOW_COLDLION'), '{}'::jsonb) AS held
     FROM api.plm_item_list i
     WHERE i.style_number = ANY (ARRAY(
         SELECT df.sku FROM deciding_files df GROUP BY df.sku
@@ -192,19 +194,18 @@ BEGIN
           UNION
           SELECT gd.sku, gd.code FROM group_details gd WHERE gd.kind = 'division'
         ) v GROUP BY v.sku HAVING count(*) > 1))
-      AND NOT EXISTS (SELECT 1 FROM public.admin_config a
-                      WHERE a.key = 'FILES_FOLLOW_COLDLION' AND a.value -> 'leave_alone' ? i.style_number)
   ),
   -- Items whose own Licensor and Property codes contradict each other are left out:
   -- either code can be the wrong one (u2giants/popdam3#2175). So are items whose latest
-  -- submissions all name one other Property that ColdLion has a code for: the licensor's
-  -- submission outranks ColdLion (owner ruling 6.50).
+  -- submissions all name one other Property that ColdLion has a code for: licensing decides
+  -- those first; the submission does not prove ColdLion wrong (owner ruling 6.50).
   coldlion_answers AS (
     SELECT DISTINCT i.style_number AS sku, l.id AS licensor_id, p.id AS property_id
     FROM coldlion_items i
     JOIN core.licensor l ON l.code = i.licensor_code
     JOIN core.property p ON p.licensor_id = l.id AND p.code = i.property_code
     WHERE (i.mg05_code IS NULL OR i.mg05_code = i.licensor_code)
+      AND NOT i.held ? 'licensing'
       AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -224,7 +225,7 @@ BEGIN
   coldlion_details AS (
     SELECT i.style_number AS sku, 'division'::text AS kind, array_agg(DISTINCT i.division_code) AS codes
     FROM coldlion_items i
-    WHERE i.division_code IS NOT NULL
+    WHERE i.division_code IS NOT NULL AND NOT i.held ? 'division'
     GROUP BY i.style_number
   ),
   -- 1. The division ColdLion has, when it has exactly one. 2. The code the group shows

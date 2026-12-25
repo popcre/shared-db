@@ -189,6 +189,21 @@ class BlockingChangeTests(unittest.TestCase):
             report = self.run_batch(f"set statement_timeout={value}; create index i on dam.assets(a);", self.BIG)
             self.assertTrue(report["needs_budget"], value)
 
+    def test_only_a_limit_in_force_when_the_change_starts_counts(self):
+        change = "create index i on dam.assets(a);"
+        for sql, expected in (
+            (change + "set local statement_timeout='10min';", 0),
+            ("create function f() returns int language sql set statement_timeout='10min' as $$ select 1 $$;" + change, 0),
+            ("do $$ begin perform set_config('statement_timeout','10min',true); end $$;" + change, 0),
+            ("set local statement_timeout='10min'; reset statement_timeout;" + change, 0),
+            ("set local statement_timeout='10min'; set statement_timeout to default;" + change, 0),
+            (change + "set local statement_timeout='10min';" + change, 0),
+            ("-- why\nSET LOCAL statement_timeout = '10min';" + change, 600_000),
+            ("select pg_catalog.set_config('statement_timeout','600000',true);" + change, 600_000),
+            ("set session statement_timeout to '5min';" + change + "set statement_timeout='20min';" + change, 1_200_000),
+        ):
+            self.assertEqual(preflight.stated_budget_ms(sql), expected, sql)
+
     def test_unreadable_size_is_not_small(self):
         for reply in ("", "nothing", "12", "|"):
             with patch.object(preflight, "psql", return_value=reply), self.assertRaises(preflight.Refusal):

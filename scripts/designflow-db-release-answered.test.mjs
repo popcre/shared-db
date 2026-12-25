@@ -5,14 +5,17 @@ import { CHECK_STEP, answeredBy } from './designflow-db-release-answered.mjs'
 
 const check = (conclusion, started_at) => ({ name: 'observe', steps: [{ name: 'Set up job', conclusion: 'success', started_at }, { name: CHECK_STEP, conclusion, started_at }] })
 const world = (runs) => (path) => {
-  if (path.endsWith('/runs/9')) return { created_at: '2026-12-25T05:00:00Z' }
-  if (path.includes('/workflows/')) return { workflow_runs: runs.map(({ id, event = 'schedule' }) => ({ id, event })) }
+  if (path.endsWith('/runs/9')) return { created_at: '2026-12-25T05:00:00Z', head_sha: 'current' }
+  if (path.includes('/workflows/')) return { workflow_runs: runs.map(({ id, event = 'schedule', head_sha = 'current' }) => ({ id, event, head_sha })) }
   return { jobs: runs.find((run) => path.endsWith(`/runs/${run.id}/jobs`)).jobs }
 }
 
 test('only a real check that started after the request answers it', () => {
   const later = { id: 1, jobs: [check('success', '2026-12-25T05:00:01Z')] }
   assert.equal(answeredBy('9', world([later])), 1)
+  const queued = { ...later, id: 7, head_sha: 'older' }
+  assert.equal(answeredBy('9', world([queued])), null)
+  assert.equal(answeredBy('9', world([queued, later])), 1)
   for (const other of [
     { id: 2, jobs: [check('success', '2026-12-25T04:59:59Z')] }, // read the state too early
     { id: 3, jobs: [check('skipped', '2026-12-25T05:10:00Z')] }, // stepped aside itself

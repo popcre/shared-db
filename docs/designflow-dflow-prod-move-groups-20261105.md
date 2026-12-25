@@ -109,5 +109,5 @@ adopt the existing rows or replace them with current production rows before it m
   service login, enforced by `supabase/tests/audit_log_append_only_contracts.sql`. Keep all rows: no
   retention period has been decided, and deleting any needs an owner decision.
 - For group I the data check is done: the older `app."AuditLog"` copy was fully contained in the live
-  log and was archived (#8166), so the live table itself can take the `app` name when the group moves.
+  log and was archived ([proof](verification/audit-log-8166/containment-and-counters.md), #8166), so the live table itself can take the `app` name when the group moves.
 - On the DesignFlow sandbox `app."AuditLog"` is the live log. Never archive it there.

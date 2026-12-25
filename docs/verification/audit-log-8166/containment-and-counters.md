@@ -1,7 +1,7 @@
 ---
 summary: "Proof behind retiring app.AuditLog (#8166): what updated both audit logs, full-content containment, reader check, export restore, and scan counters before the December 25, 2026 restart."
-kind: record
-status: historical
+kind: proof
+status: done
 read-when: dropping archive.AuditLog; questioning updates to the DesignFlow change history
 ---
 

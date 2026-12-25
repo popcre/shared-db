@@ -7184,5 +7184,27 @@ for _schema, _rules in ROLE_CHECKS_ONCE_8160.items():
     )
 
 
+# Issue #8477: the crm_write policy on each listed table holds the CRM access check and
+# that table's role list, both once per query, in USING and WITH CHECK alike.
+_CRM_WRITE_8477 = {
+    "ARRAY['administrator'::app.app_role, 'sales'::app.app_role]": "contact_ext",
+    "ARRAY['administrator'::app.app_role, 'sales'::app.app_role, 'licensing'::app.app_role]": """
+        ai_model_config customer_ext department email_message factory_ext ignore_rule
+        ingested_domain licensor_approval_thread meeting_note note opportunity
+        opportunity_product task
+    """,
+}
+CATALOG_CONTRACTS["crm_write_policies_8477_v1"] = " and ".join(
+    "(select count(*) from pg_policies p where p.schemaname='crm' and p.policyname='crm_write'"
+    " and p.cmd='ALL' and p.permissive='PERMISSIVE' and p.roles=array['authenticated']::name[]"
+    " and p.tablename = any (array[" + ",".join("'%s'" % name for name in _names.split()) + "])"
+    " and p.with_check=p.qual and p.qual='" + (
+        "(( SELECT app.has_app_access('crm'::app.app_name) AS has_app_access)"
+        " AND ( SELECT app.has_any_role(" + _roles + ") AS has_any_role))"
+    ).replace("'", "''") + "') = " + str(len(_names.split()))
+    for _roles, _names in _CRM_WRITE_8477.items()
+)
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

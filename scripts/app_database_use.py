@@ -148,8 +148,10 @@ def ledger_sql(versions: list[str]) -> str:
 def uses_sql(uses: list[Use]) -> str:
     """One row per use: can its caller reach it where the application looks?
 
-    A page reads as the signed-in employee: neither the server's wider rights nor a
-    leftover right to write proves anything for it.
+    A page reads as the signed-in employee, so the server's wider rights prove nothing
+    for it, and a leftover right to write proves nothing for anyone. No application
+    sets its own default schema, so an unnamed one is `public` whenever `public` has
+    that name; a namesake elsewhere cannot stand in for it (#8345).
     """
     from post_batch_app_verification import build_pgrst_schemas_expr
 
@@ -161,8 +163,12 @@ def uses_sql(uses: list[Use]) -> str:
             f"has_schema_privilege('{role}', n.oid, 'USAGE') and {right.format(role=role)})" for role in CALLERS
         )
 
-    where = "n.nspname = any(e.names) and (w.schema = '' or n.nspname = w.schema)"
+    where = "n.nspname = any(e.names) and case when w.schema <> '' then n.nspname = w.schema else n.nspname = 'public' or not w.in_public end"
     return f"""with wanted(kind, schema, name, browser) as (values {rows}),
+placed as (select w.*, case w.kind
+  when 'function' then exists (select 1 from pg_proc p where p.proname = w.name and p.pronamespace = 'public'::regnamespace)
+  else exists (select 1 from pg_class c where c.relname = w.name and c.relkind in ('r', 'v', 'm', 'p', 'f') and c.relnamespace = 'public'::regnamespace)
+  end as in_public from wanted w),
 exposed as (select string_to_array(replace(({build_pgrst_schemas_expr()}), ' ', ''), ',') as names)
 select jsonb_agg(jsonb_build_object('kind', w.kind, 'schema', w.schema, 'name', w.name, 'browser', w.browser, 'usable', case w.kind
   when 'function' then exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -170,8 +176,8 @@ select jsonb_agg(jsonb_build_object('kind', w.kind, 'schema', w.schema, 'name', 
       and ({reachable("has_function_privilege('{role}', p.oid, 'EXECUTE')")}))
   else exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relname = w.name and c.relkind in ('r', 'v', 'm', 'p', 'f') and {where}
-      and ({reachable("has_table_privilege('{role}', c.oid, case when w.browser then 'SELECT' else 'SELECT,INSERT,UPDATE,DELETE' end)")}))
-  end)) as report from wanted w cross join exposed e"""
+      and ({reachable("has_table_privilege('{role}', c.oid, 'SELECT')")}))
+  end)) as report from placed w cross join exposed e"""
 
 
 def judge_uses(uses: list[Use], rows: object) -> list[str]:

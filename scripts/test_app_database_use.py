@@ -128,6 +128,12 @@ class Check(unittest.TestCase):
         for role, guarded in (("anon", True), ("authenticated", False), ("service_role", True)):
             self.assertEqual(f"(not w.browser and has_schema_privilege('{role}'" in sql, guarded, role)
 
+    def test_only_read_access_in_the_right_schema_counts(self):
+        sql = use.uses_sql([use.Use("table", "", "t")])
+        self.assertNotRegex(sql, "INSERT|UPDATE|DELETE")
+        # `public` decides an unnamed schema whenever it has the name (#8345).
+        self.assertEqual(sql.count("else n.nspname = 'public' or not w.in_public end"), 2)
+
     def test_refuses_unknown_versions(self):
         for raw in ("", " , ", "20991231235959", "x", f"{APPLIED};drop table x", APPLIED + "\n١٢٣٤٥٦٧٨٩٠١٢٣٤"):
             with self.assertRaises(use.Refused):

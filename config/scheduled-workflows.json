@@ -25,10 +25,5 @@
     {"workflow": "repo-automation.yml", "cron": "40 10 * * *", "job": "backup-freshness", "max_gap_hours": 40, "failures_before_alarm": 1},
     {"workflow": "repo-automation.yml", "cron": "50 */4 * * *", "job": "schedule-watch", "max_gap_hours": 24, "failures_before_alarm": 2}
   ],
-  "exempt": [
-    {"workflow": "coldlion-licensor-property-production.yml", "cron": "0 6 * * *", "reason": "Retired lane: each run only prints a warning. popcre/shared-db#8191 removes it."},
-    {"workflow": "coldlion-licensor-property-production.yml", "cron": "30 6 * * *", "reason": "Retired lane: each run only prints a warning. popcre/shared-db#8191 removes it."},
-    {"workflow": "coldlion-licensor-property-production.yml", "cron": "0 7 * * *", "reason": "Retired lane: each run only prints a warning. popcre/shared-db#8191 removes it."},
-    {"workflow": "coldlion-licensor-property-production.yml", "cron": "45 * * * *", "reason": "Retired lane: each run only prints a warning. popcre/shared-db#8191 removes it."}
-  ]
+  "exempt": []
 }

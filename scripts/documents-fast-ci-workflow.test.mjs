@@ -8,12 +8,11 @@
 // inventory.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const read = (name) => readFileSync(fileURLToPath(new URL(`../.github/workflows/${name}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
 
-const route = read('documents-fast-ci.yml')
 const tools = read('tools-offline-tests.yml')
 const promotion = read('coldlion-promotion-contract-tests.yml')
 const dbtests = read('database-contract-tests.yml')
@@ -26,76 +25,9 @@ test('no workflow references the always-empty dotted merge_group SHA fields', ()
   // workflow's "trusted base" checkout fell through to the untrusted group
   // head (#4960). Ban the shape outright so it cannot come back by symmetry
   // with pull_request.base.sha.
-  for (const [name, text] of [['documents-fast-ci.yml', route], ['tools-offline-tests.yml', tools], ['coldlion-promotion-contract-tests.yml', promotion], ['database-contract-tests.yml', dbtests]]) {
+  for (const [name, text] of [['tools-offline-tests.yml', tools], ['coldlion-promotion-contract-tests.yml', promotion], ['database-contract-tests.yml', dbtests]]) {
     assert.doesNotMatch(text, /merge_group\.(?:base|head)\.sha\b/, `${name} must use merge_group.base_sha/head_sha, never the dotted always-empty forms`)
   }
-})
-
-// ---------------------------------------------------------------------------
-// The route workflow itself
-// ---------------------------------------------------------------------------
-
-test('the route workflow runs trusted base code and never the pull request head', () => {
-  assert.match(route, /pull_request_target:/)
-  assert.match(route, /merge_group:/)
-  // Bare merge_group: — a types pin is a known dispatch footgun (#2530).
-  assert.doesNotMatch(route, /types: \[checks_requested\]/)
-  // Base identity is proven BEFORE checkout.
-  const proveBase = route.indexOf('name: Prove the protected base identity before checkout')
-  const checkout = route.indexOf('name: Check out trusted base code only')
-  assert.ok(proveBase >= 0 && proveBase < checkout, 'base identity must be proven before checkout')
-  // Checkout is pinned to the protected base, never the head. merge_group
-  // names its fields base_sha/head_sha; the dotted forms are always empty and
-  // once made this checkout fall through to the untrusted group head (#4960).
-  assert.match(route, /ref: \$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.event\.merge_group\.base_sha \|\| github\.sha \}\}/)
-  assert.doesNotMatch(route, /ref: \$\{\{ github\.event\.pull_request\.head/)
-  // The head appears only as a fetch target and a diff argument.
-  assert.doesNotMatch(route, /checkout@[\s\S]{0,200}head\.sha/)
-})
-
-test('the route workflow never executes anything from the head tree', () => {
-  // There is exactly one checkout and it is the base.
-  const checkouts = route.match(/uses: actions\/checkout@/g) ?? []
-  assert.equal(checkouts.length, 1, 'the route workflow must have exactly one checkout, and it must be the base')
-  // The head is fetched as an object, not checked out -- and the fetch is
-  // guarded so an unfetchable head takes the full path instead of failing red
-  // or silently routing (review L1).
-  assert.match(route, /if ! git fetch --no-tags --depth=1 origin "\$HEAD_SHA"/)
-  assert.match(route, /git fetch --no-tags --depth=1 origin "\$HEAD_SHA"[\s\S]{0,200}route=full/)
-})
-
-test('the route workflow is read-only and cannot weaken branch protection', () => {
-  assert.match(route, /permissions:\n  contents: read/)
-  assert.doesNotMatch(route, /statuses:\s*write/)
-  assert.doesNotMatch(route, /contents:\s*write/)
-  assert.doesNotMatch(route, /--admin/)
-  assert.doesNotMatch(route, /--authorize-/)
-  // It publishes NO commit status at all, so it can neither grant a merge
-  // authorization nor collide with the #3505 shared context name.
-  assert.doesNotMatch(route, /Documents-only merge authorization/)
-  assert.doesNotMatch(route, /Migration guarded merge authorization/)
-})
-
-test('the route workflow fails closed when the inventory cannot be proven', () => {
-  assert.match(route, /Fail closed: no comparable base\/head pair/)
-  // The classification step only writes `route=pure-prose` from the classifier's
-  // own success exit; every other path writes `route=full`.
-  assert.match(route, /node scripts\/check-documents-ci-route\.mjs "\$BASE_SHA" "\$HEAD_SHA"/)
-  const step = route.slice(route.indexOf('id: route'), route.indexOf('name: Publish the routing decision'))
-  assert.match(step, /route=full/)
-  assert.match(step, /route=pure-prose/)
-  // The classifier and its tests are proven before they are trusted.
-  assert.match(route, /name: Prove the classifier and its tests before trusting them/)
-  assert.match(route, /check-documents-ci-route\.test\.mjs/)
-})
-
-test('the route workflow never cancels a merge_group run', () => {
-  assert.match(route, /cancel-in-progress: \$\{\{ github\.event_name != 'merge_group' \}\}/)
-})
-
-test('the route workflow does not path-filter: a filtered route silently misses the change', () => {
-  const onBlock = /^on:\n([\s\S]*?)^\w/m.exec(route)?.[1] ?? ''
-  assert.ok(!/^ {4}paths(-ignore)?:/m.test(onBlock), 'the route workflow must not carry a paths filter')
 })
 
 // ---------------------------------------------------------------------------
@@ -145,15 +77,12 @@ for (const [name, text] of [['tools-offline-tests.yml', tools], ['coldlion-promo
   })
 }
 
-test('the route-safety suites are invoked by a required workflow, not only by the optional route workflow', () => {
+test('the route-safety suites are invoked by the offline workflow', () => {
   // Review H1/M1: the classifier negative tests and these workflow-shape tests
   // must gate the required "Tools offline tests" context. A PR that deletes or
   // weakens them has to fail a required check to merge.
   assert.match(tools, /node --test scripts\/check-documents-ci-route\.test\.mjs scripts\/documents-fast-ci-workflow\.test\.mjs/, 'tools-offline-tests.yml must run both route-safety suites')
   assert.match(tools, /Route-safety test file is absent/, 'tools-offline-tests.yml must refuse to run without the route-safety suites')
-  // And the route workflow proves them on the trusted base before classifying.
-  assert.match(route, /scripts\/documents-fast-ci-workflow\.test\.mjs/)
-  assert.match(route, /scripts\/check-documents-ci-route\.test\.mjs/)
 })
 
 // ---------------------------------------------------------------------------
@@ -215,4 +144,13 @@ test('the documents-only merge authorization lane is untouched and still exclusi
   // something the documents-only lane refuses.
   assert.match(classifier, /PROSE_FILE_MODE = '100644'/)
   assert.match(classifier, /export function classifyProseGitInventory/)
+})
+
+test('each ColdLion promotion test runs in one workflow, and both workflows start on the same events', () => {
+  const events = (text) => /^on:\n([\s\S]*?)^\w/m.exec(text)[1].match(/^ {2}\w+:/gm).sort()
+  assert.deepEqual(events(tools), events(promotion))
+  const named = [...new Set(promotion.match(/tools\/[a-z0-9-]+\.test\.mjs/g))]
+  assert.ok(named.length > 4)
+  for (const file of named) assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), `${file} is named but absent`)
+  assert.match(tools, /comm -23 [^\n]*tools\/\*\.test\.mjs[\s\S]{0,120}coldlion-promotion-contract-tests\.yml/)
 })

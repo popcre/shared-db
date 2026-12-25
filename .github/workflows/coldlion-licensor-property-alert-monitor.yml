@@ -92,8 +92,7 @@ jobs:
           node --test \
             tools/phase6-preview-guards.test.mjs \
             tools/phase6-cli-result-parse.test.mjs \
-            tools/dispatch-coldlion-taxonomy-alerts.test.mjs \
-            tools/evaluate-coldlion-licensor-property-cutover-readiness.test.mjs
+            tools/dispatch-coldlion-taxonomy-alerts.test.mjs
 
       - name: Install the verified Supabase CLI
         if: env.skip != 'true'

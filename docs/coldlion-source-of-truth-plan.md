@@ -103,8 +103,7 @@ Supporting counts **[VERIFIED]**:
 | Feed | Runs where | Cadence |
 |---|---|---|
 | DesignFlow PLM master data (licensor + property, today's production source) | `systemd` timer `plm-sync.timer` on host `hetz` | daily 03:30 **[VERIFIED]** in `systemd/plm-sync.timer` |
-| ColdLion licensor/property **preview** lanes | GitHub Actions `coldlion-licensor-property-phase6-parallel.yml` | daily snapshot/compare + **hourly** health, gated on repo variable `PHASE6_SCHEDULE_ENABLED` **[VERIFIED]** |
-| ColdLion licensor/property **production** lane | GitHub Actions `coldlion-licensor-property-production.yml` — **exists only on the unmerged PR 331 branch** | daily 06:00 snapshot / 06:30 promote / 07:00 compare / hourly :45 health, gated on `COLDLION_LICENSOR_PROPERTY_PRODUCTION_ENABLED` which **does not exist yet, by design [VERIFIED]** |
+| ColdLion licensor/property **preview** and **production** lanes | **nowhere** — retired by the licensing plan's Step 1.0; workflows removed by #8191 | — |
 | ColdLion customers | **nowhere** | — |
 | ColdLion vendors | **nowhere** | — |
 | Any other merch-group type | **nowhere** | — |

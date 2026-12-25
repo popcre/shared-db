@@ -23,7 +23,7 @@ import { isForeignToMigrationTarget } from '../production-migration-targets.mjs'
 // which fact came from where before trusting a relinquish suggestion built on it.
 export function flowCapacityFacts(claim,issue,now,io,queuedBehindFor=()=>null){
   const lease=parseAuthorLease(claim.body,now)
-  const work=io.getIssue(issue)
+  const work=issue===null?null:io.getIssue(issue)
   const declared=/^blocked_on:\s*(issue:#\d+|artifact:[^\s]+)\s*$/m.exec(work?.body??'')?.[1]??null
   const reference=declared??lease.blockedOn
   let blocker=null

@@ -169,8 +169,10 @@ class SyncWorkflow(unittest.TestCase):
 
     def test_copy_is_checked_before_the_commit(self):
         self.assertNotRegex(self.job, re.compile(r'^\s*rsync ', re.M))
-        self.assertLess(self.job.index('python3 source/scripts/consumer_mirror.py source '),
-                        self.job.index('git commit'))
+        publish = (ROOT / 'scripts/publish_mirror.py').read_text(encoding='utf-8')
+        body = publish.split('\ndef publish(', 1)[1]
+        self.assertLess(body.index('copy(source, target)'), body.index('commit_copy(target'))
+        self.assertIn("'scripts/consumer_mirror.py'", publish)
 
 
 if __name__ == '__main__':

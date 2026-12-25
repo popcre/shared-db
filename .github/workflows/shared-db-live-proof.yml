@@ -2,10 +2,7 @@ name: Shared DB Live Proof
 
 # Produces the durable live-proof artifact that --complete-outcome re-derives
 # for an outcome whose application_return_to is popcre/shared-db (#2906).
-# Read-only: general probes use the Management API with read_only: true.
-# Issue #2478 alone uses its exact pinned probe through a verified-TLS,
-# force-rollback transaction because its helper intentionally denies the
-# Management API's supabase_read_only_user EXECUTE permission.
+# Read-only: probes use the Management API with read_only: true.
 on:
   workflow_dispatch:
     inputs:
@@ -18,10 +15,11 @@ permissions:
 jobs:
   prove:
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Bind to main and read the issue scope
@@ -35,7 +33,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/gh-read.mjs --out "$RUNNER_TEMP/issue.json" api "repos/$GITHUB_REPOSITORY/issues/$WORK_ISSUE"
       - name: Run the committed probe read-only against production
-        if: ${{ inputs.work_issue != '2478' }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           WORK_ISSUE: ${{ inputs.work_issue }}
@@ -47,23 +44,7 @@ jobs:
             --probe ".github/live-proofs/$WORK_ISSUE.sql" \
             --commit-sha "$GITHUB_SHA" \
             --output "$RUNNER_TEMP/live-proof/db-live-proof.json" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Install the bounded PostgreSQL client for issue 2478
-        if: ${{ inputs.work_issue == '2478' }}
-        run: python -m pip install --require-hashes -r "$GITHUB_WORKSPACE/config/database-driver-requirements.txt"
-      - name: Run the exact issue 2478 probe in a verified read-only transaction
-        if: ${{ inputs.work_issue == '2478' }}
-        env:
-          SUPABASE_DB_PASSWORD_PRODUCTION: ${{ secrets.SUPABASE_DB_PASSWORD_PRODUCTION }}
-          WORK_ISSUE: ${{ inputs.work_issue }}
-        run: |
-          set -euo pipefail
-          python scripts/style_group_live_proof.py \
-            --work-issue "$WORK_ISSUE" \
-            --issue-json "$RUNNER_TEMP/issue.json" \
-            --probe ".github/live-proofs/$WORK_ISSUE.sql" \
-            --commit-sha "$GITHUB_SHA" \
-            --output "$RUNNER_TEMP/live-proof/db-live-proof.json" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shared-db-live-proof-${{ inputs.work_issue }}-${{ github.sha }}
           path: ${{ runner.temp }}/live-proof/db-live-proof.json

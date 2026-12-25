@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "source": "scripts/application-check-alarm.mjs",
+  "sites": [
+    {
+      "site": "scripts/application-check-alarm.mjs:35",
+      "semantic_key": "scripts/application-check-alarm.mjs:06f60a9d278b18a32440237746bc47bfe47635cba605c398574fac7b642a6532:context-a58549fa138dd2f53cf14ec67a21e6e280dfe7452c1c4d4371a5230269747974",
+      "line_sha256": "06f60a9d278b18a32440237746bc47bfe47635cba605c398574fac7b642a6532",
+      "disposition": "excluded",
+      "reason": "Issue text or alarm state built from a finished application check; it authorizes nothing and claims no applied state beyond the ledger read it quotes."
+    },
+    {
+      "site": "scripts/application-check-alarm.mjs:54",
+      "semantic_key": "scripts/application-check-alarm.mjs:a1ae551d1f13e6c1785d94e007e3a34bbe100b821880740c224633f9a0f232cf:context-10afcf8a1921c18a4dc3b30817a71b22aa159ecfc4b3138c47a4dbba9fff0e32",
+      "line_sha256": "a1ae551d1f13e6c1785d94e007e3a34bbe100b821880740c224633f9a0f232cf",
+      "disposition": "excluded",
+      "reason": "Issue text or alarm state built from a finished application check; it authorizes nothing and claims no applied state beyond the ledger read it quotes."
+    },
+    {
+      "site": "scripts/application-check-alarm.mjs:39",
+      "semantic_key": "scripts/application-check-alarm.mjs:bca2d2db5fba88284561bba31f736e32a3ddb0c3ca60092531b81bc568969188:context-0dc7211f09295d62cb6628f9c142d12863325d93ebb1641f751c34372d42a30f",
+      "line_sha256": "bca2d2db5fba88284561bba31f736e32a3ddb0c3ca60092531b81bc568969188",
+      "disposition": "excluded",
+      "reason": "Issue text or alarm state built from a finished application check; it authorizes nothing and claims no applied state beyond the ledger read it quotes."
+    }
+  ]
+}

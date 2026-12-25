@@ -1611,11 +1611,8 @@ test('#2758 merge lane grants a real independent-main lock and refuses an overla
   }
 })
 
-test('issue 1688 permits success only after the appropriate merge lock is acquired', () => {
-  const documentsWorkflow=readFileSync(fileURLToPath(new URL('../.github/workflows/documents-only-merge-authorization.yml',import.meta.url)),'utf8')
+test('production does not revoke merge authorizations', () => {
   const productionWorkflow=readFileSync(fileURLToPath(new URL('../.github/workflows/shared-supabase-migrations.yml',import.meta.url)),'utf8')
-  assert.match(documentsWorkflow,/check-documents-only-merge-authorization\.mjs[\s\S]+--authorize-repository-maintenance-status/)
-  assert.doesNotMatch(documentsWorkflow,/--acquire-(?:preview|merge|production)/)
   // popcre/ai-devops#2172 stage C2: production no longer revokes merge authorizations.
   assert.ok(!productionWorkflow.includes('Migration guarded merge authorization'))
 })
@@ -4852,6 +4849,21 @@ test('a claim whose title names no work issue becomes one unreadable row, not a 
     assert.equal(row.preview_error,row.capacity_error)
   }
   assert.deepEqual(snapshot.issues.map((row)=>row.claim),[2871,2872])
+})
+
+// #8276 named two issues of another repository, so three days of hourly audits proved
+// nothing although every claim could be read (#8189).
+test('the capacity audit reads a claim whose title names no single work issue',()=>{
+  const now=new Date('2026-09-16T00:00:00Z'),adapter=()=>({resolveMarker:()=>null}),log=console.log
+  const run=(...claims)=>{console.log=()=>{};try{return main(['--abandonment-audit'],now,{...githubIo,previewLedger:()=>[],flowAdapter:adapter,openClaims:()=>claims,branchPulls:()=>[],openWorkIssues:()=>{throw new LaneError('not needed')},openIssueNumbers:()=>{throw new LaneError('not needed')},getIssue:()=>{throw new LaneError('no work issue to read')}})}finally{console.log=log}}
+  const claim=(number,body)=>({number,state:'open',title:'dflow_prod: #118/#440 four links',body})
+  const lease=(expiresAt)=>claimBody({version:'20260916010101',objects:['table plm.x'],owner:'agent/x',branch:'x/y',worktree:'C:/repos/x',expiresAt:new Date(expiresAt)})
+  const plain='```db-claim\nversion: 20260916010101\nobjects:\n- table plm.x\n```'
+  assert.equal(run(claim(1,plain)),0,'the live case')
+  assert.equal(run(claim(1,lease('2026-09-17T00:00:00Z'))),0)
+  assert.equal(run(claim(1,lease('2026-09-14T00:00:00Z'))),2,'its expiry is still found')
+  const broken=lease('2026-09-17T00:00:00Z').replace(/expires_at: .*/,'expires_at: soon')
+  assert.equal(run(claim(1,broken)),3,'a body that cannot be read still proves nothing')
 })
 
 // A REFUSAL ON --abandonment-audit IS UNVERIFIABLE, NOT EXPIRED. Every other

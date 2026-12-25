@@ -183,5 +183,14 @@ class MaintenanceTests(unittest.TestCase):
         with self.assertRaises(maintenance.Refusal):runner.apply()
         self.assertFalse(db.sql)
 
+    def test_a_refused_receipt_step_names_its_reason_and_nothing_else(self):
+        import subprocess
+        from unittest import mock
+        for stderr,expected in (('noise\nmaintenance receipt refused: preview is held\n','maintenance receipt refused: preview is held'),
+                                ('Error: at x','maintenance receipt script failed without a reason')):
+            with mock.patch.object(maintenance.subprocess,'run',return_value=subprocess.CompletedProcess([],2,'',stderr)):
+                with self.assertRaises(maintenance.Refusal) as caught:maintenance.Receipts().exclusive('acquire',{})
+            self.assertEqual(str(caught.exception),expected)
+
 
 if __name__=='__main__':unittest.main()

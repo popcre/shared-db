@@ -12,6 +12,7 @@ under the scripts/test_*.py glob.
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import sys
 
@@ -145,7 +146,7 @@ class PreflightVerdictTests(unittest.TestCase):
     def test_1427_shaped_batch_over_threshold_gets_the_scaled_budget(self):
         report = self.run_batch(INCIDENT_1427_SQL, {"dam.asset_metadata": (6 * 1024**3, 3_000_000)})
         self.assertEqual(report["verdict"], "large-table apply")
-        self.assertEqual(report["statement_budget_ms"], 3_600_000)
+        self.assertEqual(report["statement_budget_ms"], 1_800_000, "no statement may run past the 30-minute rule")
         self.assertEqual(preflight.statement_budget_ms([{"bytes": 2 * 1024**3}]), 1_800_000)
 
     def test_small_migration_is_not_flagged(self):
@@ -158,6 +159,81 @@ class PreflightVerdictTests(unittest.TestCase):
     def test_rows_alone_can_flag_a_table(self):
         report = self.run_batch(INCIDENT_5165_SQL, {"hts_rag.hts_rag_rulings": (1024, 900_000), "hts_rag.hts_rag_ruling_codes": (512, 900_000)})
         self.assertEqual(report["verdict"], "large-table apply")
+
+
+class BlockingChangeTests(unittest.TestCase):
+    run_batch = PreflightVerdictTests.run_batch
+    BIG = {"dam.assets": (412_000_000, 900_000)}
+
+    def test_blocking_changes_and_their_online_forms(self):
+        for sql, blocked in (
+            ("create index i on dam.assets(a)", True), ("create index concurrently i on dam.assets(a)", False),
+            ("alter table dam.assets\n  alter column a type text", True), ("alter table dam.assets alter a set data type text", True),
+            ("alter table dam.assets alter column a set not null", True), ("alter table dam.assets add column b int", False),
+            ("alter table dam.assets add constraint c check (a > 0)", True),
+            ("alter table dam.assets add constraint c check (a > 0) not valid", False),
+            ("alter table dam.assets add constraint c foreign key (a) references core.x(id)", True),
+            ("-- create index i on dam.assets(a)\nselect 1", False),
+        ):
+            self.assertEqual(preflight.blocking_tables(sql), {"dam.assets"} if blocked else set(), sql)
+
+    def test_a_large_blocking_change_must_state_its_limit(self):
+        sql = "create index i on dam.assets(a);"
+        self.assertEqual(self.run_batch(sql, self.BIG)["needs_budget"], ["20261106000000: dam.assets"])
+        self.assertEqual(self.run_batch("set local statement_timeout='10min';" + sql, self.BIG)["needs_budget"], [])
+        self.assertEqual(self.run_batch(sql, {"dam.assets": (1024, 10)})["needs_budget"], [])
+        self.assertEqual(self.run_batch("update dam.assets set a=1 where id=2;", self.BIG)["needs_budget"], [])
+
+    def test_refuses_bad_budget(self):
+        for value in ("0", "'2h'"):
+            report = self.run_batch(f"set statement_timeout={value}; create index i on dam.assets(a);", self.BIG)
+            self.assertTrue(report["needs_budget"], value)
+
+    def test_only_a_limit_in_force_when_the_change_starts_counts(self):
+        change = "create index i on dam.assets(a);"
+        for sql, expected in (
+            (change + "set local statement_timeout='10min';", 0),
+            ("create function f() returns int language sql set statement_timeout='10min' as $$ select 1 $$;" + change, 0),
+            ("do $$ begin perform set_config('statement_timeout','10min',true); end $$;" + change, 0),
+            ("set local statement_timeout='10min'; reset statement_timeout;" + change, 0),
+            ("set local statement_timeout='10min'; set statement_timeout to default;" + change, 0),
+            (change + "set local statement_timeout='10min';" + change, 0),
+            ("-- why\nSET LOCAL statement_timeout = '10min';" + change, 600_000),
+            ("select pg_catalog.set_config('statement_timeout','600000',true);" + change, 600_000),
+            ("set session statement_timeout to '5min';" + change + "set statement_timeout='20min';" + change, 1_200_000),
+        ):
+            self.assertEqual(preflight.stated_budget_ms(sql), expected, sql)
+
+    def test_unreadable_size_is_not_small(self):
+        for reply in ("", "nothing", "12", "|"):
+            with patch.object(preflight, "psql", return_value=reply), self.assertRaises(preflight.Refusal):
+                preflight.read_table_size("x", {}, "dam.assets")
+        with patch.object(preflight, "psql", return_value="absent"):
+            self.assertFalse(preflight.read_table_size("x", {}, "dam.assets")["present"])
+
+    def test_advice_names_the_safer_form_and_never_fails(self):
+        self.assertIn("CONCURRENTLY", preflight.advice("create index i on dam.assets(a);")[0])
+        for quiet in ("create table dam.x(a int); create index i on dam.x(a);",
+                      "set local statement_timeout='5min'; create index i on dam.assets(a);", "select 1;"):
+            self.assertEqual(preflight.advice(quiet), [], quiet)
+        script = (Path(preflight.__file__).parent / "check-sql.sh").read_text(encoding="utf-8")
+        self.assertRegex(script, r"--advise [^\n]*\|\| true\) \|\| true")
+
+    def test_an_unreadable_report_is_not_a_zero_budget(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for text in (None, "", "{}", "[]"):
+                path = Path(temp) / "report.json"
+                if text is not None:
+                    path.write_text(text, encoding="utf-8")
+                with patch.object(sys, "argv", ["preflight", "--print-budget", str(path)]):
+                    self.assertEqual(preflight.main(), 2, text)
+
+    def test_a_missing_identity_stops_the_apply(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict("os.environ", clear=False) as env:
+            env.pop("EXPECTED_PROJECT_REF", None)
+            with patch.object(sys, "argv", ["preflight", "--dir", temp, "--allowlist", "20261106000000", "--target", "production",
+                                            "--linked-dir", temp, "--expected-project-ref", "x"]):
+                self.assertEqual(preflight.main(), 2)
 
 
 if __name__ == "__main__":

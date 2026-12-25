@@ -67,7 +67,7 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { APPLIED_VERSIONS_SQL, fetchAppliedVersions, PROJECT_REFS, Unknown } from './db-flow/read-preview-ledger.mjs'
+import { APPLIED_VERSIONS_SQL, fetchAppliedVersions, PROJECT_REFS, readPreviewLedger, readRepoVariable, Unknown } from './db-flow/read-preview-ledger.mjs'
 export { APPLIED_VERSIONS_SQL, fetchAppliedVersions, PROJECT_REFS, Unknown }
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -85,8 +85,10 @@ export const MIGRATIONS_DIR = 'supabase/migrations'
  * 2) against a project that no longer exists, which is how the stale value was caught.
  */
 
-export const PENDING_KINDS = new Set(['genuinely-pending', 'guarded-batch', 'deliberately-held', 'retired', 'base-absent', 'foreign-target'])
-export const INTENTIONALLY_EXCLUDED_KINDS = new Set(['deliberately-held', 'retired'])
+export const PENDING_KINDS = new Set(['genuinely-pending', 'guarded-batch', 'deliberately-held', 'retired', 'base-absent', 'foreign-target', 'on-its-way'])
+// 'on-its-way' is preview only (#8189): merged less than a day ago, so its rehearsal may still come.
+export const INTENTIONALLY_EXCLUDED_KINDS = new Set(['deliberately-held', 'retired', 'on-its-way'])
+export const REHEARSAL_GRACE_HOURS = 24
 
 /**
  * Issue #2820. A migration whose recorded target is a DIFFERENT database is not
@@ -380,9 +382,22 @@ export function mainMigrationFiles(baseRef = 'origin/main') {
 // is unit-testable without a network.
 // ---------------------------------------------------------------------------
 
+/** When a migration reached the base branch, in milliseconds. */
+export function mergedAt(file, baseRef) {
+  let out
+  try {
+    out = execFileSync('git', ['-C', repoRoot, 'log', '-1', '--first-parent', '--diff-filter=A', '--format=%ct', baseRef, '--', file], { encoding: 'utf8' }).trim()
+  } catch (error) { throw new Unknown(`could not read when ${file} was merged: ${error.message}`) }
+  if (!/^\d+$/.test(out)) throw new Unknown(`could not read when ${file} was merged`)
+  return Number(out) * 1000
+}
+
 export const defaultIo = {
   mainMigrationFiles,
   fetchAppliedVersions,
+  previewProjectRef: () => readRepoVariable('PREVIEW_PROJECT_REF', { workflowPreviewRef: process.env.PREVIEW_PROJECT_REF }),
+  mergedAt,
+  now: Date.now,
   guardClassifications,
 }
 
@@ -401,13 +416,23 @@ export async function runDriftCheck({ target, baseRef = 'origin/main', io = defa
   const fileByVersion = {}
   for (const file of files) fileByVersion[file.split('/').pop().slice(0, 14)] = file
 
-  const appliedVersions = await io.fetchAppliedVersions(projectRef)
+  // Preview is rebuilt at times, so its address comes from the checked setting,
+  // which refuses a missing, old or production value.
+  const appliedVersions = target === 'preview'
+    ? (await readPreviewLedger({ readRepoVariable: io.previewProjectRef, fetchAppliedVersions: io.fetchAppliedVersions })).versions
+    : await io.fetchAppliedVersions(projectRef)
   const rawDrift = computeDrift(mainVersions, appliedVersions)
   const classify = io.guardClassifications ?? guardClassifications
   // Pass the target being checked: scope is DERIVED per target (issue #2820), so
   // classifying a preview run as though it were production would be wrong.
   const pendingClassifications = await classify(rawDrift.mergedNotApplied, appliedVersions, target)
   validatePendingClassifications(rawDrift.mergedNotApplied, pendingClassifications)
+  if (target === 'preview') {
+    for (const version of assessDrift(rawDrift, pendingClassifications).actionableMergedNotApplied) {
+      const hours = (io.now() - io.mergedAt(fileByVersion[version], baseRef === 'origin/main' ? 'refs/remotes/origin/main' : baseRef)) / 3600_000
+      if (hours < REHEARSAL_GRACE_HOURS) pendingClassifications[version] = { kind: 'on-its-way', reason: `merged ${Math.floor(hours)} hour(s) ago; its rehearsal may still come` }
+    }
+  }
   const drift = assessDrift(rawDrift, pendingClassifications)
 
   return { projectRef, baseRef, target, drift, fileByVersion, pendingClassifications }

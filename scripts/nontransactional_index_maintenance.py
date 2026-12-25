@@ -247,13 +247,21 @@ class Database:
             self.execute('ROLLBACK');raise
 
 
+def receipt_script(arguments,record=None):
+    result=subprocess.run(['node',str(ROOT/'scripts/index-maintenance-receipt.mjs'),*arguments],input=json.dumps(record) if record is not None else None,text=True,capture_output=True)
+    if result.returncode:
+        # Its own refusal names the rule; the script never touches a database.
+        said=re.findall(r'^maintenance receipt refused: [ -~]{1,300}',result.stderr or '',re.M)
+        raise Refusal(said[-1] if said else 'maintenance receipt script failed without a reason')
+    return json.loads(result.stdout)
+
+
 class Receipts:
     def exclusive(self,mode,request):return self.bridge(mode,'unused',request)
     def read(self,ref):return self.bridge('read',ref)
     def create(self,ref,record):return self.bridge('create',ref,record)
     def bridge(self,mode,ref,record=None):
-        result=subprocess.run(['node',str(ROOT/'scripts/index-maintenance-receipt.mjs'),mode,ref],input=json.dumps(record) if record is not None else None,text=True,capture_output=True,check=True)
-        return json.loads(result.stdout)
+        return receipt_script([mode,ref],record)
     def verify_run(self,record):
         run=gh(f"actions/runs/{record['run_id']}")
         dispatch_ref=f"refs/db-index-maintenance-operations/{record['operation_id']}/{record['target']}/{record['execution_sha']}"
@@ -343,8 +351,7 @@ def workflow_gate(options,entry):
         original,new,retired=names(options.operation)
         admission={'claim_issue':entry['claim_issue'],'work_issue':entry['work_issue'],
                    'objects':['table '+TABLE,*['index public.'+name for name in (original,new,retired)]]}
-    result=subprocess.run(['node',str(ROOT/'scripts/index-maintenance-receipt.mjs'),'admit'],input=json.dumps(admission),text=True,capture_output=True,check=True)
-    admission_result=json.loads(result.stdout)
+    admission_result=receipt_script(['admit'],admission)
     if admission_result.get('admitted') is not True:raise Refusal('maintenance claim admission refused')
     import review_finding_hold
     # Bind to the same current source PR as the selector. The dispatch input

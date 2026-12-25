@@ -1,4 +1,4 @@
--- derived-from: 20261226165916_agent_requests.sql
+-- derived-from: 20261226165916
 --
 -- u2giants/popdam3#2107, review finding #8409. Two corrections to the list of
 -- requests to the PopDAM agents. Nothing calls these functions yet.
@@ -8,6 +8,7 @@
 --      installed agents that do not send the number.
 --   2. enqueue_agent_request refuses a named agent that does not exist or cannot
 --      take the kind. Such a request would wait for ever and hold up its kind.
+--      It also saves the named agent's type, which p_only_if_named looks at.
 -- Rollback: a new migration that restores the three earlier definitions.
 
 begin;
@@ -47,7 +48,7 @@ begin
     insert into public.agent_requests as r
       (kind, payload, target_agent_type, target_agent_id, single_open, max_tries, lease_seconds, requested_by)
     values
-      (v_kind.kind, coalesce(p_payload, '{}'::jsonb), p_target_agent_type, p_target_agent_id,
+      (v_kind.kind, coalesce(p_payload, '{}'::jsonb), coalesce(p_target_agent_type, v_type), p_target_agent_id,
        v_kind.single_open, v_kind.max_tries, v_kind.lease_seconds, p_requested_by)
     on conflict (kind) where single_open and status in ('waiting', 'taken') do nothing
     returning r.id into v_id;

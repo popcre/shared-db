@@ -7176,7 +7176,7 @@ CATALOG_CONTRACTS["licensing_status_history_8412_v1"] = """
          and t.tgfoid = to_regprocedure('plm.record_licensing_status_history()')) = 6
      and (select count(*) from pg_trigger t
            where t.tgrelid = to_regclass('plm.licensing_status_history')
-             and t.tgname in ('append_only_row', 'append_only_truncate') and t.tgenabled <> 'D') = 2
+             and t.tgname in ('append_only_row', 'append_only_truncate') and t.tgenabled = 'A') = 2
      and (select c.relrowsecurity from pg_class c where c.oid = to_regclass('plm.licensing_status_history'))
      and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r(name)
                       where has_any_column_privilege(r.name, to_regclass('plm.licensing_status_history'), 'SELECT, INSERT, UPDATE')

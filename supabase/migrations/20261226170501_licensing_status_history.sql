@@ -62,7 +62,8 @@ comment on column plm.licensing_status_history.source_statement is
 comment on column plm.licensing_status_history.source_user_id is
   'Sign-in id presented by the connection. Trust it only when source is signed_in_user.';
 comment on column plm.licensing_status_history.detail is
-  'Snapshot rows only: the snapshot label, the licensor at that time and when the record was last updated.';
+  'Copied rows only. Snapshot: its label, the licensor at that time and when the record was last '
+  'updated. Change: the claimed sign-in role, where there was one.';
 
 create index licensing_status_history_entity_idx
   on plm.licensing_status_history (entity_id, changed_at desc);
@@ -178,7 +179,9 @@ create trigger status_history_update after update on core.property
 create trigger status_history_truncate after truncate on core.property
   for each statement execute function plm.record_licensing_status_history();
 
--- ALWAYS: a bulk load in replica mode is recorded too.
+-- ALWAYS: a bulk load in replica mode is recorded too, and cannot edit the history.
+alter table plm.licensing_status_history enable always trigger append_only_row;
+alter table plm.licensing_status_history enable always trigger append_only_truncate;
 alter table core.licensor enable always trigger status_history_row;
 alter table core.licensor enable always trigger status_history_update;
 alter table core.licensor enable always trigger status_history_truncate;
@@ -214,11 +217,15 @@ begin
   end if;
 
   -- db_current_user is left behind: it was always the recording function's owner.
+  if exists (select 1 from temp_status_watch.status_change_log where db_current_user <> 'postgres') then
+    raise exception '#8412: a logged change names another database role; copy it before removing the watch';
+  end if;
   insert into plm.licensing_status_history (
     changed_at, entity_kind, entity_id, entity_name, entity_code, change_kind, old_status, new_status,
-    source, source_login, source_app, source_statement, source_user_id, txid)
+    source, source_login, source_app, source_statement, source_user_id, txid, detail)
   select changed_at, entity_type, entity_id, entity_name, entity_code, change_kind, old_status, new_status,
-         actor_kind, db_session_user, application_name, statement_prefix, jwt_uid, txid
+         actor_kind, db_session_user, application_name, statement_prefix, jwt_uid, txid,
+         case when jwt_role is not null then jsonb_build_object('jwt_role', jwt_role) end
     from temp_status_watch.status_change_log
    order by id;
   get diagnostics v_copied = row_count;

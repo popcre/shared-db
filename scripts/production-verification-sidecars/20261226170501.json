@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "migration_version": "20261226170501",
-  "migration_sha256": "c4bfa3120ab6257bfa807454ba5dd89bc675616f63e0917c7080a5288bf79461",
+  "migration_sha256": "cfeb142df1af5291b4c231b9790f751dadd321ab5d93c82c58a3b8fc85c5171c",
   "checks": [
     {
       "id": "licensing_status_history_8412",

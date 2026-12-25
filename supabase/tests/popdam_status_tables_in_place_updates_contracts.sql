@@ -54,7 +54,7 @@ begin
   set local enable_seqscan = off;
   v_indexed := public.count_style_guide_crawl_seen('R8159', c_run);
   set local enable_seqscan = on;
-  if v_plain <> 50 or v_indexed <> v_plain then
+  if v_plain is distinct from 50 or v_indexed is distinct from v_plain then
     raise exception 'FAILED: crawl count returns the same number without the index: % and %', v_plain, v_indexed;
   end if;
   raise notice 'PASSED: crawl count returns the same number without the index';

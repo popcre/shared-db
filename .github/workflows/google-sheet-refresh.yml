@@ -1,0 +1,100 @@
+name: Google Sheet Refresh
+
+# Merges the Google Master Data sheet and OrderList into our production copies
+# every night (u2giants/popdam3#2497). The merge itself, its rules and its tests
+# live in popdam3 scripts/nightly-sheet-refresh.py; the pinned commit below is the
+# reviewed version. It stops, writing nothing, when rows or a column's filled
+# cells fall by more than 5%.
+#
+# The second start is a retry for a failed or late first one; on an unchanged
+# sheet it writes nothing. Both are clear of the hourly order intake (:07) and
+# the 05:20 UTC landing run. config/scheduled-workflows.json raises an issue when
+# no run finished for 26 hours or two in a row failed.
+#
+# This log is public: no step may print a cell, a name or an order number.
+on:
+  schedule:
+    - cron: '40 8,11 * * *'  # 3:40 and 6:40 AM EST
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Write the result (off = plan it, roll back, report counts)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: google-sheet-refresh-${{ vars.LANE_EPOCH || '0' }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh Master Data and OrderList from Google
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    env:
+      APPLY: ${{ (github.event_name == 'schedule' || inputs.apply) && '--apply' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: u2giants/popdam3
+          ref: 6c5cd386d22d4045c9970eb56c5dacabebf24651
+          path: popdam3
+          persist-credentials: false
+
+      - name: Install the database driver and the workbook reader
+        # The workbook reader is only used here, so its pinned hashes live here too.
+        run: |
+          cat > "$RUNNER_TEMP/workbook-reader.txt" <<'EOF'
+          et-xmlfile==2.0.0 \
+              --hash=sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa \
+              --hash=sha256:dab3f4764309081ce75662649be815c4c9081e88f0837825f90fd28317d4da54
+          openpyxl==3.1.5 \
+              --hash=sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2 \
+              --hash=sha256:cf0e3cf56142039133628b5acffe8ef0c12bc902d2aadd3e0fe5878dc08d1050
+          EOF
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes \
+            -r config/database-driver-requirements.txt -r "$RUNNER_TEMP/workbook-reader.txt"
+
+      - name: Test the merge before touching anything
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" popdam3/scripts/test-nightly-sheet-refresh.py
+
+      - name: Download both sheets
+        run: |
+          set -euo pipefail
+          umask 077
+          sheet() { curl --fail --silent --show-error --location --retry 3 --max-time 300 -o "$2" "https://docs.google.com/spreadsheets/d/$1"; }
+          sheet '1ZL6cEwydC0cWSGP2I92uILn1ixILr_qAeDfDfD6F214/export?format=xlsx' "$RUNNER_TEMP/master.xlsx"
+          sheet '1i1da5J0qy5a0EvsO1CvfyQ6Xijn4678LG7TFqbwxwUk/export?format=csv&gid=0' "$RUNNER_TEMP/orders.csv"
+
+      - name: Refresh Master Data
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL_PRODUCTION }}
+        run: |
+          set -euo pipefail
+          # A converter error can quote a cell, so its text stays out of the log.
+          "$RUNNER_TEMP/venv/bin/python" popdam3/scripts/import-style-tracker-xlsx.py \
+            "$RUNNER_TEMP/master.xlsx" "$RUNNER_TEMP/master.tsv" > /dev/null 2> "$RUNNER_TEMP/convert.err" \
+            || { echo "::error::The Master Data sheet could not be read: its tabs or headers changed."; exit 1; }
+          "$RUNNER_TEMP/venv/bin/python" popdam3/scripts/nightly-sheet-refresh.py master --source "$RUNNER_TEMP/master.tsv" $APPLY
+
+      # Runs even when Master Data stopped: the two copies are independent.
+      - name: Refresh OrderList
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL_PRODUCTION }}
+        run: |
+          set -euo pipefail
+          [ -s "$RUNNER_TEMP/orders.csv" ] || { echo "::error::The OrderList sheet was not downloaded."; exit 1; }
+          "$RUNNER_TEMP/venv/bin/python" popdam3/scripts/nightly-sheet-refresh.py orders --source "$RUNNER_TEMP/orders.csv" $APPLY

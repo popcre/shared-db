@@ -143,7 +143,7 @@ begin
     raise exception '#8187: dam_search_named_scope missing group % (got %)', v_sg, v_groups;
   end if;
 
-  select max(id) into v_cursor from public.style_groups where id < v_sg;
+  select id into v_cursor from public.style_groups where id < v_sg order by id desc limit 1;
   perform * from public.propagate_group_tags_batch(v_cursor, 1);
   if not exists (select 1 from public.asset_characters where asset_id = v_a2 and character_id = v_ch) then
     raise exception '#8187: propagate_group_tags_batch did not propagate link to untagged sibling';

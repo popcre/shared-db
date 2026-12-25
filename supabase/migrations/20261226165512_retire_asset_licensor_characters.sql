@@ -1,5 +1,5 @@
 -- popcre/shared-db#8187 (u2giants/popdam3#680, u2giants/popdam3#1313)
--- derived-from: 20261031235206, 20261225091406, 20261225120502
+-- derived-from: 20261031235206, 20261225010417, 20261225091406, 20261225120502
 --
 -- Retire the interim table public.asset_licensor_characters.
 -- Character links were consolidated into public.asset_characters on 2026-12-24
@@ -314,6 +314,23 @@ $function$;
 revoke all on function public.dam_search_named_scope(jsonb, boolean) from public, anon, authenticated;
 grant execute on function public.dam_search_named_scope(jsonb, boolean) to service_role;
 
+-- 4b. public.dam_search_named_scope(jsonb) delegator (derived from 20261225010417)
+CREATE OR REPLACE FUNCTION public.dam_search_named_scope(p_filters jsonb, OUT character_groups uuid[], OUT character_assets uuid[], OUT property_groups uuid[], OUT property_assets uuid[])
+ RETURNS record
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog', 'public', 'extensions'
+AS $function$
+begin
+  select s.character_groups, s.character_assets, s.property_groups, s.property_assets
+  into character_groups, character_assets, property_groups, property_assets
+  from public.dam_search_named_scope(p_filters, true) s;
+end;
+$function$;
+
+revoke all on function public.dam_search_named_scope(jsonb) from public, anon, authenticated;
+grant execute on function public.dam_search_named_scope(jsonb) to service_role;
+
 -- 5. public.propagate_group_tags_batch (derived from 20261031235206)
 CREATE OR REPLACE FUNCTION public.propagate_group_tags_batch(p_cursor uuid DEFAULT NULL::uuid, p_batch_size integer DEFAULT 100)
  RETURNS TABLE(next_cursor uuid, propagated integer, skipped integer, done boolean)
@@ -586,6 +603,7 @@ begin
   if exists (
     select 1 from pg_proc
     where oid in (
+      'public.dam_search_named_scope(jsonb)'::regprocedure,
       'public.dam_search_named_scope(jsonb,boolean)'::regprocedure,
       'dam.search_text_embedding_input(text,uuid)'::regprocedure,
       'public.refresh_dam_search_asset_document(uuid)'::regprocedure,
@@ -595,7 +613,13 @@ begin
     )
       and prosrc ilike '%asset_licensor_characters%'
   ) then
-    raise exception '#8187: one of the 6 rewritten functions still references asset_licensor_characters';
+    raise exception '#8187: one of the rewritten functions still references asset_licensor_characters';
+  end if;
+  if (select prosecdef from pg_proc where oid = 'public.dam_search_named_scope(jsonb)'::regprocedure)
+     or has_function_privilege('anon', 'public.dam_search_named_scope(jsonb)', 'execute')
+     or has_function_privilege('authenticated', 'public.dam_search_named_scope(jsonb)', 'execute')
+     or not has_function_privilege('service_role', 'public.dam_search_named_scope(jsonb)', 'execute') then
+    raise exception '#8187: public.dam_search_named_scope(jsonb) security/grants changed';
   end if;
   if (select prosecdef from pg_proc where oid = 'public.dam_search_named_scope(jsonb,boolean)'::regprocedure)
      or has_function_privilege('anon', 'public.dam_search_named_scope(jsonb,boolean)', 'execute')

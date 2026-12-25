@@ -2,6 +2,7 @@
 // Three alarms that open, update and close their own issues (#8189, #8190).
 //   schedules [workflow.yml ...]  a scheduled job that fails, or silently stops starting
 //   production <title> <conclusion> <run id>  the first failed production apply
+//   landed <run id>  every merged change was found in production
 //   mirror <run id>  an application that did not get its copy of this repository
 // Neither starts, repeats or undoes a run.
 //
@@ -107,6 +108,11 @@ export function planMirror({ jobs, run, issue }) {
   return step(MIRROR_TITLE, issue, state, lines, `Every application named here has the newest copy: ${link(run)}`)
 }
 
+/** The ledger holds every merged change, so the alarm has nothing left to report (#8344). */
+export function planLanded({ run, issue }) {
+  return step(PRODUCTION_TITLE, issue, {}, [], `Every merged change was found in production: [run ${run}](https://github.com/${REPOSITORY}/actions/runs/${run})`)
+}
+
 export function apply(change, gh) {
   const at = ['--repo', REPOSITORY]
   if (change.action === 'open') gh(['issue', 'create', ...at, '--title', change.title, '--label', 'now', '--body', change.body])
@@ -115,10 +121,10 @@ export function apply(change, gh) {
   return change.action
 }
 
-const USAGE = 'usage: run-alarms.mjs schedules [workflow.yml ...] | production <title> <conclusion> <run id> | mirror <run id>'
+const USAGE = 'usage: run-alarms.mjs schedules [workflow.yml ...] | production <title> <conclusion> <run id> | landed <run id> | mirror <run id>'
 
 export function main([mode, ...rest], { gh = (args) => runGitHubCommand(args), now = Date.now(), log = console.log, config } = {}) {
-  if (!['schedules', 'production', 'mirror'].includes(mode)) throw new Error(USAGE)
+  if (!['schedules', 'production', 'landed', 'mirror'].includes(mode)) throw new Error(USAGE)
   // A plain list, not a search: a search can answer from before the last alarm.
   const open = JSON.parse(gh(['issue', 'list', '--repo', REPOSITORY, '--state', 'open', '--limit', '2000', '--json', 'number,title,body,author']))
   // Anyone may open an issue with the same title; only our own is ours to change.
@@ -128,6 +134,12 @@ export function main([mode, ...rest], { gh = (args) => runGitHubCommand(args), n
     if (!/^\d+$/.test(run ?? '')) throw new Error(USAGE)
     const { jobs } = JSON.parse(gh(['run', 'view', run, '--repo', REPOSITORY, '--json', 'jobs']))
     log(`Copy alarm: ${apply(planMirror({ jobs, run: Number(run), issue: mine(MIRROR_TITLE) }), gh)}`)
+    return 0
+  }
+  if (mode === 'landed') {
+    const [run] = rest
+    if (!/^\d+$/.test(run ?? '')) throw new Error(USAGE)
+    log(`Production alarm: ${apply(planLanded({ run, issue: mine(PRODUCTION_TITLE) }), gh)}`)
     return 0
   }
   if (mode === 'production') {

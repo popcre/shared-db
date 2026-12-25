@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { judge, main, parseProduction, planProduction, planWorkflow, PRODUCTION_TITLE, recorded, scheduleTitle, MIRROR_TITLE, planMirror } from './run-alarms.mjs'
+import { judge, main, parseProduction, planLanded, planProduction, planWorkflow, PRODUCTION_TITLE, recorded, scheduleTitle, MIRROR_TITLE, planMirror } from './run-alarms.mjs'
 
 const now = Date.parse('2026-12-30T12:00:00Z'), since = '2026-12-01T00:00:00Z'
 const ago = (hours) => new Date(now - hours * 3600_000).toISOString()
@@ -131,6 +131,15 @@ test('an older run that finishes late neither clears nor repeats a newer failure
   assert.equal(production(apply('20261226164908'), 'failure', 5, newer).action, 'none')
   const again = production(apply('20261226164908'), 'failure', 12, newer)
   assert.equal(recorded(issueOf(again))['20261226164908'].first, 9)
+})
+
+test('a change that landed although its run failed is cleared by the ledger, not by another run', () => {
+  const one = issueOf(production(apply('20261226164908,20261226164909'), 'failure', 5))
+  const rest = production(apply('20261226164909'), 'success', 6, one)
+  assert.deepEqual(Object.keys(recorded(issueOf(rest))), ['20261226164908'])
+  assert.equal(planLanded({ run: 7, issue: issueOf(rest) }).action, 'close')
+  assert.equal(planLanded({ run: 7 }).action, 'none')
+  assert.match(text('sync.yml'), /if: steps\.check\.outputs\.clean == 'true' && matrix\.target == 'production'\n[\s\S]{0,120}run-alarms\.mjs landed/)
 })
 
 test('a batch is recorded change by change, and an unreadable title is still reported', () => {

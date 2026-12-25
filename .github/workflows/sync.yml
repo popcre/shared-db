@@ -291,6 +291,14 @@ jobs:
           set -euo pipefail
           node scripts/report-ledger-drift-alarm.mjs --clear /tmp/drift.json | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # A run can fail after its change landed, and nothing applies it again. The
+      # ledger, not that run, says whether production has it (#8344).
+      - name: Clear the production alarm when every merged change is there
+        if: steps.check.outputs.clean == 'true' && matrix.target == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/run-alarms.mjs landed "$GITHUB_RUN_ID"
+
       # ---------------------------------------------------------------------
       # Alarm path for the SCHEDULED leg only, copied deliberately from
       # marker-guard.yml (retired, #3874). A failed scheduled run mails the commit

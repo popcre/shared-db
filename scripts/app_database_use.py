@@ -148,7 +148,8 @@ def ledger_sql(versions: list[str]) -> str:
 def uses_sql(uses: list[Use]) -> str:
     """One row per use: can its caller reach it where the application looks?
 
-    A page asks as the signed-in employee, so the server's wider rights prove nothing for it.
+    A page reads as the signed-in employee: neither the server's wider rights nor a
+    leftover right to write proves anything for it.
     """
     from post_batch_app_verification import build_pgrst_schemas_expr
 
@@ -169,7 +170,7 @@ select jsonb_agg(jsonb_build_object('kind', w.kind, 'schema', w.schema, 'name', 
       and ({reachable("has_function_privilege('{role}', p.oid, 'EXECUTE')")}))
   else exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relname = w.name and c.relkind in ('r', 'v', 'm', 'p', 'f') and {where}
-      and ({reachable("has_table_privilege('{role}', c.oid, 'SELECT,INSERT,UPDATE,DELETE')")}))
+      and ({reachable("has_table_privilege('{role}', c.oid, case when w.browser then 'SELECT' else 'SELECT,INSERT,UPDATE,DELETE' end)")}))
   end)) as report from wanted w cross join exposed e"""
 
 

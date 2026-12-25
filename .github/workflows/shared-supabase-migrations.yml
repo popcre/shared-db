@@ -2132,6 +2132,17 @@ jobs:
             --allowlist "$PRODUCTION_ALLOWLIST" \
             --remote-ledger "$RUNNER_TEMP/production-ledger-before.txt" \
             "${DERIVATION_ARGS[@]}"
+      # Backup age, not a promise: after an incident this names the last safe moment
+      # and the possible loss (#8185). A reading that fails never stops the apply.
+      - name: Record the restore point before the apply
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -o pipefail
+          node scripts/check-backup-freshness.mjs --record "$RUNNER_TEMP/production-restore-point.json" \
+            "$RUNNER_TEMP/production-ledger-before.txt" | tee -a "$GITHUB_STEP_SUMMARY"
       # Rule 8.6 again, live, immediately before the apply step (#2075).
       - name: Hold for a blocking review finding (immediately before apply)
         env:
@@ -2272,6 +2283,7 @@ jobs:
           name: production-migration-apply-${{ github.sha }}
           path: |
             ${{ runner.temp }}/production-apply-review-evidence.json
+            ${{ runner.temp }}/production-restore-point.json
             ${{ runner.temp }}/production-ledger-before.txt
             ${{ runner.temp }}/production-dry-run.txt
             ${{ runner.temp }}/production-apply.txt

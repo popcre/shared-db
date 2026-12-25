@@ -789,6 +789,13 @@ export async function runObserver(policy, sourceIo, faults = []) {
   return results;
 }
 
+// Each pass starts with the next application, so when one is slow enough to end
+// a pass early, the same applications are not left unanswered every time (#8183).
+export function startingWith(repositories, runNumber) {
+  const at = Number.isSafeInteger(Number(runNumber)) && Number(runNumber) > 0 ? Number(runNumber) % repositories.length : 0;
+  return [...repositories.slice(at), ...repositories.slice(0, at)];
+}
+
 async function readProduction(query) {
   const project = 'qsllyeztdwjgirsysgai';
   if (!process.env.SUPABASE_ACCESS_TOKEN)
@@ -974,10 +981,34 @@ export function trustedPathsMatch(certificateSha, mainSha, read = content, paths
   });
 }
 
+// The same question answered from the local checkout. The API route reads a whole
+// repository tree per certificate, and there is one more certificate after every
+// change to a trusted file: 120 of them took a pass past its time limit (#8183).
+// Anything the checkout cannot answer goes to the API route.
+let mainFetched = false;
+const localGit = args => execFileSync('git', args, { encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] });
+export function trustedPathsUnchanged(certificateSha, mainSha, { git = localGit, fallback = trustedPathsMatch, paths = CURRENT_LIVE_TRUSTED_PATHS } = {}) {
+  const ids = sha => {
+    const read = () => git(['ls-tree', '--full-tree', sha, '--', ...paths]).trim();
+    if (!SHA.test(sha)) return null;
+    try { return read(); } catch { /* main moved after this checkout: fetch it once */ }
+    if (!mainFetched) {
+      mainFetched = true;
+      try { git(['fetch', '--no-tags', '--quiet', 'origin', 'main']); } catch { /* the API route answers */ }
+    }
+    try { return read(); } catch { return null; }
+  };
+  const main = ids(mainSha), certificate = ids(certificateSha);
+  if (main === null || certificate === null || main.split('\n').length !== paths.length) return fallback(certificateSha, mainSha);
+  return certificate === main;
+}
+
+// Newest first by the run id each ref ends with, so the first usable one is the answer.
+export const newestReceiptsFirst = rows => [...rows].sort((a, b) => Number(b.ref.split('/').pop()) - Number(a.ref.split('/').pop()));
+
 function staleCertificateRecoveryCommand(requirement, facts) {
   const prefix = `refs/designflow-db-current-live-receipts/${requirement.work_issue}/${requirement.source_pr}/${facts.head_sha40}/`;
-  const stale = [];
-  for (const row of githubIo.listRefs(prefix)) {
+  for (const row of newestReceiptsFirst(githubIo.listRefs(prefix))) {
     try {
       const message = githubIo.getCommit(row.sha)?.message;
       if (!message?.startsWith(CURRENT_LIVE_RECEIPT_PREFIX)) continue;
@@ -989,14 +1020,14 @@ function staleCertificateRecoveryCommand(requirement, facts) {
           run.path !== '.github/workflows/production-catalog-verification-recovery.yml' ||
           run.head_branch !== 'main' || !githubIo.mergeCommitInMain(run.head_sha)) continue;
       const currentMain = api(`repos/${CANONICAL}/commits/main`).sha;
-      if (trustedPathsMatch(run.head_sha, currentMain))
+      if (trustedPathsUnchanged(run.head_sha, currentMain))
         continue; // still fresh: the evidence path owns it
       const packageFiles = retainedCurrentLivePackage(receipt, receipt.proof);
       const binding = JSON.parse(readMetadataZip(packageFiles.get('current-live-content.zip')).get('current-live-binding.json'));
-      stale.push({ runId, command: currentLiveRecoveryCommandFrom(binding, requirement), inputs: currentLiveRecoveryInputs(binding, requirement) });
+      return { runId, command: currentLiveRecoveryCommandFrom(binding, requirement), inputs: currentLiveRecoveryInputs(binding, requirement) };
     } catch { continue; }
   }
-  return stale.sort((a, b) => b.runId - a.runId)[0] ?? null;
+  return null;
 }
 
 // A stale certificate only means a trusted verifier file changed on main. Re-run
@@ -1023,14 +1054,15 @@ async function currentLiveEvidence(requirement,facts,ledger) {
   const runs=workflowRuns(api,`repos/${CANONICAL}/actions/workflows/production-catalog-verification-recovery.yml/runs?event=workflow_dispatch&status=success`),verified=[];
   const source=liveSource(requirement,facts),prefix=`refs/designflow-db-current-live-receipts/${requirement.work_issue}/${requirement.source_pr}/${facts.head_sha40}/`;
   const repo=api(`repos/${CANONICAL}`);if(repo.full_name!==CANONICAL)throw Error('Canonical certificate repository differs');
-  const retainedRows=githubIo.listRefs(prefix);
+  const retainedRows=githubIo.listRefs(prefix),latestMain=api(`repos/${CANONICAL}/commits/main`).sha;
   for(const run of runs){
+    // Almost every run is out of date, and the checkout can say so without a request.
+    if(!trustedPathsUnchanged(run.head_sha,latestMain))continue;
     if(run.status!=='completed'||run.conclusion!=='success'||run.path!=='.github/workflows/production-catalog-verification-recovery.yml'||run.head_branch!=='main'||!githubIo.mergeCommitInMain(run.head_sha))continue;
     const proofJobs=api(`repos/${CANONICAL}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`);
     if(!Array.isArray(proofJobs.jobs)||proofJobs.total_count!==proofJobs.jobs.length||proofJobs.total_count>100||proofJobs.jobs.filter(j=>j.name==='Current live reverification'&&j.run_attempt===run.run_attempt&&j.run_id===run.id&&j.conclusion==='success'&&j.status==='completed').length!==1)continue;
     const currentMain=api(`repos/${CANONICAL}/commits/main`).sha;
-    const trustedPaths=CURRENT_LIVE_TRUSTED_PATHS;
-    if(!trustedPathsMatch(run.head_sha,currentMain))continue;
+    if(currentMain!==latestMain&&!trustedPathsUnchanged(run.head_sha,currentMain))continue;
     const retained=retainedRows.filter(r=>r.ref===`${prefix}${run.id}`);if(retained.length>1)throw Error('Ambiguous retained certificate ref');
     const candidates=[];
     if(retained.length){
@@ -1121,9 +1153,11 @@ export async function main() {
       const text = content(repo, policy.manifest_path, head);
       try { return JSON.parse(text); } catch { throw Error('Application contract file is not valid JSON'); }
     },
-    sourceFacts: (requirement, repository) => memo(factsCache, `${repository}:${requirement.work_issue}:${requirement.source_pr}`,
+    // Applications share requirements. The same requirement under the same reviewed
+    // bindings has one answer, so it is worked out once per pass (#8183).
+    sourceFacts: (requirement, repository) => memo(factsCache, canonicalJson({ requirement, binding: nonclosingSourceBinding(policy, repository, requirement) }),
       () => sourceFacts(requirement, undefined, nonclosingSourceBinding(policy, repository, requirement))),
-    productionEvidence: (requirement, facts, repository) => memo(evidenceCache, `${repository}:${requirement.work_issue}:${requirement.source_pr}`,
+    productionEvidence: (requirement, facts, repository) => memo(evidenceCache, canonicalJson({ requirement, facts, bindings: nonclosingSources(policy, repository) }),
       () => productionEvidence(requirement, facts, nonclosingSources(policy, repository))),
     workIssue: number => api(`repos/${CANONICAL}/issues/${number}`),
     currentLiveRecovery: (requirement, facts) => {
@@ -1132,9 +1166,13 @@ export async function main() {
     },
     promote,
     catalog,
-    status: (repo, head, state, description) => publishAppStatus(repo, head, { state, context: policy.status_context, description, target_url: url }, process.env.DFLOW_READINESS_STATUS_TOKEN),
+    status: (repo, head, state, description) => {
+      // The log's own clock then shows where a pass spends its time.
+      process.stderr.write(`${repo} ${head.slice(0, 8)}: ${state}\n`);
+      return publishAppStatus(repo, head, { state, context: policy.status_context, description, target_url: url }, process.env.DFLOW_READINESS_STATUS_TOKEN);
+    },
   };
-  const results = await runObserver(policy, io, faults);
+  const results = await runObserver({ ...policy, repositories: startingWith(policy.repositories, process.env.GITHUB_RUN_NUMBER) }, io, faults);
   process.stdout.write(JSON.stringify(results, null, 2) + '\n');
   const summary = process.env.GITHUB_STEP_SUMMARY;
   if (summary) {

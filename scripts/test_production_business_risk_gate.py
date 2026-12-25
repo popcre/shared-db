@@ -2291,6 +2291,8 @@ class ProductionBusinessRiskGateTests(unittest.TestCase):
     # either words it with the phrase or writes it a test.
     PHRASE_VERIFIED_EXEMPTIONS = frozenset({
         "config/pgss-capacity-restart.json",
+        # #8189: read only by scripts/run-alarms.mjs, after scheduled runs finish.
+        "config/scheduled-workflows.json",
         "config/designflow-consumer-release-notify.yml",
         "config/designflow-db-releases.json",
         "config/blocker-ledger",

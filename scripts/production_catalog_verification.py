@@ -1404,6 +1404,36 @@ select (select count(*) from actor_characters)=98
 """
 
 CATALOG_CONTRACTS = {
+    "oracle_sample_factory_read_v1": r"""
+(select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."itemHeader"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['created_time_date', 'item_descr_name', 'item_id_pk', 'item_num_id', 'lic_licensorcode', 'lic_vendor_sent_date', 'ref_num', 'udf_merchgroup01_id', 'udf_merchgroup02_id']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."itemHeader"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."merchGroup"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['mgCategory', 'mg_desc', 'mg_id']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."merchGroup"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."ProdOrderDetail"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['itemNo', 'prodOrderNo']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."ProdOrderDetail"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."ProdOrderHeader"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['prodOrderNo', 'vendorCode']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."ProdOrderHeader"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."externalVendor"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['companyCode', 'vendorCode', 'vendorDesc']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."externalVendor"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select count(*) from pg_catalog.pg_policies
+     where schemaname = 'dflow_prod' and tablename in ('itemHeader', 'merchGroup', 'ProdOrderDetail', 'ProdOrderHeader', 'externalVendor')
+       and policyname = 'oracle_directory_reader_read' and cmd = 'SELECT' and qual = 'true') = 5
+""",
     "oracle_designflow_live_licensing_read_v1": r"""
 (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."licensingStatus"') and attnum > 0 and not attisdropped
@@ -7019,6 +7049,24 @@ CATALOG_CONTRACTS["trigger_execute_revoke_6658_v1"] = """
      where p.prorettype = 'trigger'::regtype
        and n.nspname not in ('auth', 'extensions', 'pg_catalog', 'storage', 'realtime', 'cron', 'repack'))
 """
+
+
+# Issue #8165: the ten rules once left NOT VALID are verified, and the repaired rows' originals are kept.
+CATALOG_CONTRACTS["data_rules_verified_8165_v1"] = _shape_contract(
+    relations=("archive.taxonomy_source_ref_dates_8165", "archive.art_piece_attachment_relink_8165"),
+    constraints=(
+        ("dam.asset", "dam_asset_seen_order"),
+        ("dam.asset", "dam_asset_missing_after_first_seen"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_seen_order"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_missing_after_first_seen"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_first_seen_present"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_last_seen_present"),
+        ("plm.wb_capture", "wb_capture_target_chk"),
+        ("app.user_notification", "user_notification_workflow_action_id_fkey"),
+        ("dflow_prod.sample_box", "sample_box_owner_factory_fkey"),
+        ("plm.art_piece_attachment", "art_piece_attachment_art_piece_id_fkey"),
+    ),
+)
 
 
 if __name__ == "__main__":

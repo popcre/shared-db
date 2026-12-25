@@ -11,8 +11,8 @@
       "legacy_semantic_key": ".github/workflows/shared-supabase-migrations.yml:12fc6b5de8352cf3c4ab95f80110f4d55239282e25dd3afa152da67b38c86fca:1"
     },
     {
-      "site": ".github/workflows/shared-supabase-migrations.yml:464",
-      "semantic_key": ".github/workflows/shared-supabase-migrations.yml:5e49dc0ac830a0755ba64af6efe98e17f898ff7997f187dc09724dfcc8c058c9:context-6fa2febc893d53ccc29e439e044467efbe42b4f44f4680cbc97b10c829f14c47",
+      "site": ".github/workflows/shared-supabase-migrations.yml:482",
+      "semantic_key": ".github/workflows/shared-supabase-migrations.yml:5e49dc0ac830a0755ba64af6efe98e17f898ff7997f187dc09724dfcc8c058c9:context-2e9393b6e17c82961395709d510495631dcbfa97de74c0538fedc716d570cea6",
       "line_sha256": "5e49dc0ac830a0755ba64af6efe98e17f898ff7997f187dc09724dfcc8c058c9",
       "disposition": "excluded",
       "reason": "This existing call site keeps its established refusal behavior and is outside this no-behavior-change implementation.",
@@ -91,8 +91,8 @@
       "legacy_semantic_key": ".github/workflows/shared-supabase-migrations.yml:e84cf58890e0e43953be3872ea638fbd17f10833d7f9e9450063bd52a15bc1d7:1"
     },
     {
-      "site": ".github/workflows/shared-supabase-migrations.yml:2596",
-      "semantic_key": ".github/workflows/shared-supabase-migrations.yml:63bef0a4ed420e111d9631578e1109c3f7574e5e2ca341bf73264d8fb2f40d7a:context-a704d27a7a471c60ad5bc947347601935982646950da1a821f10db3b3d1180af",
+      "site": ".github/workflows/shared-supabase-migrations.yml:2449",
+      "semantic_key": ".github/workflows/shared-supabase-migrations.yml:63bef0a4ed420e111d9631578e1109c3f7574e5e2ca341bf73264d8fb2f40d7a:context-de1825910541ccb7bf8dca53e51c6b67dbc14bd11bc0f769f2692201fc417dd3",
       "line_sha256": "63bef0a4ed420e111d9631578e1109c3f7574e5e2ca341bf73264d8fb2f40d7a",
       "disposition": "excluded",
       "reason": "Reviewed 2026-11-15: this line narrates the CI crash that motivated the checkout step (the CLI file was not on disk in the notify job); it is run-history narrative, not a claim about database objects or migration provenance.",

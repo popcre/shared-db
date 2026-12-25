@@ -168,6 +168,14 @@ wholly inside `{crm, pim, dam, plm}` (and documents), you may use
 `scripts/check-self-service-additive-lane.mjs`. Anything else stays on the
 conservative path.
 
+### A rule added `NOT VALID` needs its second step (issue #8165)
+
+`NOT VALID` avoids a long lock, but existing rows are not checked. Within 14 days: count the rows that
+break the rule on production and preview, repair them with the originals saved in `archive`, then add
+a migration with `alter table ... validate constraint ...`. It does not block reads or writes, and does
+nothing where the rule is already verified. `supabase/tests/no_unvalidated_constraints_contracts.sql`
+warns about older ones. A test that replays an old migration may need the same `validate` line.
+
 ### Migrations touching `dflow.*`: production intentionally has no `dflow` (issue #6325)
 
 `dflow` is the **non-production** DesignFlow app schema (ephemeral CI replay,
@@ -208,6 +216,25 @@ the live image list, and CI bootstrap/preview), the table remains present. Any
 migration touching `plm."itemAttachment"` must guard with `to_regclass('plm."itemAttachment"') is not null`
 and never drop it in a migration. `types/database.types.ts` retains `plm.itemAttachment`
 (and `dflow.itemAttachment`) from preview/CI type generation; do not treat that as drift.
+
+### Application logins carry their own limits (#8164)
+
+Every login an application uses has a `statement_timeout`, a `lock_timeout`, an
+`idle_in_transaction_session_timeout` and a connection limit, set on the login
+itself. `supabase/tests/runtime_login_limits_contracts.sql` lists the values and
+fails when a login is added without a time limit or a connection limit.
+
+- **A job that needs longer** says so inside its own transaction:
+  `begin; set local statement_timeout = '10min'; ...; commit;`. Never use a
+  session-level `set` through the transaction pooler: it stays on a connection
+  other work shares.
+- **Changing a value:** no limit below three times the longest repeated
+  statement or lock wait measured for that login. Change the test with it.
+- **`alter role` reaches new sessions only.** Pooled connections keep the old
+  value until they recycle, which can take days for a worker that never disconnects.
+- **`postgres` has no limit of its own.** It runs the imports, scheduled jobs and
+  migrations, under the server's default of two minutes per statement unless the
+  job sets another.
 
 ## Tests and evidence
 

@@ -52,9 +52,9 @@
       "wait_timeout_s": 30,
       "total_timeout_s": 3300
     },
-    "repack-20261223-c6d922c7": {
+    "repack-20261225-c6d922c7": {
       "kind": "table-repack/v1",
-      "source_pr": 8278,
+      "source_pr": 8383,
       "work_issue": 5886,
       "claim_issue": 8016,
       "table": "ingest.raw_record",

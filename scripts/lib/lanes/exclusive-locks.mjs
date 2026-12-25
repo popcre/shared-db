@@ -1,6 +1,8 @@
 // Split from scripts/manage-migration-coordination.mjs (issue #3726, #5382).
 // Behavior-preserving move: the entrypoint re-exports every public name defined
 // here. Edit here, not there.
+import { execFileSync } from 'node:child_process'
+import { GIT_COMMAND_TIMEOUT_MS } from './github-wire.mjs'
 import { randomUUID } from 'node:crypto'
 import { parseLeaseMessage, assertLease, formatLeaseMessage, evaluateRecovery, recoveredLeaseMetadata } from '../../lib/exclusive-lease.mjs'
 import { EXCLUSIVE_REFS } from './queue-routing.mjs'
@@ -224,6 +226,17 @@ export function acquireExclusive(kind, metadata, io = githubIo) {
       if(kind==='merge')requirePrOperationRoute(metadata.admissionOptions,io,{pr:metadata.pr,headSha:metadata.headSha,issue:metadata.admissionOptions.issue??null,mutexOwner:ownerSha,resolveStructuralIssue:true})
       else requireAdmission(metadata.admissionOptions,io,{pr:metadata.pr??null,mutexOwner:ownerSha})
     }
+    const prefixOk = io.productionPrefixOk ?? ((head, tip) => {
+      // Maintenance checks out the dispatch SHA. Fetch the observed tip if it arrived later.
+      if (metadata.maintenanceClaim) {
+        if (!/^[0-9a-f]{40}$/.test(tip)) return false
+        const options = { stdio: 'ignore', timeout: GIT_COMMAND_TIMEOUT_MS, killSignal: 'SIGKILL' }
+        try { execFileSync('git', ['cat-file', '-e', tip], options) } catch {
+          try { execFileSync('git', ['fetch', '--no-tags', 'origin', tip], options) } catch { return false }
+        }
+      }
+      return productionPrefixOk(head, tip)
+    })
     if (kind === 'production') {
       if(metadata.maintenanceClaim){
         if(typeof io.verifyMaintenanceClaim!=='function')throw new LaneError('production maintenance requires exact native claim proof')
@@ -233,12 +246,12 @@ export function acquireExclusive(kind, metadata, io = githubIo) {
       // only by production-inert paths or migrations appended strictly after its
       // ledger, proven from local git; any other move or git failure refuses.
       const tip = io.mainSha?.()
-      if (metadata.headSha !== tip && !(io.productionPrefixOk ?? productionPrefixOk)(metadata.headSha, tip)) throw new LaneError('production lane requires the exact current main SHA or a verified prefix of it')
+      if (metadata.headSha !== tip && !prefixOk(metadata.headSha, tip)) throw new LaneError('production lane requires the exact current main SHA or a verified prefix of it')
       if (io.readRef(EXCLUSIVE_REFS.merge)) throw new LaneError(`a guarded merge is active; production promotion must wait; ${leaseHoldText('merge',io)}`)
     } else if (kind === 'preview-maintenance') {
       // main moves between dispatch and run; accept the same verified prefix as the lanes above (#5886).
       const tip = io.mainSha?.()
-      if (!tip || (metadata.headSha !== tip && !(io.productionPrefixOk ?? productionPrefixOk)(metadata.headSha, tip))) throw new LaneError('preview maintenance requires exact current main or a verified prefix of it')
+      if (!tip || (metadata.headSha !== tip && !prefixOk(metadata.headSha, tip))) throw new LaneError('preview maintenance requires exact current main or a verified prefix of it')
       const pr=io.getPr?.(metadata.pr)
       if(pr?.merged!==true||!pr.merge_commit_sha)throw new LaneError('preview maintenance requires a merged source PR')
       assertMergeCommitInMainHistory(pr.merge_commit_sha,metadata.headSha,io)

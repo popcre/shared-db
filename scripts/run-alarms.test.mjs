@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { judge, main, parseProduction, planProduction, planWorkflow, PRODUCTION_TITLE, recorded, scheduleTitle } from './run-alarms.mjs'
+import { judge, main, parseProduction, planProduction, planWorkflow, PRODUCTION_TITLE, recorded, scheduleTitle, MIRROR_TITLE, planMirror } from './run-alarms.mjs'
 
 const now = Date.parse('2026-12-30T12:00:00Z'), since = '2026-12-01T00:00:00Z'
 const ago = (hours) => new Date(now - hours * 3600_000).toISOString()
@@ -173,4 +173,30 @@ test('the daily drift run reads both databases, each in its own group', () => {
   assert.match(sync, /github\.event_name == 'schedule' && '\["production","preview"\]'/)
   assert.match(sync, /group: migration-ledger-drift-\$\{\{ matrix\.target \}\}-\$\{\{ github\.event_name \}\}-/)
   assert.match(sync, /fail-fast: false/)
+})
+
+test('a failed copy is reported by application and cleared only by that application', () => {
+  const job = (target, conclusion) => ({ name: `sync (${target})`, conclusion })
+  const issueFrom = (change) => ({ number: 7, body: change.body })
+  const opened = planMirror({ run: 10, jobs: [{ name: 'notify-designflow', conclusion: 'success' }, job('o/a', 'failure'), job('o/b', 'success'), job('o/c', 'timed_out')] })
+  assert.equal(opened.action, 'open')
+  assert.equal(opened.title, MIRROR_TITLE)
+  assert.match(opened.body, /- o\/a: first failed/)
+  assert.doesNotMatch(opened.body, /- o\/b/)
+  // A cancelled copy says nothing, and another application's success does not clear this one.
+  const still = planMirror({ run: 11, issue: issueFrom(opened), jobs: [job('o/a', 'cancelled'), job('o/b', 'success'), job('o/c', 'success')] })
+  assert.equal(still.action, 'update')
+  assert.doesNotMatch(still.body, /- o\/c/)
+  assert.equal(planMirror({ run: 9, issue: issueFrom(still), jobs: [job('o/a', 'success')] }).action, 'none')
+  assert.equal(planMirror({ run: 12, issue: issueFrom(still), jobs: [job('o/a', 'success')] }).action, 'close')
+  assert.equal(planMirror({ run: 12, jobs: [job('o/a', 'success')] }).action, 'none')
+  assert.throws(() => planMirror({ run: 12, jobs: [{ name: 'notify-designflow', conclusion: 'success' }] }), /lists no copy jobs/)
+})
+
+test('the copy alarm runs after every copy, also a failed one, and never at the same time as itself', () => {
+  const text = readFileSync(new URL('../.github/workflows/sync.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const block = text.split('\n  mirror-alarm:\n')[1].split(/\n  [a-z][\w-]*:\n/)[0]
+  assert.match(block, /needs: sync\n    if: always\(\) && needs\.sync\.result != 'skipped'\n/)
+  assert.match(block, /cancel-in-progress: false/)
+  assert.match(block, /run-alarms\.mjs mirror "\$RUN_ID"/)
 })

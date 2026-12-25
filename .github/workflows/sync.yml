@@ -12,7 +12,7 @@
 #   should ignore `shared-db/**`.
 # - Auth: a classic PAT with `repo` scope, stored as the `SYNC_TOKEN` secret.
 #
-# To change the destination folder, edit DEST_SUBDIR below.
+# To change the destination folder, edit FOLDER in scripts/publish_mirror.py.
 # To add/remove a consumer, edit the matrix.target list.
 
 name: Sync shared-db to consumers
@@ -76,8 +76,6 @@ jobs:
           - popcre/designflow-item-master
           - popcre/designflow-tracking
           - popcre/designflow-data-syncing
-    env:
-      DEST_SUBDIR: shared-db
     steps:
       - name: Checkout canonical source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,42 +84,33 @@ jobs:
           path: source
           fetch-depth: 1
 
-      - name: Clone target repo
+      # Newest main, copied with its checks, labelled with its full commit, pushed
+      # without force and rebuilt when it loses a race (#8190).
+      - name: Publish the copy
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
-        run: |
-          git clone --depth 1 \
-            "https://x-access-token:${GH_TOKEN}@github.com/${{ matrix.target }}.git" \
-            target
+          TARGET: ${{ matrix.target }}
+        run: python3 source/scripts/publish_mirror.py "$TARGET"
 
-      - name: Mirror source root into destination subfolder
-        run: |
-          # Keep this probe so the exclusion remains tested even before an app
-          # exists in the canonical apps/ workspace.
-          mkdir -p source/apps
-          touch source/apps/.sync-exclusion-probe
-
-          # Checks the list first (must-arrive paths, removal limit) and stops
-          # with nothing copied when a check fails.
-          python3 source/scripts/consumer_mirror.py source "target/${DEST_SUBDIR}"
-
-      - name: Verify mirror boundary
-        run: |
-          test ! -e "target/${DEST_SUBDIR}/apps"
-          cmp source/AGENTS.md "target/${DEST_SUBDIR}/AGENTS.md"
-
-      - name: Commit and push if changed
-        working-directory: target
-        run: |
-          git config user.name "shared-db-sync[bot]"
-          git config user.email "shared-db-sync@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No changes for ${{ matrix.target }} — already up to date."
-            exit 0
-          fi
-          git commit -m "chore: sync shared-db @ ${{ github.repository }}@${GITHUB_SHA::7}"
-          git push
+  # Names each application whose copy failed, and clears it when it recovers (#8190).
+  mirror-alarm:
+    needs: sync
+    if: always() && needs.sync.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: shared-db-mirror-alarm-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: node scripts/run-alarms.mjs mirror "$RUN_ID"
 
   # Run once after the whole matrix. A failed mirror does not strand successful heads.
   notify-designflow:

@@ -50,7 +50,7 @@ jobs:
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Refuse production identity
         run: |
@@ -81,7 +81,7 @@ jobs:
 
       - name: Setup Node
         if: env.skip != 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -94,11 +94,9 @@ jobs:
             tools/dispatch-coldlion-taxonomy-alerts.test.mjs \
             tools/evaluate-coldlion-licensor-property-cutover-readiness.test.mjs
 
-      - name: Setup Supabase CLI
+      - name: Install the verified Supabase CLI
         if: env.skip != 'true'
-        uses: supabase/setup-cli@v1
-        with:
-          version: latest
+        run: python3 scripts/install_database_tools.py supabase
 
       - name: Link preview project only
         if: env.skip != 'true'

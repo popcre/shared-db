@@ -1014,7 +1014,7 @@ jobs:
           log="$RUNNER_TEMP/results/no_exact_duplicate_indexes_contracts.sql.log"
           : > "$log"
           ok=1
-          for f in supabase/migrations/{20261204000000,20261204000100,20261204000200,20261226165910}_*.sql \
+          for f in supabase/migrations/{20261204000000,20261204000100,20261204000200,20261226170012}_*.sql \
               supabase/tests/no_exact_duplicate_indexes_contracts.sql; do
             psql -v ON_ERROR_STOP=1 --no-psqlrc -f "$f" >> "$log" 2>&1 || ok=0
           done

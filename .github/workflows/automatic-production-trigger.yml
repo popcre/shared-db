@@ -157,11 +157,11 @@ jobs:
             sleep "${LANE_GUARD_POLL_SECONDS:-5}"
           done
       - id: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.lane_guard.outputs.skipped != 'true'
       # #5937: the selector arms the backstop merge freeze through the node
       # coordination CLI.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.lane_guard.outputs.skipped != 'true'
         with:
           node-version: 22
@@ -172,7 +172,7 @@ jobs:
       # miss, corrupt or expired cache is a full read.
       - name: Restore the workflow-run cache
         if: steps.lane_guard.outputs.skipped != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/promotion-run-cache.json
           key: promotion-run-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -188,7 +188,7 @@ jobs:
       # re-read every run. A miss or corrupt cache is a full (slow) scan.
       - name: Restore the selector PR cache
         if: steps.lane_guard.outputs.skipped != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/promotion-pr-cache.json
           key: promotion-pr-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -205,7 +205,7 @@ jobs:
       - name: Save the selector PR cache
         if: always() && steps.selector.outcome != 'skipped'
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/promotion-pr-cache.json
           key: promotion-pr-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -223,7 +223,7 @@ jobs:
       - name: Save the workflow-run cache
         if: always() && (steps.selector.outcome != 'skipped' || steps.index_maintenance.outcome != 'skipped')
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/promotion-run-cache.json
           key: promotion-run-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -234,7 +234,7 @@ jobs:
         if: always() && steps.selector.outcome != 'skipped'
         continue-on-error: true
         timeout-minutes: 1
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/production-ledger.json
           key: promotion-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}

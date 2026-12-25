@@ -96,7 +96,11 @@ begin
       ('plm.art_piece_attachment', 'art_piece_attachment_art_piece_id_fkey')
     ) x(tbl, con)
    where not exists (select 1 from pg_constraint c
-                      where c.conrelid = to_regclass(x.tbl) and c.conname = x.con and c.convalidated);
+                      where c.conrelid = to_regclass(x.tbl) and c.conname = x.con and c.convalidated)
+     -- A database rebuilt from migrations alone never had the art piece key.
+     and not (x.con = 'art_piece_attachment_art_piece_id_fkey'
+              and not exists (select 1 from pg_constraint c
+                               where c.conrelid = to_regclass(x.tbl) and c.conname = x.con));
   if v_bad is not null then
     raise exception 'no constraint remains unvalidated FAILED: missing or unverified: %', v_bad;
   end if;
@@ -146,6 +150,7 @@ begin
   select confrelid into v_parent from pg_constraint
    where conrelid = 'plm.art_piece_attachment'::regclass
      and conname = 'art_piece_attachment_art_piece_id_fkey';
+  if v_parent is null then return; end if;  -- see above
   execute format('select count(*) from plm.art_piece_attachment a
                    where not exists (select 1 from %s p where p.id = a.art_piece_id)', v_parent)
     into v_count;

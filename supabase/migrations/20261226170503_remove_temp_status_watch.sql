@@ -2,7 +2,7 @@
 -- derived-from: none
 -- Remove the temporary status watch of August 2026.
 --
--- plm.licensing_status_history (20261226170501) now records every licensor and property
+-- plm.licensing_status_history (20261226180100) now records every licensor and property
 -- status change and holds the old rows. Before anything is dropped, this migration proves
 -- that every row here is also there, including changes both recorded since that release,
 -- and that no function or scheduled job outside the schema names it. No drop cascades, so

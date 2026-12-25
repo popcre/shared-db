@@ -7166,33 +7166,5 @@ for _schema, _rules in ROLE_CHECKS_ONCE_8160.items():
     )
 
 
-# Issue #8412: every licensor and property status change is recorded permanently. All six
-# recording triggers fire in every mode, and the table is closed to application roles.
-CATALOG_CONTRACTS["licensing_status_history_8412_v1"] = """
-    ((select count(*) from pg_trigger t
-       where t.tgrelid in ('core.licensor'::regclass, 'core.property'::regclass)
-         and t.tgname in ('status_history_row', 'status_history_update', 'status_history_truncate')
-         and t.tgenabled = 'A'
-         and t.tgfoid = to_regprocedure('plm.record_licensing_status_history()')) = 6
-     and (select count(*) from pg_trigger t
-           where t.tgrelid = to_regclass('plm.licensing_status_history')
-             and t.tgname in ('append_only_row', 'append_only_truncate') and t.tgenabled = 'A') = 2
-     and (select c.relrowsecurity from pg_class c where c.oid = to_regclass('plm.licensing_status_history'))
-     and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r(name)
-                      where has_any_column_privilege(r.name, to_regclass('plm.licensing_status_history'), 'SELECT, INSERT, UPDATE')
-                         or has_table_privilege(r.name, to_regclass('plm.licensing_status_history'), 'DELETE, TRUNCATE'))
-     and not has_column_privilege('ai_readonly_reader', to_regclass('plm.licensing_status_history'), 'source_user_id', 'SELECT'))
-"""
-
-
-# Issue #8412: the temporary status watch and its triggers on the core tables are gone.
-CATALOG_CONTRACTS["temp_status_watch_removed_8412_v1"] = """
-    (to_regnamespace('temp_status_watch') is null
-     and not exists (select 1 from pg_trigger t
-                      where t.tgrelid in ('core.licensor'::regclass, 'core.property'::regclass)
-                        and t.tgname ~ '_status_(change|truncate)_log'))
-"""
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -211,6 +211,7 @@ function stubs(overrides = {}) {
         return [{ production_catalog_proof: { ...goodProof } }];
       },
       findOpenPR: () => null,
+      onlySyncCommits: () => true,
       findOpenIssue: () => null,
       closeSyncIssues: () => {},
       openIssue: (title, body) => {
@@ -367,6 +368,15 @@ test('an older PR stays open when the current contract fails the policy check', 
 
 test('keeps_human_commits: a PR someone else edited is left alone and routed', async () => {
   const { calls, io } = stubs({ ...stalePR, onlySyncCommits: () => false, retirePR: () => assert.fail('must not retire') });
+  const result = await syncApp(basePolicy().repositories[0], basePolicy(), io);
+  assert.equal(result.status, 'pr-open');
+  assert.match(calls.issues[0].title, /needs a decision/);
+  assert.deepEqual([calls.prs.length, calls.merges.length], [0, 0]);
+});
+
+test('keeps_human_commits: a matching contract does not let the sync merge someone else\'s work', async () => {
+  const { calls, io } = stubs({ ...stalePR, readPRPolicy: () => basePolicy(manifestDigest(baseManifest)),
+    onlySyncCommits: () => false, retirePR: () => assert.fail('must not retire') });
   const result = await syncApp(basePolicy().repositories[0], basePolicy(), io);
   assert.equal(result.status, 'pr-open');
   assert.match(calls.issues[0].title, /needs a decision/);

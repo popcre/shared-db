@@ -318,15 +318,16 @@ export async function syncApp(app, policy, io = {}) {
   if (existingPR) {
     const prPolicy = fx.readPRPolicy(existingPR);
     const prApp = prPolicy.repositories.find(row => row.repository === app.repository);
-    if (prApp?.contract_manifest_sha256 === digest) releasePolicy(manifest, prPolicy);
-    else if (!fx.onlySyncCommits(existingPR)) {
+    // Checked first: work this sync did not make is never merged or replaced by it.
+    if (!fx.onlySyncCommits(existingPR)) {
       const title = `Contract sync needs a decision: ${app.repository}`;
-      const number = fx.openIssue(title, `Pull request ${existingPR.number} holds an older contract of \`${app.repository}\` and commits `
+      const number = fx.openIssue(title, `Pull request ${existingPR.number} holds a contract of \`${app.repository}\` and commits `
         + `this sync did not make, so it was left untouched. Merge or close it; the sync then continues by itself.`
         + routingBlock('repo-maintenance', 'repo-maintenance') + signLine());
       return { repository: app.repository, status: 'pr-open', pr: existingPR.number, issue: number ?? undefined,
-        reason: 'Open PR holds an older contract and commits made by someone else' };
-    } else [stalePR, existingPR] = [existingPR, null];
+        reason: 'Open PR holds commits made by someone else' };
+    } else if (prApp?.contract_manifest_sha256 === digest) releasePolicy(manifest, prPolicy);
+    else [stalePR, existingPR] = [existingPR, null];
   }
   // An open issue never stops the retry: what it reports may have been cured.
 

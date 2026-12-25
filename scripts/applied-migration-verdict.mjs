@@ -7,6 +7,9 @@
 //   --publish <head sha> <exit code>   trusted side: write the verdict
 //   --require --base <ref>             change side: demand it, with no token
 //
+// In the merge queue the verdict is on the queue's own commit, which did not exist
+// before the change was queued, so an earlier success can never stand in for it.
+//
 // A verdict names a digest of the exact migration files it judged, so it can
 // never be reused for other content. Missing, old or foreign means refused.
 import { execFileSync } from 'node:child_process'
@@ -48,6 +51,7 @@ export const defaultIo = {
   },
   statuses: (sha) => JSON.parse(runGitHubCommand(['api', `repos/${process.env.GITHUB_REPOSITORY}/commits/${sha}/statuses?per_page=100`])),
   publish: (sha, body) => runGitHubCommand(['api', `repos/${process.env.GITHUB_REPOSITORY}/statuses/${sha}`, '--method', 'POST', '--input', '-'], { input: JSON.stringify(body) }),
+  queued: () => process.env.GITHUB_EVENT_NAME === 'merge_group' ? git(['rev-parse', 'HEAD']).trim() : null,
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }
@@ -66,7 +70,12 @@ export async function requireVerdict(baseRef, io = defaultIo, log = console.log)
   if (all.length === 0) { log('OK: no migration file is added or changed, so no ledger verdict is needed.'); return 0 }
   const judged = new Set()
   const waiting = []
-  for (const parents of io.heads(baseRef)) {
+  const queued = io.queued()
+  if (queued) {
+    for (const edit of all) judged.add(edit.file)
+    waiting.push({ head: queued, digest: io.digest(all, 'HEAD') })
+  }
+  for (const parents of queued ? [] : io.heads(baseRef)) {
     if (parents.length !== 2) throw new Unknown('the checkout is not a merge of pull request heads into main')
     const head = parents[1]
     const edits = io.edits(baseRef, head)

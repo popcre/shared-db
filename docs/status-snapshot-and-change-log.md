@@ -12,7 +12,7 @@ read-when: asking when, from what or by what a licensor or property status chang
 It changes no status. Who sets a status is decided in
 [`licensing-master-data.md`](business-rules/licensing-master-data.md).
 
-- **Migrations:** `20261226170501` (the table, its recording and the copied rows) and
+- **Migrations:** `20261226180100` (the table, its recording and the copied rows) and
   `20261226170503` (removal of the temporary schema it replaced)
 - **Tests:** `supabase/tests/licensing_status_history_contracts.sql` (behaviour, on a real
   database) and `tools/temp-status-watch.test.mjs` (no later migration undoes it)

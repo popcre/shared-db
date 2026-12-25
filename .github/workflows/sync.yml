@@ -237,6 +237,10 @@ jobs:
             echo "::error::SUPABASE_ACCESS_TOKEN is not available, so the ledger was NOT read. This is not a clean result." >&2
             exit 1
           fi
+          if [ "$TARGET" = preview ] && [ -z "${PREVIEW_PROJECT_REF// /}" ]; then
+            echo "::error::Repository variable PREVIEW_PROJECT_REF is not set, so preview was NOT read. This is not a clean result." >&2
+            exit 1
+          fi
           set +e
           node scripts/check-migration-ledger-drift.mjs --target "$TARGET" --json > /tmp/drift.json
           CODE=$?

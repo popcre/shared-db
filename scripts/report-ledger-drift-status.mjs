@@ -82,7 +82,7 @@ export function validateDriftResult(result) {
   if (Object.keys(pendingClassifications).length !== merged.size || [...merged].some((v) => !Object.hasOwn(pendingClassifications, v))) throw new Unknown('pending classifications do not match mergedNotApplied')
   for (const version of merged) {
     const row = pendingClassifications[version]
-    if (!row || typeof row.kind !== 'string' || !['genuinely-pending', 'guarded-batch', 'deliberately-held', 'retired', 'base-absent', 'foreign-target'].includes(row.kind) || typeof row.reason !== 'string' || !row.reason.trim()) throw new Unknown(`pending migration ${version} has no valid classification`)
+    if (!row || typeof row.kind !== 'string' || !['genuinely-pending', 'guarded-batch', 'deliberately-held', 'retired', 'base-absent', 'foreign-target', 'on-its-way'].includes(row.kind) || typeof row.reason !== 'string' || !row.reason.trim()) throw new Unknown(`pending migration ${version} has no valid classification`)
   }
   for (const version of drift.actionableMergedNotApplied) {
     const file = fileByVersion[version]

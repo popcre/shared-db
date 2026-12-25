@@ -218,8 +218,8 @@ def page_failures(app: str, get) -> list[str]:
 def public_addresses(get) -> dict[str, tuple[str, str]]:
     """The data service address and public key every browser receives, per application.
 
-    An application whose page does not show its own is asked through another one's:
-    how a page is built is not a fault.
+    An application whose page does not show its own is left out, and fails its check:
+    another one's must never stand in for it (#8376).
     """
     found = {}
     for app in LIVE_TABLES:
@@ -233,7 +233,7 @@ def public_addresses(get) -> dict[str, tuple[str, str]]:
             if address and key:
                 found[app] = (f"https://{address[1]}.supabase.co", key[0])
                 break
-    return {app: found.get(app, next(iter(found.values()))) for app in LIVE_TABLES} if found else {}
+    return found
 
 
 def data_failures(app: str, address: tuple[str, str] | None, get) -> list[str]:

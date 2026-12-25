@@ -177,6 +177,8 @@ BEGIN
   -- with each other or with the group. Its merchandise group codes are left out: they
   -- were rebuilt in May 2025 and mean something else on older items. So is its size
   -- code, the placeholder NS (docs/coldlion-issue3-verification-20260828.md).
+  -- Items on PopDAM's leave-alone list (setting FILES_FOLLOW_COLDLION, item number to
+  -- reason) are skipped: ColdLion itself is doubtful there and decides nothing.
   coldlion_items AS MATERIALIZED (
     SELECT i.style_number, i.licensor_code, i.property_code, i.mg05_code,
            i.division_code
@@ -190,6 +192,8 @@ BEGIN
           UNION
           SELECT gd.sku, gd.code FROM group_details gd WHERE gd.kind = 'division'
         ) v GROUP BY v.sku HAVING count(*) > 1))
+      AND NOT EXISTS (SELECT 1 FROM public.admin_config a
+                      WHERE a.key = 'FILES_FOLLOW_COLDLION' AND a.value -> 'leave_alone' ? i.style_number)
   ),
   -- Items whose own Licensor and Property codes contradict each other are left out:
   -- either code can be the wrong one (u2giants/popdam3#2175). So are items whose latest

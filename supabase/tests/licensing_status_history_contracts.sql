@@ -72,8 +72,7 @@ begin
     raise exception 'a save that changed no status was recorded';
   end if;
 
-  -- append-only, even for the owner
-  perform set_config('session_replication_role', 'origin', true);
+  -- append-only, even for the owner and in replica mode
   begin
     update plm.licensing_status_history set new_status = 'active' where entity_id = v_property;
     raise exception 'history update was allowed';
@@ -91,7 +90,6 @@ begin
   end;
 
   -- a delete is recorded with its last status
-  perform set_config('session_replication_role', 'replica', true);
   delete from core.property where id = v_property;
   if not exists (select 1 from plm.licensing_status_history
                   where entity_id = v_property and change_kind = 'delete'

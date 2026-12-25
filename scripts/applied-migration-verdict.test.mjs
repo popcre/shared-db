@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { CONTEXT, MAX_AGE_MS, digestOf, publishVerdict, readVerdict, requireVerdict } from './applied-migration-verdict.mjs'
-import { ioFor, runCheck, main as checkMain } from './check-applied-migration-edit.mjs'
+import { atomicPreviewStatements, ioFor, runCheck, main as checkMain } from './check-applied-migration-edit.mjs'
 
 const NOW = Date.parse('2026-12-25T01:30:00Z')
 const head = 'a'.repeat(40), other = 'b'.repeat(40)
@@ -15,7 +15,7 @@ const status = (over = {}) => ({ context: CONTEXT, state: 'success', creator: { 
 
 function io(over = {}) {
   let clock = NOW
-  return { edits: () => [edit()], digest: () => 'd1', heads: () => [['f'.repeat(40), head]], statuses: () => [status()],
+  return { edits: () => [edit()], digest: () => 'd1', queued: () => null, heads: () => [['f'.repeat(40), head]], statuses: () => [status()],
     now: () => clock, sleep: async (ms) => { clock += ms }, ...over }
 }
 const quiet = () => {}
@@ -42,6 +42,27 @@ test('it waits for the trusted run to finish', async () => {
   let reads = 0
   assert.equal(await requireVerdict('origin/main', io({ statuses: () => (++reads < 4 ? [] : [status()]) }), quiet), 0)
   assert.equal(reads, 4)
+})
+
+test('in the merge queue only a verdict on the queue\'s own commit counts', async () => {
+  const queue = 'c'.repeat(40), earlier = (sha) => sha === head ? [status()] : []
+  await assert.rejects(requireVerdict('origin/main', io({ queued: () => queue, statuses: earlier }), quiet), new RegExp(`no current trusted verdict exists for ${queue}`))
+  assert.equal(await requireVerdict('origin/main', io({ queued: () => queue, heads: () => assert.fail('must not use pull request heads'), statuses: (sha) => sha === queue ? [status()] : [] }), quiet), 0)
+})
+
+test('code planted in the judged folder never runs, and a link is not followed', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'planted-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  for (const name of ['json.py', 'sys.py', 'pathlib.py', 'sitecustomize.py']) writeFileSync(path.join(root, name), `open(${JSON.stringify(path.join(root, 'ran').replaceAll('\\', '/'))}, 'w').close()\n`)
+  const seen = []
+  atomicPreviewStatements('supabase/migrations/20261225000000_x.sql', 'select 1;', { cwd: root,
+    executor: (command, args, options) => { seen.push({ args, options }); return execFileSync(process.platform === 'win32' ? 'python' : command, args, options) } })
+  assert.equal(existsSync(path.join(root, 'ran')), false)
+  assert.equal(seen[0].args[0], '-I')
+  assert.notEqual(path.resolve(seen[0].options.cwd), path.resolve(root))
+  assert.deepEqual(Object.keys(seen[0].options.env).filter((name) => /TOKEN|PASSWORD|SECRET/i.test(name)), [])
+  mkdirSync(path.join(root, 'folder'))
+  assert.equal(ioFor(root).readMigration('folder'), null)
 })
 
 test('every queued pull request needs its own verdict, and nothing may be unaccounted for', async () => {
@@ -108,7 +129,9 @@ test('applied_check_runs_from_base: the pull request side holds no database toke
 test('the trusted workflow runs main\'s code and only reads the change', () => {
   const text = workflow('applied-migration-edit.yml').replace(/^\s*#.*$/gm, '')
   assert.match(text, /pull_request_target:/)
-  assert.match(text, /enqueued/)
+  assert.match(text, /workflow_run:\n {4}workflows: \[Merge Queue Gate\]\n {4}types: \[requested\]/)
+  assert.match(text, /workflow_run\.event == 'merge_group'/)
+  assert.match(workflow('merge-queue-gate.yml'), /^name: Merge Queue Gate$/m)
   assert.match(text, /ref: refs\/heads\/main/)
   assert.match(text, /environment: preview/)
   assert.match(text, /node scripts\/check-applied-migration-edit\.mjs --base origin\/main --repo "\$RUNNER_TEMP\/change"/)

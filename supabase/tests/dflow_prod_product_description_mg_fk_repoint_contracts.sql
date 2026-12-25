@@ -371,7 +371,9 @@ declare
 begin
   select count(*) into n
   from pg_constraint
-  where conrelid = 'dflow_prod.mg_combination_description'::regclass and contype = 'f';
+  where conrelid = 'dflow_prod.mg_combination_description'::regclass and contype = 'f'
+    and conname <> 'mg_combination_description_product_type_id_fkey'  -- #8428; not a merchandise-group key
+   ;
   if n <> 3 then
     raise exception 'I: expected exactly 3 foreign keys after re-apply, found %', n;
   end if;

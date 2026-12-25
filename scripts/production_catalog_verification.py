@@ -1404,6 +1404,17 @@ select (select count(*) from actor_characters)=98
 """
 
 CATALOG_CONTRACTS = {
+    "merch_group_master_retired_v1": r"""
+(select count(*) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where c.relkind = 'r' and n.nspname in ('core', 'dflow_prod')
+       and c.relname in ('merchGroupMaster_retired_20261224', 'merchGroupRelations_retired_20261224')) = 4
+and (select count(*) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where n.nspname in ('core', 'dflow_prod') and c.relname in ('merchGroupMaster', 'merchGroupRelations')) = 0
+and (select array_agg(p.proname::text order by p.proname::text collate "C") from pg_catalog.pg_proc p
+     where p.pronamespace = to_regnamespace('dflow_prod') and p.proname ~ '^get_(child|parent)_id') =
+    array['get_child_id_retired_20261224', 'get_parent_id_retired_20261224']
+and to_regclass('dflow_prod."merchGroup"') is not null
+""",
     "oracle_sample_factory_read_v1": r"""
 (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."itemHeader"') and attnum > 0 and not attisdropped
@@ -7067,6 +7078,13 @@ CATALOG_CONTRACTS["data_rules_verified_8165_v1"] = _shape_contract(
         ("plm.art_piece_attachment", "art_piece_attachment_art_piece_id_fkey"),
     ),
 )
+
+# Issue #8170: one item holds one file once, from the first row after the last old repeat.
+CATALOG_CONTRACTS["attachment_once_8170_v1"] = _shape_contract(
+    relations=('dflow_prod."itemAttachment"',),
+) + ''' and exists (select 1 from pg_index i where i.indexrelid=to_regclass('dflow_prod."itemAttachment_one_file_once_uidx"')
+    and i.indrelid=to_regclass('dflow_prod."itemAttachment"') and i.indisunique and i.indisvalid and i.indisready and i.indnullsnotdistinct
+    and pg_get_expr(i.indpred,i.indrelid)='(item_attachment_id > 17012)')'''
 
 
 # Issue #8167: the hand-made backups are out of public and their own schema, and the

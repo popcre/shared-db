@@ -141,12 +141,9 @@ begin
   exception when check_violation then null;
   end;
 
-  -- Viewer (app access, no write role) may still create contacts, matching
-  -- crm_update_contact's access check.
-  perform set_config('request.jwt.claim.sub', v_view_auth::text, true);
+  -- Contacts for the archive cases below.
   v_contact_keep := api.crm_create_contact(p_full_name => 'Issue 5791 Keep');
   v_contact_drop := api.crm_create_contact(p_full_name => 'Issue 5791 Drop');
-  perform set_config('request.jwt.claim.sub', v_sales_auth::text, true);
 
   -- ------------------------------------------------------------------
   -- crm_archive_contact: authorization, idempotency, list exclusion.

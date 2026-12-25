@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { CHECK_STEP, answeredBy } from './designflow-db-release-answered.mjs'
+import { CHECK_STEP, answeredBy, waitingAfter } from './designflow-db-release-answered.mjs'
 
 const check = (conclusion, started_at) => ({ name: 'observe', steps: [{ name: 'Set up job', conclusion: 'success', started_at }, { name: CHECK_STEP, conclusion, started_at }] })
 const world = (runs) => (path) => {
@@ -25,6 +25,21 @@ test('only a real check that started after the request answers it', () => {
   assert.equal(answeredBy('9', world([{ id: 3, jobs: [check('skipped', '2026-12-25T05:10:00Z')] }, later])), 1)
   assert.equal(answeredBy('9', world([])), null)
   assert.throws(() => answeredBy('9', () => ({})), /request time/)
+})
+
+test('a run steps aside for a later request in line, but never when no recent run really checked', () => {
+  const main = (id, extra = {}) => ({ id, event: 'workflow_dispatch', head_branch: 'main', ...extra })
+  const line = (waiting, steps, status = 'pending') => (path) => {
+    if (path.includes('status=success')) return { workflow_runs: steps.map((_, index) => main(index + 1)) }
+    if (path.includes('/workflows/')) return { workflow_runs: path.includes(`status=${status}&`) ? waiting : [] }
+    return { jobs: [check(steps[Number(path.match(/runs\/(\d+)\/jobs/)[1]) - 1], '2026-12-25T04:00:00Z')] }
+  }
+  assert.equal(waitingAfter('9', line([main(12), main(8)], ['skipped', 'success'])), 12)
+  assert.equal(waitingAfter('9', line([main(12)], ['success'], 'queued')), 12)
+  assert.equal(waitingAfter('9', line([main(12)], ['skipped', 'skipped'])), null) // a steady stream still gets a check
+  for (const other of [main(8), main(9), main(12, { event: 'pull_request' }), main(12, { head_branch: 'other' })]) {
+    assert.equal(waitingAfter('9', line([other], ['success'])), null)
+  }
 })
 
 test('the workflow asks first, never skips the hourly full recheck, and skips every later step', () => {

@@ -216,6 +216,24 @@ BEGIN
     RAISE EXCEPTION 'CONTRACT: an incomplete load overruled ColdLion';
   END IF;
 
+  -- An item on the leave-alone list: ColdLion decides neither Property nor division.
+  INSERT INTO public.admin_config (key, value)
+  VALUES ('FILES_FOLLOW_COLDLION', jsonb_build_object('leave_alone', jsonb_build_object(v_item, 'contract')))
+  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+  UPDATE public.assets SET division_code = CASE WHEN id = f2 THEN 'ZZ001' ELSE 'ZZ009' END WHERE id IN (f1, f2, f3);
+  UPDATE public.style_groups SET division_code = 'ZZ009' WHERE id = ig;
+  PERFORM pg_temp.walk(base_cursor, 100, NULL);
+  IF (SELECT property_id FROM public.style_groups WHERE id = ig) IS DISTINCT FROM prop_other
+     OR (SELECT division_code FROM public.style_groups WHERE id = ig) IS DISTINCT FROM 'ZZ009' THEN
+    RAISE EXCEPTION 'CONTRACT: ColdLion decided an item on the leave-alone list';
+  END IF;
+  DELETE FROM public.admin_config WHERE key = 'FILES_FOLLOW_COLDLION';
+  PERFORM pg_temp.walk(base_cursor, 100, NULL);
+  IF (SELECT property_id FROM public.style_groups WHERE id = ig) IS DISTINCT FROM prop_right
+     OR (SELECT division_code FROM public.style_groups WHERE id = ig) IS DISTINCT FROM 'ZZ001' THEN
+    RAISE EXCEPTION 'CONTRACT: an item off the leave-alone list does not follow ColdLion';
+  END IF;
+
   -- Division, both directions: ColdLion's is taken when one file has it, and kept
   -- when the others disagree. The first and the last file are the wrong ones.
   FOREACH size IN ARRAY ARRAY[1, 2, 3, 500] LOOP

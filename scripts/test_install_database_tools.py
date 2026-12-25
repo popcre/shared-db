@@ -121,6 +121,14 @@ class InstallTests(unittest.TestCase):
         self.installed = dict.fromkeys(("postgresql-client-18", "libpq5"), tools.PSQL_BUILD)
         self.assertEqual(self.run_tool("psql")[0], 0)
         self.assertEqual(self.ran("curl"), [])
+        self.assertTrue(self.ran("psql"), "a present client must be executed, not assumed")
+
+    def test_a_present_client_that_does_not_run_is_not_accepted(self):
+        self.accept_payload()
+        self.installed = dict.fromkeys(("postgresql-client-18", "libpq5"), tools.PSQL_BUILD)
+        self.versions = {"psql": "broken"}
+        self.assertEqual(self.run_tool("psql")[0], 1)
+        self.assertFalse((self.temp / "path").exists())
 
     def test_a_different_or_modified_image_client_is_replaced(self):
         self.accept_payload()
@@ -131,6 +139,7 @@ class InstallTests(unittest.TestCase):
             self.calls.clear()
             self.assertEqual(self.run_tool("psql")[0], 0)
             self.assertEqual(len(self.ran("curl")), 2)
+            self.assertTrue(self.ran("psql"), "the installed client must be executed")
         self.assertIn("psql-bin", (self.temp / "path").read_text())
 
     def test_a_stalled_mirror_is_retried_then_named_as_infrastructure(self):
@@ -140,7 +149,9 @@ class InstallTests(unittest.TestCase):
         self.curl_codes = [28, 28, 28]
         code, output = self.run_tool("supabase")
         self.assertEqual(code, 1)
-        self.assertIn("CI INFRASTRUCTURE", output)
+        self.assertIn("::error::CI INFRASTRUCTURE: Supabase CLI unavailable", output)
+        self.curl_codes = [28, 28, 28]
+        self.assertIn("::error::CI INFRASTRUCTURE: PostgreSQL client unavailable", self.run_tool("psql")[1])
         self.assertIn("NO MIGRATION WAS APPLIED", (self.temp / "refund-fault-evidence.log").read_text())
         for call in self.ran("curl"):
             self.assertIn("--max-time", call)

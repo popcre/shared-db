@@ -5,7 +5,7 @@
     python scripts/install_database_tools.py psql
 
 These programs run beside production database credentials. A version *name* does
-not prove which program runs (docs/supabase-cli-pin.md, #688), so every download
+not prove which program runs (#688), so every download
 is compared with the SHA-256 below BEFORE anything in it is executed. A
 different file, or a platform that is not listed, stops the job.
 
@@ -146,6 +146,7 @@ def install_psql(work: Path) -> None:
 
 
 INSTALLERS = {"supabase": install_supabase, "psql": install_psql}
+NAMES = {"supabase": "Supabase CLI", "psql": "PostgreSQL client"}
 
 
 def main(argv: list[str]) -> int:
@@ -158,7 +159,7 @@ def main(argv: list[str]) -> int:
         return 0
     except DownloadUnavailable as error:
         # Named, so nobody mistakes a stalled mirror for a fault in the change (#1261).
-        message = (f"CI INFRASTRUCTURE: {argv[0]} unavailable: {error} "
+        message = (f"CI INFRASTRUCTURE: {NAMES[argv[0]]} unavailable: {error} "
                    "(NOT a fault in the change under review); NO MIGRATION WAS APPLIED")
         evidence = os.environ.get("REFUND_FAULT_EVIDENCE") or str(temp / "refund-fault-evidence.log")
         with open(evidence, "a", encoding="utf-8") as handle:

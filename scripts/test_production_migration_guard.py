@@ -2834,13 +2834,13 @@ class ApplyLaneTests(unittest.TestCase):
         underneath it: every apply lane proves a working client, by executing it,
         before it links to preview or production, and the job dies if it cannot.
 
-        So this asserts the guarantee and says nothing about how the client is
-        obtained. Swap apt for a container image, a cache, or a tarball and this
-        still passes. Delete the `psql --version` proof gate, let any success
-        path out of the step skip it, drop the exit-1, lose the named
-        infrastructure annotation, or move the step after the database link, and
-        it still FAILS.
+        #8182 moved the mechanism into scripts/install_database_tools.py, which
+        verifies the exact client build and executes it on every success path;
+        test_install_database_tools.py proves that behavior. What this asserts is
+        the job's side: that step runs unconditionally, nothing swallows its
+        failure, and it comes before the database link.
         """
+        gate = "python3 scripts/install_database_tools.py psql"
         for job_name in (
             "preview",
             "production-dry-run",
@@ -2849,57 +2849,21 @@ class ApplyLaneTests(unittest.TestCase):
         ):
             with self.subTest(job=job_name):
                 steps = _steps(_job(job_name))
-                # The gate is the FIRST step that executes the client. Later
-                # steps run psql too; what matters is that the job cannot get
-                # past this one without a client that actually works.
-                client_steps = [
-                    (k, s) for k, s in enumerate(steps) if "psql --version" in s
-                ]
-                self.assertTrue(
-                    client_steps, "no step in this job ever executes the client"
-                )
-                index, step = client_steps[0]
+                gates = [(k, s) for k, s in enumerate(steps) if gate in s]
+                self.assertEqual(len(gates), 1, "one step must prove the client")
+                index, step = gates[0]
 
                 # (1) The gate is unconditional and cannot be waved through.
                 self.assertNotIn("continue-on-error", step)
                 self.assertNotIn("if:", step)
 
-                # (2) EVERY success path out of the step is preceded by an actual
-                #     execution of the client since the previous success -- a
-                #     present binary is never accepted as a working one.
-                commands = _run_block_commands(step)
-                proofs = [k for k, c in enumerate(commands) if "psql --version" in c]
-                successes = [k for k, c in enumerate(commands) if c == "exit 0"]
-                self.assertTrue(successes, "the step must have a success path")
-                self.assertGreaterEqual(
-                    len(proofs),
-                    2,
-                    "the skip path and the install path must each prove the client",
-                )
-                previous = -1
-                for success in successes:
-                    self.assertTrue(
-                        [p for p in proofs if previous < p < success],
-                        f"success at command {success} is not gated on proving the client",
-                    )
-                    previous = success
+                # (2) The installer's own exit status is the step's: it is the
+                #     whole command, with nothing after it to swallow a failure.
+                self.assertRegex(step, r"(?m)^        run: " + re.escape(gate) + r"$")
 
-                # (3) Exhausting every route to a client FAILS the job, loudly and
-                #     by name, so an infrastructure stall is never read as a
-                #     verdict on the change under review (issue #1261).
-                self.assertEqual(
-                    commands[-1], "exit 1", "the step must end by failing the job"
-                )
-                # The annotation is the ::error:: line; a sink-append line may
-                # follow it (same-job evidence sink).  Find it by content, not
-                # position.
-                annotation = next(
-                    (c for c in reversed(commands) if "::error::CI INFRASTRUCTURE:" in c),
-                    "",
-                )
-                self.assertIn("::error::CI INFRASTRUCTURE:", annotation)
-                self.assertIn("PostgreSQL client unavailable", annotation)
-                self.assertIn("NO MIGRATION WAS APPLIED", annotation)
+                # (3) No earlier step runs a client nobody has proved.
+                for earlier in steps[:index]:
+                    self.assertNotRegex(earlier, r"(?m)^\s*(?:run: )?psql\b")
 
                 # (4) The proof happens BEFORE any database is linked.
                 links = [k for k, s in enumerate(steps) if "supabase link" in s]

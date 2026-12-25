@@ -54,7 +54,7 @@
     },
     "repack-20261223-c6d922c7": {
       "kind": "table-repack/v1",
-      "source_pr": 8017,
+      "source_pr": 8278,
       "work_issue": 5886,
       "claim_issue": 8016,
       "table": "ingest.raw_record",

@@ -24,7 +24,7 @@ read-when: using or tearing down the temp_status_watch licensor status log
 
 ## The permanent history (popcre/shared-db#8412)
 
-`plm.licensing_status_history` (migration `20261226170501`) replaces this schema. Triggers on
+`plm.licensing_status_history` (migration `20261226180100`) replaces this schema. Triggers on
 `core.licensor` and `core.property` write one row for every status change: the record, old value,
 new value, time and source. The August 2026 snapshot and every change logged here were copied in,
 with the counts asserted. The removal of `temp_status_watch` follows in its own migration.

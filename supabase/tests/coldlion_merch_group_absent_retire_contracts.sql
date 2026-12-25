@@ -61,7 +61,7 @@ begin
   values ('EDGEHOME', 'CW001', p || 'IT1', 'Wall', v_run1, now(), repeat('d', 64), now(), now()),
          ('EDGEHOME', 'CW001', p || 'IT2', 'Tabletop', v_run1, now(), repeat('d', 64), now(), now());
   insert into coldlion.item_merch_group (company_code, division_code, item_no, slot_no, mg_code, run_id, fetched_at, source_hash, first_seen_at, last_seen_at)
-  values ('EDGEHOME', 'CW001', p || 'IT1', 2, p || 'CLCAT', v_run1, now(), repeat('e', 64), now(), now() - interval '10 days'),
+  values ('EDGEHOME', 'CW001', p || 'IT1', 2, p || 'CLCAT', v_run1, now(), repeat('e', 64), now() - interval '10 days', now() - interval '10 days'),
          ('EDGEHOME', 'CW001', p || 'IT2', 2, p || 'OTHCAT', v_run1, now(), repeat('e', 64), now(), now());
   insert into dflow_prod."itemHeader" (div_code, udf_merchgroup02) values ('CW001', p || 'CARRIED');
 
@@ -167,7 +167,7 @@ begin
     if (select last_seen_at from plm.coldlion_item_merch_group where item_no = p || 'IT1') is distinct from now() then
       raise exception 'D2: the view did not give the item''s own last-seen date';
     end if;
-    update coldlion.item_header set last_seen_at = now() - interval '4 days' where item_no = p || 'IT1';
+    update coldlion.item_header set first_seen_at = now() - interval '4 days', last_seen_at = now() - interval '4 days' where item_no = p || 'IT1';
     v_r := plm.sync_core_merch_group_from_coldlion(false);
     if v_r->>'would_retire' is distinct from '3' or coalesce(v_r->'retire_keys' ? ('CW001/02/Wall/' || p || 'CLCAT'), false) is false then
       raise exception 'D2: an absent item still protected its value: %', v_r;
@@ -180,7 +180,7 @@ begin
        or (select last_seen_at from plm.coldlion_item_merch_group where item_no = p || 'IT1') is distinct from now() then
       raise exception 'D2: a SKU-level slot did not follow its SKU row: %', v_r;
     end if;
-    update coldlion.item_detail set last_seen_at = now() - interval '4 days' where item_no = p || 'IT1';
+    update coldlion.item_detail set first_seen_at = now() - interval '4 days', last_seen_at = now() - interval '4 days' where item_no = p || 'IT1';
     v_r := plm.sync_core_merch_group_from_coldlion(false);
     if v_r->>'would_retire' is distinct from '3' then
       raise exception 'D2: an absent SKU still protected its value: %', v_r;

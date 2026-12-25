@@ -4,9 +4,9 @@
 -- rewritten about 4.5 times a night and marked themselves changed for the next night.
 --   1. A group's details now come from all of its live files. Where files disagree,
 --      ColdLion decides, detail by detail: Licensor with Property, division, each
---      merchandise group. Its size code is a placeholder and is not used. Where it does not, a group keeps the code, folder and
---      product category it shows now while a file still has it, else takes the first
---      file's; Licensor and Property take the last file's. A group's code that ColdLion
+--      merchandise group. Its size code is a placeholder and is not used. Where it does
+--      not decide, a group keeps the code, folder and product category it shows now while
+--      a file still has it, else takes the first file's; Licensor and Property take the last file's. A group's code that ColdLion
 --      confirms is never replaced. Files named for another style are excluded as before.
 --   2. The no-change guard ignores names and codes that the shared-name trigger owns.
 --   3. The two-argument version calls the three-argument one, so both follow one rule.

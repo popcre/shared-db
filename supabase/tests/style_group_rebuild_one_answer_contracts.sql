@@ -87,7 +87,7 @@ BEGIN
   UPDATE public.assets SET mg01_code = 'D' WHERE id = f1;
   writes := pg_temp.walk(base_cursor, 1, cutoff);
   IF writes <> 1
-     OR (SELECT mg01_code FROM public.style_groups WHERE id = g) IS DISTINCT FROM 'B' THEN
+     OR (SELECT mg01_code FROM public.style_groups WHERE id = g) IS DISTINCT FROM 'D' THEN
     RAISE EXCEPTION 'CONTRACT: a code no file has any more stayed on the group';
   END IF;
   cutoff := clock_timestamp();

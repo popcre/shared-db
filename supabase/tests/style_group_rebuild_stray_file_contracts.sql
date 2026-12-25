@@ -54,7 +54,9 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- CONTROL: a longer form of the same number is this style, so it still updates the group.
+  -- CONTROL: a longer form of the same number is this style, so it still updates the group
+  -- once no other file has the code the group shows (#8411).
+  UPDATE public.assets SET mg01_code = NULL, mg01_name = NULL WHERE id = own;
   INSERT INTO public.assets (id, filename, relative_path, file_type, quick_hash, modified_at, is_deleted, sku, mg01_code, mg01_name)
   VALUES (longer, 'e.png', 'contract/AAA8214AA/e.png', 'png', '8214-e', now(), false, 'aaa8214aaWB', 'C', 'variant');
   PERFORM public.rebuild_style_groups_batch(stray_last, 1);

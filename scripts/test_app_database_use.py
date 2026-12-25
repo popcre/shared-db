@@ -103,6 +103,24 @@ class Check(unittest.TestCase):
     def failures(self, **options):
         return {app: row["failures"] for app, row in self.world.check(**options)["applications"].items() if row["failures"]}
 
+    def test_each_application_is_asked_with_its_own_address_and_key(self):
+        dam, crm = use.PAGES["PopDAM"][0], use.PAGES["PopCRM"][0]
+        self.world.replies = {
+            f"{dam}assets/": (200, f'const Us="{REF}",Vs=`https://${{Us}}.supabase.co`,k="sb_publishable_dam"'),
+            f"{crm}assets/": (200, "no address here"),
+        }
+        own = f"https://{REF}.supabase.co"
+        self.assertEqual(
+            use.public_addresses(self.world.get),
+            {"PopPIM": (own, "sb_publishable_abc"), "PopDAM": (own, "sb_publishable_dam"), "PopCRM": (own, "sb_publishable_abc")},
+        )
+        # A key the service refuses for one application is that application's failure only.
+        answer = self.world.get
+        refuse = lambda url, headers=None: (
+            (401, '{"message":"Invalid API key"}') if (headers or {}).get("apikey") == "sb_publishable_dam" else answer(url, headers)
+        )
+        self.assertEqual(self.failures(get=refuse), {"PopDAM": [use.DATA]})
+
     def test_a_healthy_production_passes_and_names_every_application(self):
         report = self.world.check()
         self.assertTrue(report["passed"], report)

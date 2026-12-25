@@ -215,17 +215,25 @@ def page_failures(app: str, get) -> list[str]:
     return failures
 
 
-def public_address(get) -> tuple[str, str] | None:
-    """The data service address and public key every browser receives with the page."""
+def public_addresses(get) -> dict[str, tuple[str, str]]:
+    """The data service address and public key every browser receives, per application.
+
+    An application whose page does not show its own is asked through another one's:
+    how a page is built is not a fault.
+    """
+    found = {}
     for app in LIVE_TABLES:
         url = PAGES[app][0]
         for asset in re.findall(r'(?:src|href)="(/assets/[\w.-]+\.js)"', get(url)[1]):
             code = get(url.rstrip("/") + asset)[1]
-            address = re.search(r"https://[a-z]{20}\.supabase\.co", code)
+            address = re.search(r"https://([a-z]{20})\.supabase\.co", code)
+            if not address and (name := re.search(r"https://\$\{([\w$]+)\}\.supabase\.co", code)):
+                address = re.search(rf'(?<![\w$]){re.escape(name[1])}="([a-z]{{20}})"', code)
             key = re.search(r"sb_publishable_[\w-]+|eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+", code)
             if address and key:
-                return address[0], key[0]
-    return None
+                found[app] = (f"https://{address[1]}.supabase.co", key[0])
+                break
+    return {app: found.get(app, next(iter(found.values()))) for app in LIVE_TABLES} if found else {}
 
 
 def data_failures(app: str, address: tuple[str, str] | None, get) -> list[str]:
@@ -332,9 +340,9 @@ def check_applications(
     for turn in range(rounds):
         if turn:
             sleep(pause)
-        address = public_address(get)
+        addresses = public_addresses(get)
         for app, (use, fixed) in apps.items():
-            failures = [*fixed, *page_failures(app, get), *data_failures(app, address, get)]
+            failures = [*fixed, *page_failures(app, get), *data_failures(app, addresses.get(app), get)]
             if use and use.uses:
                 wanted = sorted(use.uses)
                 try:

@@ -25,6 +25,7 @@ begin
       'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name',  -- #7041; proved by its own exact contract
       'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim',  -- #7583; proved below
       'product_type_licensor_description',  -- #7633; proved below
+      'customs_product_type', 'customs_product_type_history', 'product_type_customs_map', 'product_type_customs_map_history',  -- #8428; proved by its own exact contract
       'coldlion_inventory_transaction',  -- #7717; proved below
       'prod_order_shipment', 'prod_order_shipment_item', 'prod_order_qc_photo'  -- #7735; proved below
     );
@@ -140,6 +141,7 @@ begin
                 'product_type', 'product_type_mg', 'product_type_mg03_allowed', 'product_type_request', 'description_convention', 'item_description_parts', 'embellishment_phrase', 'product_type_search_log', 'mg_display_name',  -- #7041
                 'style_review', 'style_review_field', 'mg_parent_intent', 'style_number_claim',  -- #7583
                 'product_type_licensor_description',  -- #7633
+                'customs_product_type', 'customs_product_type_history', 'product_type_customs_map', 'product_type_customs_map_history',  -- #8428
                 'prod_order_shipment', 'prod_order_shipment_item', 'prod_order_qc_photo')  -- #7735
          )
     );

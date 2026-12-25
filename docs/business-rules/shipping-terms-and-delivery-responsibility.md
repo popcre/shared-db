@@ -1,5 +1,5 @@
 ---
-summary: Settled rules (Albert) on where POP responsibility ends and which date counts as delivery per sales-order term, and PO versus sales-order terms.
+summary: Settled rules on where POP responsibility ends and what counts as the delivery date, per sales-order term; PO versus sales-order terms.
 kind: living
 status: current
 read-when: computing ship dates, delivery dates, lateness or delivery responsibility from shipping terms

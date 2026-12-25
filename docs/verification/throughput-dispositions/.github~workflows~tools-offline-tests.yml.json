@@ -13,6 +13,15 @@
     },
     {
       "source": ".github/workflows/tools-offline-tests.yml",
+      "site": ".github/workflows/tools-offline-tests.yml:396",
+      "semantic_key": ".github/workflows/tools-offline-tests.yml:3bc83bdc06166fb9ca6d5ec69ff26f6b4c861ddc3fc0d2bbb51902426f2aea4f:context-6b799a91e458e9ffcee04d96d059111b89d24b1262e66833917f50525cb2d03c",
+      "legacy_semantic_key": ".github/workflows/tools-offline-tests.yml:3bc83bdc06166fb9ca6d5ec69ff26f6b4c861ddc3fc0d2bbb51902426f2aea4f:1",
+      "line_sha256": "3bc83bdc06166fb9ca6d5ec69ff26f6b4c861ddc3fc0d2bbb51902426f2aea4f",
+      "disposition": "excluded",
+      "reason": "This existing call site keeps its established refusal behavior and is outside this no-behavior-change implementation."
+    },
+    {
+      "source": ".github/workflows/tools-offline-tests.yml",
       "site": ".github/workflows/tools-offline-tests.yml:175",
       "semantic_key": ".github/workflows/tools-offline-tests.yml:9f58991dca375bde83e82c50a334d77744e5b096075189ae3bcb481bf788820d:context-0d9a3d65dcdedcbd057ea739c6b2d0427e186f4833130c1d59aef856b66609ae",
       "legacy_semantic_key": ".github/workflows/tools-offline-tests.yml:9f58991dca375bde83e82c50a334d77744e5b096075189ae3bcb481bf788820d:1",

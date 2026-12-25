@@ -27,13 +27,15 @@ For the active ColdLion Licensor/Property source cutover, read the STATUS table 
 [`plan_coldlion_licensor_property_accelerated_cutover.md`](../plan_coldlion_licensor_property_accelerated_cutover.md)
 before re-deriving or re-planning anything.
 
-**Step 7A (the recurring feed) was built and preview-proven on 2026-07-29 and later retired; there
-is no feed to switch on.** Rules that still hold:
+**Step 7A (the real recurring feed) is BUILT and preview-proven as of 2026-07-29; the next action
+is Step 8, the production business-risk gate in §4.** Two rules that catch sessions out:
 
-- **A one-time 542-link run is NOT the feed switch.** The recurring lane and its preview twin
-  were retired by the licensing plan's Step 1.0, because only the guarded scrape consolidation may
-  write licensing master data. Their workflows were removed on 2026-12-24 (#8191); their history
-  is in Git. The promotion runner and its database functions stay under test.
+- **A one-time 542-link run is NOT the feed switch.** The recurring lane is
+  `.github/workflows/coldlion-licensor-property-production.yml` (production-only, currently
+  **DISABLED**), driven by `tools/promote-coldlion-source-owned.mjs` in mode
+  `promote_source_owned`. It is the deliberate mirror image of the preview-only
+  `coldlion-licensor-property-phase6-parallel.yml`: each hard-refuses the other's project.
+  **Never edit one into the other.**
 - **Do not "simplify" the promotion collision rule.** Quarantining any canonical row reachable
   from more than one typed key quarantines **542 of 542 approved rows — the entire feed** —
   because the approved mapping deliberately fans 542 source rows into 271 canonical rows. Fan-in

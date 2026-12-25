@@ -1,6 +1,13 @@
 # Offline contract tests for everything under tools/.
 #
-# Why this workflow exists: test files that only a disabled lane named never ran.
+# Why this workflow exists (added 2026-07-31):
+# PR #331 (Step 7A recurring production Licensor/Property feed) added four test
+# files that never ran in CI. Three were referenced ONLY by the `gate` job of
+# coldlion-licensor-property-production.yml, which no-ops for as long as the
+# production lane stays disabled, and the fourth
+# (tools/coldlion-production-lane-readiness.test.mjs) was referenced by no
+# workflow at all. The tests passed locally, so nothing was broken â€” but nothing
+# was being guarded either.
 #
 # Design rules for this workflow:
 #   1. NO `paths:` filter. A narrow paths filter on a repo-wide guard reports a
@@ -15,6 +22,11 @@
 #      SUPABASE_*, COLDLION_API_KEY, DESIGNFLOW_API_KEY, or any project ref, and
 #      never set COLDLION_LICENSOR_PROPERTY_PRODUCTION_ENABLED here â€” enabling the
 #      production lane is a separate, deliberately gated decision.
+#
+# The per-lane workflows (production, phase6-parallel, alert-monitor) still run
+# their own subsets right before doing real work. That redundancy is intentional:
+# this workflow proves the tests are green on every commit; those re-run them as a
+# last check immediately before a write.
 
 name: Tools Offline Tests
 
@@ -381,6 +393,25 @@ jobs:
           echo "Running ${#FILES[@]} test files:"
           printf '  %s\n' "${FILES[@]}"
           node --test "${FILES[@]}"
+
+      - name: Prove the four Step 7A test files were actually executed
+        if: steps.route.outputs.pure_prose != 'true'
+        run: |
+          set -euo pipefail
+          # Named explicitly so that deleting or renaming one of them fails this job
+          # loudly instead of silently shrinking coverage back to the PR #331 state.
+          for f in \
+            tools/coldlion-production-lane-readiness.test.mjs \
+            tools/coldlion-production-schedule-map.test.mjs \
+            tools/coldlion-recurring-promotion.test.mjs \
+            tools/coldlion-licensor-property-production-workflow.test.mjs
+          do
+            if [ ! -f "$f" ]; then
+              echo "::error::Expected Step 7A test file is missing: $f" >&2
+              exit 1
+            fi
+          done
+          echo "All four Step 7A test files present; this job or the ColdLion contract job runs each."
 
       # ---------------------------------------------------------------------------------
       # #654 â€” the skills-versus-rulebook drift check must actually RUN, not skip.

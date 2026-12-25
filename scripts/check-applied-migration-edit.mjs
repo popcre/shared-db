@@ -128,10 +128,12 @@ export function fileMatchesLedgerStatements(raw, statements) {
 }
 
 /** Read the exact preview-only atomic representation using the applier itself. */
+const withoutLogins = (env) => Object.fromEntries(Object.entries(env).filter(([name]) => !/TOKEN|PASSWORD|SECRET|_KEY$|DB_URL|DATABASE_URL/i.test(name)))
+
 export function atomicPreviewStatements(file, raw, { executor = execFileSync, cwd = repoRoot } = {}) {
   if (typeof raw !== 'string' || !versionOf(file)) return null
   try {
-    const result = executor('python3', ['-c', `
+    const result = executor('python3', ['-I', '-c', `
 import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
@@ -150,7 +152,10 @@ loaded, _, _, statements = atomic.load_candidate(root / 'supabase/migrations', v
 if loaded.resolve() != file.resolve():
     raise atomic.Refusal('migration path mismatch')
 print(json.dumps(statements))
-`, path.join(repoRoot, 'scripts'), cwd, file, versionOf(file)], { cwd, input: raw, encoding: 'utf8', timeout: 10000, stdio: ['pipe', 'pipe', 'pipe'] })
+`, path.join(repoRoot, 'scripts'), cwd, file, versionOf(file)], {
+      // Isolated, from our own folder and without a login: the judged folder may hold
+      // a planted `json.py`, which Python would load before its own (#8181).
+      cwd: repoRoot, env: withoutLogins(process.env), input: raw, encoding: 'utf8', timeout: 10000, stdio: ['pipe', 'pipe', 'pipe'] })
     const statements = JSON.parse(result)
     return Array.isArray(statements) ? statements : null
   } catch { return null }
@@ -321,7 +326,8 @@ export const ioFor = (root) => ({
   async appliedVersions(projectRef) { return new Set(await fetchAppliedVersions(projectRef)) },
   previewStatements(projectRef, version) { return fetchLedgerStatements(projectRef, version) },
   readMigration(file) {
-    try { return fs.readFileSync(path.join(root, file), 'utf8') }
+    // A link could point at a file outside the change.
+    try { return fs.lstatSync(path.join(root, file)).isFile() ? fs.readFileSync(path.join(root, file), 'utf8') : null }
     catch { return null }
   },
 })

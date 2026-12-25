@@ -183,7 +183,8 @@ object/version/source protection. See the current procedure in the full text.
 
    **High-risk migrations are refused a pre-merge preview APPLY (#6574).** A claim-lane apply of a
    migration the risk gate classes high-risk stops in the validate job, before any preview database step.
-   Use `mode=dry-run` before merge; the automatic queue rehearses it after merge.
+   The automatic queue rehearses it after merge. Since #8181 no dispatch rehearses an unmerged
+   commit, not even as a dry run: it would run a branch's own code with the database login.
 
    **Merge first, then rehearse on preview from merged `main`, then promote.** A rehearsal runs
    **once** — an applied version can never be applied again, so a re-dispatch and a GitHub

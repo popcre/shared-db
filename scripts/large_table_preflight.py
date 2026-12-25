@@ -40,7 +40,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from atomic_migration_apply import STATEMENT_TIMEOUT_MAX_MS, Refusal, linked_connection, psql  # noqa: E402
+from atomic_migration_apply import STATEMENT_TIMEOUT_MAX_MS, Refusal, linked_connection, psql, split_sql  # noqa: E402
 
 # The two incidents this step exists for set the thresholds. #5165's corpus is
 # ~65k rows of ruling text plus embeddings -- a few hundred MB of relation, so
@@ -81,6 +81,9 @@ ADD_CHECK_RE = re.compile(
 )
 STATEMENT_TIMEOUT_RE = re.compile(
     r"(?i)\bstatement_timeout\b['\"]?\s*(?:=|\bto\b|,)\s*'?\s*(\d+(?:\.\d+)?)\s*(ms|s|min|h)?\b")
+SETS_STATEMENT_TIMEOUT_RE = re.compile(
+    r"(?is)^\s*(?:(?:set|reset)\s+(?:(?:local|session)\s+)?statement_timeout\b"
+    r"|select\s+(?:pg_catalog\.)?set_config\s*\(\s*'statement_timeout')")
 
 LINE_COMMENT_RE = re.compile(r"--[^\n]*")
 BLOCK_COMMENT_RE = re.compile(r"/\*[\s\S]*?\*/")
@@ -128,10 +131,22 @@ def blocking_tables(raw: str) -> set[str]:
 
 
 def stated_budget_ms(raw: str) -> int:
-    """The largest statement budget the SQL states for itself; 0 when it states none."""
+    """The largest statement budget in force when a blocking change starts.
+
+    0 when any blocking change starts without one. Only a setting made by its own
+    earlier statement counts: PostgreSQL starts a statement's clock before the
+    statement runs, and a function's own setting covers only that function.
+    """
     unit = {"ms": 1, "s": 1000, "min": 60_000, "h": 3_600_000}
-    return max((int(float(number) * unit[(name or "ms").lower()])
-                for number, name in STATEMENT_TIMEOUT_RE.findall(strip_comments(raw))), default=0)
+    now, limits = 0, []
+    for statement in split_sql(raw):
+        text = strip_comments(statement)
+        if SETS_STATEMENT_TIMEOUT_RE.match(text):
+            found = STATEMENT_TIMEOUT_RE.search(text)
+            now = int(float(found[1]) * unit[(found[2] or "ms").lower()]) if found else 0
+        elif blocking_tables(text):
+            limits.append(now)
+    return 0 if 0 in limits else max(limits, default=now)
 
 
 def advice(raw: str) -> list[str]:

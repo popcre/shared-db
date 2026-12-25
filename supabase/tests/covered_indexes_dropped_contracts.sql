@@ -1,4 +1,4 @@
--- Contracts for 20261226165913_drop_covered_indexes.sql (#8162): the wider index that took over
+-- Contracts for 20261226170013_drop_covered_indexes.sql (#8162): the wider index that took over
 -- from each dropped one exists and is valid. A table absent from a rebuilt database is skipped.
 begin;
 

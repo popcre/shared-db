@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from urllib.parse import parse_qsl, unquote, urlparse
 
 from catalog_delta_extended_packet import (
@@ -82,6 +83,16 @@ PROTECTED_PARAMETER_LOGGING_SQL = (
     "AND coalesce(current_setting('pgaudit.log_parameter',true),'off') = 'off' "
     "AND coalesce(current_setting('pgaudit.role',true),'') = ''"
 )
+
+
+# #8186: a change that waits longer than this for a busy table gives way, rolls
+# back completely and tries again. About four minutes in total.
+LOCK_WAIT_MS = 5_000
+LOCK_RETRY_DELAYS = (10, 20, 40, 60, 60)
+STATEMENT_TIMEOUT_MAX_MS = 1_800_000
+LOCK_TIMEOUT_RE = re.compile(
+    r"(?i)\block_timeout\b['\"]?\s*(?:=|\bto\b|,)\s*'?\s*(\d+(?:\.\d+)?|default)\s*(us|ms|s|min|h|d)?\b")
+_UNIT_MS = {"us": 0.001, "ms": 1, "s": 1000, "min": 60_000, "h": 3_600_000, "d": 86_400_000}
 
 
 class Refusal(RuntimeError):
@@ -428,6 +439,14 @@ def control_tokens(statement: str) -> list[str]:
     return tokens
 
 
+def stated_lock_wait_ms(raw: str) -> int | None:
+    """The largest lock wait a migration sets for itself; 0 means unlimited."""
+    text = re.sub(r"/\*[\s\S]*?\*/", " ", re.sub(r"--[^\n]*", " ", raw))
+    values = [0 if number.lower() == "default" else int(float(number) * _UNIT_MS[(unit or "ms").lower()])
+              for number, unit in LOCK_TIMEOUT_RE.findall(text)]
+    return None if not values else 0 if 0 in values else max(values)
+
+
 def dollar_quote(value: str, seed: str) -> str:
     tag = f"$atomic_{seed}$"
     if tag in value:
@@ -588,13 +607,18 @@ def build_wrapper(version: str, name: str, raw: str, statements: list[str], *, a
             # caller-supplied budget would rewrite reviewed bytes.
             raise Refusal("curated admission wrapper pins its own statement timeouts")
         prelude = CURATED_CHARACTER_LOCK_SQL
-    elif statement_timeout_ms is not None:
+    else:
+        if stated_lock_wait_ms(raw) == 0:
+            raise Refusal("the migration asks to wait for a lock without limit; state a bounded lock_timeout")
+        # A migration's own SET, later in the same transaction, still wins.
+        prelude = f"SET LOCAL lock_timeout='{LOCK_WAIT_MS} ms';\n"
+    if admission_lock_contract is None and statement_timeout_ms is not None:
         # Plan step 2.6 (#2367): the large-table preflight flags batches whose
         # statements scale with production table size (#1427, #5165); the
         # caller may then bound this transaction's statement time explicitly
         # instead of inheriting the server default. SET LOCAL scopes the
         # override to this one transaction and vanishes at COMMIT.
-        prelude = f"SET LOCAL statement_timeout='{int(statement_timeout_ms)} ms';\n"
+        prelude += f"SET LOCAL statement_timeout='{int(statement_timeout_ms)} ms';\n"
     values = ",\n".join(dollar_quote(s, f"s{i}") for i, s in enumerate(statements))
     return (
         "\\set ON_ERROR_STOP on\nBEGIN;\n" + prelude + raw.rstrip() + "\n"
@@ -820,10 +844,10 @@ def main() -> int:
     parser.add_argument("--expected-project-ref")
     parser.add_argument("--mode", choices=["check", "apply"])
     parser.add_argument("--statement-timeout-ms", type=int,
-                        help="bounded per-transaction statement timeout for a large-table batch (plan step 2.6); 60000..3600000")
+                        help="bounded per-transaction statement timeout for a large-table batch (plan step 2.6); 60000..1800000")
     args = parser.parse_args()
-    if args.statement_timeout_ms is not None and not 60_000 <= args.statement_timeout_ms <= 3_600_000:
-        print("REFUSED: --statement-timeout-ms must be between 60000 and 3600000", file=sys.stderr)
+    if args.statement_timeout_ms is not None and not 60_000 <= args.statement_timeout_ms <= STATEMENT_TIMEOUT_MAX_MS:
+        print("REFUSED: --statement-timeout-ms must be between 60000 and 1800000", file=sys.stderr)
         return 2
     try:
         if args.classify_allowlist is not None:
@@ -908,7 +932,16 @@ def main() -> int:
                 handle.write(wrapper)
                 temp_name = handle.name
             try:
-                result = subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", "-f", temp_name], env=env, text=True, capture_output=True)
+                for delay in (*LOCK_RETRY_DELAYS, None):
+                    result = subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", "-f", temp_name], env=env, text=True, capture_output=True)
+                    if (result.returncode == 0 or delay is None
+                            or "canceling statement due to lock timeout" not in (result.stderr or "")):
+                        break
+                    # One transaction holds everything, so an absent ledger row
+                    # proves the rollback; a present one refuses here.
+                    validate_remote(url, env, version)
+                    print(f"LOCK WAIT: gave way to a busy table and rolled back completely; retrying in {delay} seconds.", flush=True)
+                    time.sleep(delay)
                 if result.returncode:
                     raise Refusal(
                         "atomic apply failed; PostgreSQL rolled back DDL and ledger together:\n"

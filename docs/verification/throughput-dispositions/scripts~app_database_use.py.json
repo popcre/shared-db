@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "source": "scripts/app_database_use.py",
+  "sites": [
+    {
+      "site": "scripts/app_database_use.py:346",
+      "semantic_key": "scripts/app_database_use.py:cad8bec492ba1ae1fd800c226ef5f3ef6f56ffc2a0b9ca7c5b91150257f8fc1c:context-86c49f36aa95ac926506a4ca194e912b63417717ff82a19ca666603a0ff6c01b",
+      "line_sha256": "cad8bec492ba1ae1fd800c226ef5f3ef6f56ffc2a0b9ca7c5b91150257f8fc1c",
+      "disposition": "excluded",
+      "reason": "Report text listing versions the ledger does not hold; the ledger read decides, and this line claims nothing about readiness."
+    }
+  ]
+}

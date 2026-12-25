@@ -56,6 +56,9 @@ begin
   delete from app.app_access
   where profile_id in (v_allowed_profile, v_denied_profile) and app = 'crm';
   insert into app.app_access (profile_id, app) values (v_allowed_profile, 'crm');
+  insert into app.user_role (profile_id, role_id)
+  select v_allowed_profile, r.id from app.role r where r.slug = 'sales'
+  on conflict (profile_id, role_id) do update set revoked_at = null;
 
   insert into crm.ingested_domain (domain, status)
   values (('issue-1516-' || gen_random_uuid() || '.invalid')::extensions.citext, 'new')

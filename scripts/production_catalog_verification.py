@@ -7101,5 +7101,77 @@ CATALOG_CONTRACTS["leftover_backups_archived_8167_v1"] = """
 """
 
 
+# Issue #8160: every rule named here runs its role check once per query. Removing the
+# "( SELECT app.helper(constants) AS helper)" form must leave no helper call behind.
+# The migration itself aborts unless wrapping is the only change to any rule.
+ROLE_CHECKS_ONCE_8160 = {
+    "core": """
+        company_source_ref/admin_only
+        contact/admin_write
+        contact_company/admin_write
+        contact_source_ref/admin_only
+        customer/admin_write
+        customer_alias/admin_write
+        factory/admin_write
+        factory_alias/admin_write
+        factory_approval/approval_manage
+        factory_approval/approval_read
+        factory_approval_form/form_read
+        factory_approval_form/form_upload
+        factory_approval_site/approval_site_manage
+        factory_approval_site/approval_site_read
+        factory_product_category/admin_write
+        factory_rep/admin_write
+        factory_representation/admin_write
+        factory_source_ref/admin_only
+        factory_vendor_login/admin_write
+        licensor/admin_write
+        merch_group/admin_write
+        product_category/admin_write
+        product_material/admin_write
+        product_subtype/admin_write
+        product_type/admin_write
+        property/admin_write
+        sku_ref/admin_write
+        style_guide/admin_write
+        style_guide_character/admin_write
+        taxonomy_source_ref/admin_only
+        vendor_contact/admin_write
+    """,
+    "pim": """
+        ai_activity_triage/pm_ai_activity_triage_admin_audit
+        ai_activity_triage/pm_ai_activity_triage_select_own
+        ai_activity_triage_eligibility/pm_ai_activity_triage_eligibility_admin_audit
+        ai_activity_triage_eligibility/pm_ai_activity_triage_eligibility_select_own
+        customer_ext/pm_read
+        customer_ext/pm_write
+        factory_ext/pm_read
+        factory_ext/pm_write
+    """,
+    "app": """
+        app_access/admin_only
+        notification/notification_insert_own
+        notification/notification_select_own
+        notification/notification_update_own_read_state
+        profile/profile_admin_write
+        profile/profile_select_self_or_admin
+        profile/profile_select_staff
+        user_role/admin_only
+    """,
+}
+_HELPERS_8160 = "has_role|has_any_role|has_app_access|has_explicit_app_access|current_profile_id"
+for _schema, _rules in ROLE_CHECKS_ONCE_8160.items():
+    _names = _rules.split()
+    CATALOG_CONTRACTS["role_checks_once_%s_8160_v1" % _schema] = (
+        "(select count(*) from pg_policies p"
+        " cross join lateral (select concat_ws(' ', p.qual, p.with_check) as body) t"
+        " where p.schemaname='" + _schema + "'"
+        " and p.tablename || '/' || p.policyname = any (array[" + ",".join("'%s'" % name for name in _names) + "])"
+        " and t.body ~ '\\( SELECT app\\.(" + _HELPERS_8160 + ")\\('"
+        " and regexp_replace(t.body, '\\( SELECT app\\.(" + _HELPERS_8160 + ")\\([^()]*\\) AS \\1\\)', '', 'g')"
+        " !~ 'app\\.(" + _HELPERS_8160 + ")\\(') = " + str(len(_names))
+    )
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

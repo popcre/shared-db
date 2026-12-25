@@ -568,16 +568,14 @@ do $pre_drop$
 declare
   v_remaining integer;
 begin
-  if to_regclass('public.asset_licensor_characters') is not null then
-    lock table public.asset_licensor_characters in access exclusive mode;
-    select count(*) into v_remaining from public.asset_licensor_characters;
-    if v_remaining > 9 then
-      raise exception '#8187: public.asset_licensor_characters holds % rows (> 9 privately backed-up exclusions); refusing drop', v_remaining;
-    end if;
+  lock table public.asset_licensor_characters in access exclusive mode;
+  select count(*) into v_remaining from public.asset_licensor_characters;
+  if v_remaining > 9 then
+    raise exception '#8187: public.asset_licensor_characters holds % rows (> 9 privately backed-up exclusions); refusing drop', v_remaining;
   end if;
 end $pre_drop$;
 
-drop table if exists public.asset_licensor_characters;
+drop table public.asset_licensor_characters;
 
 -- 8. Post-checks
 do $post$

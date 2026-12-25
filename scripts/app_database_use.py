@@ -249,15 +249,24 @@ def data_failures(app: str, address: tuple[str, str] | None, get) -> list[str]:
     return [] if refused or (status == 200 and reply == []) else [DATA]
 
 
+def running_commit(app: str, get, sleep=time.sleep, tries: int = 4, pause: float = 15) -> str | None:
+    """The commit the application says it runs. One missed reply is not a failure (#8366)."""
+    for turn in range(tries):
+        if turn:
+            sleep(pause)
+        status, body = get(PAGES[app][0] + "version.json")
+        try:
+            commit = json.loads(body).get("git_sha") if status == 200 else None
+        except (ValueError, AttributeError):
+            commit = None
+        if isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit):
+            return commit
+    return None
+
+
 def running_code(app: str, into: Path, get) -> tuple[Path, str | None]:
     """The code the application runs now; the newest code when it does not say."""
-    status, body = get(PAGES[app][0] + "version.json")
-    try:
-        commit = json.loads(body).get("git_sha") if status == 200 else None
-    except (ValueError, AttributeError):
-        commit = None
-    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
-        commit = None
+    commit = running_commit(app, get)
     root = into / APP_REPOSITORIES[app]
     root.mkdir(parents=True)
     env = {k: v for k, v in os.environ.items() if not re.search(r"TOKEN|PASSWORD|SECRET|_KEY$|DB_URL", k, re.I)}

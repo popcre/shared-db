@@ -996,6 +996,16 @@ jobs:
           PGDATABASE: postgres
         run: bash supabase/tests/agent_requests_two_claimers.sh
 
+      - name: Prove a department is never deleted while a record is being linked to it
+        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: bash supabase/tests/crm_delete_department_race.sh
+
       - name: Prove Flow 4 concurrent replay serialization
         if: needs.classify.outputs.database_contract_tests == 'applicable'
         env:

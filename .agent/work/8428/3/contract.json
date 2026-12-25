@@ -1,0 +1,61 @@
+{
+  "schema_version": 2,
+  "work_issue": 8428,
+  "generation": 3,
+  "evidence_parent": {
+    "work_issue": 8428,
+    "generation": 2,
+    "contract_sha256": "e25a8bba599948142bb58a0e9b692b94c0f8b7cd754f0a299da631d151336e05"
+  },
+  "work_type": "structural",
+  "route": "claim-first",
+  "goal": "Add the Customs Product Types list, its mapping, both history tables and the optional product_type_id link in dflow_prod. Replaces unmerged PR 8432: that draft was written before any contract was published, so it is reissued here, with the same SQL text, under a contract published first. The sandbox half (PR 8431) is already applied. This generation only moves the migration to version 20261226175500, because a newer migration reached main first.",
+  "base_sha": "a586a08c838a4bbd958e704143cb0c9b3599e211",
+  "dispatcher": "Claude Code session (ScaleDown: customs search phrases for every item) on edge-dev4",
+  "worker": "claude",
+  "branch": "claude/8428-live-customs-names",
+  "worktree": "D:/repos/wt-dec25-8428",
+  "allowed_paths": [
+    "supabase/migrations/20261226175500_dflow_prod_customs_product_type.sql",
+    "supabase/tests/dflow_prod_contract.sql",
+    "supabase/tests/dflow_prod_customs_product_type_contracts.sql",
+    "supabase/tests/dflow_prod_product_description_mg_fk_repoint_contracts.sql",
+    ".agent/work/8428/3/contract.json",
+    ".agent/work/8428/3/completion.json"
+  ],
+  "file_writes": [
+    "supabase/migrations/20261226175500_dflow_prod_customs_product_type.sql",
+    "supabase/tests/dflow_prod_contract.sql",
+    "supabase/tests/dflow_prod_customs_product_type_contracts.sql",
+    "supabase/tests/dflow_prod_product_description_mg_fk_repoint_contracts.sql",
+    ".agent/work/8428/3/contract.json",
+    ".agent/work/8428/3/completion.json"
+  ],
+  "db_reads": [],
+  "db_writes": [
+    "table dflow_prod.customs_product_type",
+    "table dflow_prod.customs_product_type_history",
+    "table dflow_prod.product_type_customs_map",
+    "table dflow_prod.product_type_customs_map_history",
+    "table dflow_prod.mg_combination_description",
+    "table dflow_prod.mg_combination_description_history",
+    "table dflow_prod.product_type",
+    "table dflow_prod.item_description_parts"
+  ],
+  "prohibited_actions": [
+    "Do not write, change or remove any existing row.",
+    "Do not drop or rewrite any existing object.",
+    "Do not apply migrations directly to production."
+  ],
+  "required_checks": [
+    "bash scripts/check-sql.sh",
+    "psql -f supabase/tests/dflow_prod_customs_product_type_contracts.sql"
+  ],
+  "assumptions": [
+    "Neither 20261226170301 nor 20261226175500 is applied anywhere: no pull request with this SQL was merged."
+  ],
+  "stop_conditions": [
+    "Stop if an object named here already exists in production.",
+    "Stop if another open claim covers one of these objects."
+  ]
+}

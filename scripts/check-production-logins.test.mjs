@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs, { readFileSync, readdirSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { loginProblems, scriptProblems, jobsOf } from './check-production-logins.mjs'
 
 const root = new URL('../.github/workflows/', import.meta.url)
@@ -43,6 +46,8 @@ test('refuses_unmerged_revision_before_use', () => {
   assert.match(loginProblems(body(checkout)).join(), /not on main/)
   assert.match(loginProblems(body(checkout + guard.replace('exit 1;', 'true;'))).join(), /not on main/)
   assert.match(loginProblems(body(checkout.replace('fetch-depth: 0', 'fetch-depth: 1') + guard)).join(), /not on main/)
+  // A later `if: always()` step must find main's files, not the refused commit's.
+  assert.match(loginProblems(body(checkout + guard.replace('git checkout -qf --detach refs/remotes/origin/main', 'true'))).join(), /not on main/)
   for (const name of ['production-dry-run', 'production-apply-review', 'production-apply'])
     assert.match(jobsOf(text).jobs.find((row) => row.name === name).lines.join('\n'), /Refuse a commit that is not on main/, name)
 })
@@ -78,4 +83,32 @@ test('a role password is supplied only to the migration that needs it', () => {
     assert.ok(uses.length >= 2, name)
     for (const line of uses) assert.match(line, new RegExp(`contains\\(inputs\\.(preview|production)_allowlist, '${migration}'\\) && secrets\\.${name}_(PREVIEW|PRODUCTION) \\|\\| ''`))
   }
+})
+
+test('after a refusal main is on disk; an accepted commit is on disk again', () => {
+  const text = read('shared-supabase-migrations.yml').replace(/\r\n/g, '\n')
+  const guard = text.match(/^ {6}- name: Refuse a commit that is not on main\n(?: {8}.*\n)+/m)[0]
+  const script = guard.split('run: |\n')[1].replace(/^ {10}/gm, '')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'refusal-'))
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  try {
+    const origin = path.join(root, 'origin'), work = path.join(root, 'work')
+    fs.mkdirSync(origin)
+    git(origin, 'init', '-qb', 'main')
+    const commit = (word) => { fs.writeFileSync(path.join(origin, 'code'), word); git(origin, 'add', '.'); git(origin, 'commit', '-qm', word); return git(origin, 'rev-parse', 'HEAD') }
+    const older = commit('older')
+    commit('main')
+    git(origin, 'switch', '-qc', 'other')
+    const unmerged = commit('unmerged')
+    git(root, 'clone', '-q', origin, work)
+    const attempt = (sha) => {
+      git(work, 'checkout', '-qf', '--detach', sha)
+      const done = spawnSync('bash', ['-e'], { cwd: work, input: script, encoding: 'utf8' })
+      return [done.status, fs.readFileSync(path.join(work, 'code'), 'utf8')]
+    }
+    assert.deepEqual(attempt(unmerged), [1, 'main'])
+    assert.deepEqual(attempt(older), [0, 'older'])
+    fs.rmSync(origin, { recursive: true })
+    assert.deepEqual(attempt(older).at(1), 'main', 'an unreadable main refuses too')
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
 })

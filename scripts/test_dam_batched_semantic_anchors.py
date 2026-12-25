@@ -21,7 +21,13 @@ class BatchedAnchors(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.container='vb-anchor-'+uuid.uuid4().hex[:12]
-        subprocess.run(['docker','run','-d','--network','none','--cpus','1','--memory','512m','--name',cls.container,'-e','POSTGRES_HOST_AUTH_METHOD=trust','pgvector/pgvector:0.8.0-pg17'],check=True,capture_output=True)
+        command=['docker','run','-d','--network','none','--cpus','1','--memory','512m','--name',cls.container,'-e','POSTGRES_HOST_AUTH_METHOD=trust','pgvector/pgvector:0.8.0-pg17']
+        # Keep Docker diagnostics visible and retry a transient launch failure once.
+        launch=subprocess.run(command,stdout=subprocess.DEVNULL)
+        if launch.returncode==125:
+            time.sleep(2)
+            launch=subprocess.run(command,stdout=subprocess.DEVNULL)
+        launch.check_returncode()
         cls.addClassCleanup(lambda:subprocess.run(['docker','rm','-f',cls.container],capture_output=True))
         subprocess.run(['docker','exec',cls.container,'sh','-c','until [ "$(cat /proc/1/comm)" = postgres ] && pg_isready -U postgres >/dev/null 2>&1; do sleep 0.1; done'],check=True,timeout=20)
         cls.sql("""CREATE SCHEMA extensions; CREATE EXTENSION vector WITH SCHEMA extensions; CREATE SCHEMA dam;

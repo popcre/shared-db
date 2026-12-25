@@ -41,8 +41,21 @@ begin
     raise exception 'recording triggers missing or not ALWAYS: %', v_bad;
   end if;
 
-  -- replica mode sets the other table rules aside; the ALWAYS triggers still fire
-  perform set_config('session_replication_role', 'replica', true);
+  if (select count(*) from pg_trigger
+       where tgrelid = 'plm.licensing_status_history'::regclass and tgenabled = 'A'
+         and tgname in ('append_only_row', 'append_only_truncate')) <> 2 then
+    raise exception 'the append-only guards are missing or not ALWAYS';
+  end if;
+
+  -- Set the licensing write guards aside for the rows below; the rollback restores them.
+  -- coldlion_core_property_sync_contracts.sql proves the recording through a real guarded sync.
+  for v_role in
+    select format('alter table %s disable trigger %I', tgrelid::regclass, tgname) from pg_trigger
+     where tgrelid in ('core.licensor'::regclass, 'core.property'::regclass)
+       and tgname in ('licensor_00_mg05_only_guard', 'licensor_licensing_write_guard', 'property_licensing_write_guard')
+  loop
+    execute v_role;
+  end loop;
 
   insert into core.licensor (name, code, status)
   values ('ZZ History 8412', 'ZZ8412', 'active') returning id into v_licensor;
@@ -72,7 +85,7 @@ begin
     raise exception 'a save that changed no status was recorded';
   end if;
 
-  -- append-only, even for the owner and in replica mode
+  -- append-only, even for the owner
   begin
     update plm.licensing_status_history set new_status = 'active' where entity_id = v_property;
     raise exception 'history update was allowed';

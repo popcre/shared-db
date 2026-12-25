@@ -4,6 +4,11 @@
 // requested has already answered it, and this run has nothing left to do. A waiting
 // run keeps the code and policy of its own commit, so only the same commit counts.
 //
+// A later request still waiting in line will answer it too, with the same or newer
+// code. Without that, each new commit on main adds a full check of 16 minutes to the
+// line. The newest request never steps aside, and after LOOK_BACK finished runs
+// without one real check the next run checks, so a steady stream cannot stop checks.
+//
 //   designflow-db-release-answered.mjs <this run id>   writes answered=true|false
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -32,14 +37,33 @@ export function answeredBy(runId, read) {
   return null
 }
 
+/** The later request, still waiting, that will answer this one, or null. */
+export function waitingAfter(runId, read) {
+  const base = `repos/${process.env.GITHUB_REPOSITORY ?? 'popcre/shared-db'}/actions`
+  const workflow = `${base}/workflows/designflow-db-release.yml/runs`
+  const counts = (run) => run.event !== 'pull_request' && run.head_branch === 'main'
+  const later = ['pending', 'queued']
+    .flatMap((status) => read(`${workflow}?status=${status}&per_page=${LOOK_BACK}`).workflow_runs)
+    .find((run) => counts(run) && run.id > Number(runId))
+  if (!later) return null
+  const checked = read(`${workflow}?status=success&per_page=${LOOK_BACK}`).workflow_runs
+    .some((run) => counts(run) && read(`${base}/runs/${run.id}/jobs`).jobs
+      .some((job) => job.steps?.some((step) => step.name === CHECK_STEP && step.conclusion === 'success')))
+  return checked ? later.id : null
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const read = (path) => JSON.parse(runGitHubCommand(['api', path]))
   let run = null
+  let later = null
   try {
-    run = answeredBy(process.argv[2], (path) => JSON.parse(runGitHubCommand(['api', path])))
+    run = answeredBy(process.argv[2], read)
+    if (!run) later = waitingAfter(process.argv[2], read)
   } catch (error) {
     // Not knowing is no reason to skip the check.
     console.log(`Could not tell, so this run checks for itself: ${error.message}`)
   }
   if (run) console.log(`Run ${run} started its check after this one was requested and succeeded. Nothing left to do.`)
-  appendFileSync(process.env.GITHUB_OUTPUT, `answered=${run !== null}\n`)
+  if (later) console.log(`Run ${later} was requested later and is waiting in line. It will answer this request too.`)
+  appendFileSync(process.env.GITHUB_OUTPUT, `answered=${Boolean(run ?? later)}\n`)
 }

@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226165910",
+  "migration_sha256": "c4679432e897ee8cd5c16a70c5e2911e16c9634b0e39226bd3e2bb66666168a3",
+  "checks": [
+    {
+      "id": "duplicate_index_8162_gone_01",
+      "kind": "catalog_absence",
+      "object": "dflow_prod.idx_itemlicenseimage_item",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_02",
+      "kind": "catalog_absence",
+      "object": "plm.idx_itemlicenseimage_item",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_03",
+      "kind": "catalog_absence",
+      "object": "dflow_prod.sample_import_row_import_job_id_row_number_idx",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_04",
+      "kind": "catalog_absence",
+      "object": "dflow_prod.sample_import_row_job_idx",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_05",
+      "kind": "catalog_absence",
+      "object": "plm.idx_sega_catalog_path",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_06",
+      "kind": "catalog_absence",
+      "object": "plm.idx_wwe_asset_folder_path",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_07",
+      "kind": "catalog_absence",
+      "object": "plm.idx_style_tracker_value_resolution_field_value",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_08",
+      "kind": "catalog_absence",
+      "object": "coldlion.coldlion_window_ledger_scope_idx",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_09",
+      "kind": "catalog_absence",
+      "object": "public.idx_scanner_ai_ignores_path",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_10",
+      "kind": "catalog_absence",
+      "object": "public.idx_pdf_text_samples_asset_id",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_11",
+      "kind": "catalog_absence",
+      "object": "plm.idx_style_tracker_item_bridge_row",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_12",
+      "kind": "catalog_absence",
+      "object": "public.idx_style_groups_sku",
+      "expected_count": 1
+    },
+    {
+      "id": "duplicate_index_8162_gone_13",
+      "kind": "catalog_absence",
+      "object": "public.idx_sgf_render_errored",
+      "expected_count": 1
+    }
+  ]
+}

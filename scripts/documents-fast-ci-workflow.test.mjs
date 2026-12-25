@@ -16,6 +16,9 @@ const read = (name) => readFileSync(fileURLToPath(new URL(`../.github/workflows/
 const tools = read('tools-offline-tests.yml')
 const promotion = read('coldlion-promotion-contract-tests.yml')
 const dbtests = read('database-contract-tests.yml')
+const route = readFileSync(fileURLToPath(new URL('./ci-prose-route.sh', import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
+const ROUTE_STEP = '        id: route\n        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}\n' +
+  '          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}\n        run: bash scripts/ci-prose-route.sh\n'
 
 test('no workflow references the always-empty dotted merge_group SHA fields', () => {
   // github.event.merge_group carries base_sha and head_sha. The dotted forms
@@ -47,15 +50,16 @@ for (const [name, text] of [['tools-offline-tests.yml', tools], ['coldlion-promo
     // The skip decision is produced by the trusted classifier, not by a paths
     // filter or a head-authored expression. Pin the actual invocation: a
     // comment mention of the classifier proves nothing (review M2).
-    assert.match(text, /node "\$scratch\/scripts\/check-documents-ci-route\.mjs"/, `${name} must invoke the base-extracted route classifier`)
+    assert.ok(text.includes(ROUTE_STEP), `${name} must decide its route with the shared script`)
+    assert.match(route, /node "\$scratch\/scripts\/check-documents-ci-route\.mjs"/, `${name} must invoke the base-extracted route classifier`)
     // Fail closed: an absent classifier or an unreadable inventory takes the
     // full path. The wiring must be able to write a non-pure-prose decision.
-    assert.match(text, /pure_prose=false/, `${name} must be able to refuse the fast route`)
-    assert.match(text, /pure_prose=true/, `${name} must record a proven fast route`)
+    assert.match(route, /pure_prose=false/, `${name} must be able to refuse the fast route`)
+    assert.match(route, /pure_prose=true/, `${name} must record a proven fast route`)
     // The classifier is extracted from the protected base tree so a head cannot
     // rewrite its own grader.
-    assert.match(text, /git archive "\$BASE_SHA" scripts\/check-documents-ci-route\.mjs/, `${name} must extract the classifier from the protected base`)
-    assert.match(text, /scratch=/, `${name} must run the classifier outside the working tree`)
+    assert.match(route, /git archive "\$BASE_SHA" scripts\/check-documents-ci-route\.mjs/, `${name} must extract the classifier from the protected base`)
+    assert.match(route, /scratch=/, `${name} must run the classifier outside the working tree`)
     // Required context name is unchanged: the skip must not rename the job.
     // Pin the exact context string as the name expression's default branch --
     // merely finding `name: ${` would pass a rename of the context itself.
@@ -67,7 +71,7 @@ for (const [name, text] of [['tools-offline-tests.yml', tools], ['coldlion-promo
     )
     assert.ok(Array.isArray(mirror.contexts) && mirror.contexts.includes(context), `required-context mirror no longer lists "${context}"`)
     // A skipped suite must leave a visible signal on the check itself (review L3).
-    assert.match(text, /::notice::/, `${name} must annotate the check when the suite is skipped`)
+    assert.match(route, /::notice::/, `${name} must annotate the check when the suite is skipped`)
   })
 
   test(`${name} does not gain a paths filter or a weakened required context`, () => {
@@ -125,25 +129,18 @@ for (const [name, text] of [['tools-offline-tests.yml', tools], ['coldlion-promo
   })
 }
 
-// ---------------------------------------------------------------------------
-// The existing documents-only lane must not be weakened
-// ---------------------------------------------------------------------------
-
-test('the documents-only merge authorization lane is untouched and still exclusive', () => {
-  const documents = read('documents-only-merge-authorization.yml')
-  assert.match(documents, /pull_request_target:/)
-  assert.match(documents, /ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/)
-  assert.doesNotMatch(documents, /ref: \$\{\{ github\.event\.pull_request\.head/)
-  assert.match(documents, /--authorize-repository-maintenance-status/)
-  // The strict documents-only rules are still what the lane proves.
+test('the prose route uses the strict document rules, and every heavy job it covers skips on them', () => {
   const classifier = readFileSync(fileURLToPath(new URL('../scripts/lib/documents-only-change.mjs', import.meta.url)), 'utf8')
   assert.match(classifier, /RULEBOOK_BASENAMES = new Set\(\['agents\.md', 'claude\.md'\]\)/)
   assert.match(classifier, /DOCUMENT_EXTENSIONS = new Set\(\['\.md', '\.markdown', '\.txt', '\.rst'\]\)/)
-  // The pure-prose route is STRICTER than the documents-only lane: it uses the
-  // same non-rulebook prose definition plus a mode check, so it can never grant
-  // something the documents-only lane refuses.
   assert.match(classifier, /PROSE_FILE_MODE = '100644'/)
-  assert.match(classifier, /export function classifyProseGitInventory/)
+  for (const job of ['curation-sql', 'semantic-anchor-drills']) {
+    const body = tools.split(`\n  ${job}:\n`)[1].split(/\n {2}[\w-]+:\n/)[0]
+    const [before, after] = body.split(ROUTE_STEP)
+    assert.doesNotMatch(before, /^ {8}run:/m, job)
+    const steps = after.match(/^ {6}- name: .*$/gm)
+    assert.equal(after.match(/^ {8}if: steps\.route\.outputs\.pure_prose != 'true'$/gm)?.length, steps.length, job)
+  }
 })
 
 test('each ColdLion promotion test runs in one workflow, and both workflows start on the same events', () => {

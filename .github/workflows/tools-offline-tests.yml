@@ -98,51 +98,13 @@ jobs:
         with:
           python-version: '3.12'
 
-      # TRUSTED PURE-PROSE FAST CI ROUTE (issue #3383).
-      #
-      # A proven pure-prose change skips the engineering suite below. The proof
-      # is an exact base/head git inventory including file modes, and it is
-      # computed by the classifier taken from the PROTECTED BASE, never from the
-      # pull request head, so a head cannot rewrite its own grader. Fail closed:
-      # every other outcome keeps the full engineering path. This step never
-      # renames or softens the required context; it only decides whether the
-      # suite below needs to run.
+      # Fail closed: only a proven pure-prose change skips the suites (#3383).
       - name: Decide the CI route from a trusted pure-prose inventory
         id: route
         env:
-          # #4960: merge_group carries base_sha/head_sha. The dotted spellings
-          # of those two fields are ALWAYS EMPTY, which silently forced every
-          # queue entry onto the full engineering path. And a push to main has
-          # no pull request, so its range is the previous main tip and the
-          # pushed commit; the classifier is extracted from that previous tip,
-          # trusted main. An unreadable pair still keeps the full suite below.
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
-        run: |
-          set -euo pipefail
-          echo 'pure_prose=false' >> "$GITHUB_OUTPUT"
-          if [ -z "${BASE_SHA:-}" ] || [ -z "${HEAD_SHA:-}" ]; then
-            echo 'Full engineering path: no base/head pair to prove an inventory against.'
-            exit 0
-          fi
-          if ! git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"; then
-            echo 'Full engineering path: base/head objects could not be fetched.'
-            exit 0
-          fi
-          # Extract the classifier from the protected base tree without
-          # touching the working tree, so the suite below still tests the head.
-          scratch="$(mktemp -d)"
-          if ! git archive "$BASE_SHA" scripts/check-documents-ci-route.mjs scripts/lib/documents-only-change.mjs | tar -x -C "$scratch"; then
-            echo 'Full engineering path: the protected base does not carry the route classifier.'
-            exit 0
-          fi
-          if node "$scratch/scripts/check-documents-ci-route.mjs" "$BASE_SHA" "$HEAD_SHA"; then
-            echo 'pure_prose=true' >> "$GITHUB_OUTPUT"
-            echo 'Pure-prose fast route proven; the engineering suite is skipped.'
-            echo '::notice::Pure-prose fast route proven from a trusted inventory; the engineering suites below are skipped.'
-          else
-            echo 'Full engineering path: the change is not proven pure prose.'
-          fi
+        run: bash scripts/ci-prose-route.sh
 
       # THE ROUTE-SAFETY SUITES GATE THE REQUIRED CONTEXT ITSELF (issue #3383
       # review H1/M1). They are deliberately NOT skip-gated: the classifier
@@ -579,13 +541,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Install the PostgreSQL 17 client
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y -qq postgresql-client-17
+      - name: Decide the CI route from a trusted pure-prose inventory
+        id: route
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        run: bash scripts/ci-prose-route.sh
+      - name: Install the verified PostgreSQL client
+        if: steps.route.outputs.pure_prose != 'true'
+        run: python3 scripts/install_database_tools.py psql
       - name: Run every disposable-database curation suite
+        if: steps.route.outputs.pure_prose != 'true'
         env:
           T2_CURATION_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/t2_curation
         working-directory: scripts/tests
@@ -615,7 +581,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - name: Decide the CI route from a trusted pure-prose inventory
+        id: route
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        run: bash scripts/ci-prose-route.sh
       - name: Run the isolated pgvector drills
+        if: steps.route.outputs.pure_prose != 'true'
         env:
           DAM_BATCH_ANCHOR_DOCKER: '1'
         run: python -m unittest -v scripts/test_dam_batched_semantic_anchors.py

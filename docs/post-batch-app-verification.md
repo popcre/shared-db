@@ -18,8 +18,9 @@ It runs `scripts/post_batch_app_verification.py --promotion <versions>`:
    migration of this repository is refused.
 2. **What each application asks of the database.** `scripts/app_database_use.py` reads PopPIM,
    PopDAM and PopCRM at the commit each one reports in its own `version.json`, and proves that
-   every table and function named there exists, is exposed and can be used. The code is read on
-   every run, so there is no list to keep up to date.
+   every table and function named there exists, is exposed and can be used. What a page asks
+   for (`src/`) must be open to the signed-in employee; the server's wider rights do not count.
+   The code is read on every run, so there is no list to keep up to date.
 3. **The older list below**, for the columns, rights and links of whatever the application still
    names.
 4. **The live applications.** Each page must show its own content. One table per application is

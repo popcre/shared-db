@@ -333,6 +333,7 @@ jobs:
             scripts/test_production_catalog_verification.py \
             scripts/test_check_production_verification_sidecars.py \
             scripts/test_post_batch_app_verification.py \
+            scripts/test_app_database_use.py \
             scripts/test_production_apply_review_evidence.py \
             scripts/test_production_review_source_pr_preflight.py
           do
@@ -2419,12 +2420,22 @@ jobs:
     # `notify-production-queue`'s own `if: always()` guarantee intact.
     env:
       AUTOMATIC_PRODUCTION_PROMOTION_RESULT: ${{ needs.automatic-production-promotion.result }}
+      PRODUCTION_APPLY_RESULT: ${{ needs.production-apply.result }}
     steps:
       - name: Emit the production-queue nudge (reaction to this run's outcome)
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api --method POST "repos/${GITHUB_REPOSITORY}/dispatches" -f event_type=production-queue-nudge
+      # #8184: do the applications still work? Asked for after a failed apply too,
+      # because it can have applied some versions. The check itself reads which.
+      - name: Ask for the application check
+        if: always() && inputs.target == 'production' && inputs.mode == 'apply' && env.PRODUCTION_APPLY_RESULT != 'skipped'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIONS: ${{ inputs.production_allowlist }}
+        run: gh api --method POST "repos/${GITHUB_REPOSITORY}/dispatches" -f event_type=production-applied -f "client_payload[versions]=$VERSIONS"
       # ISSUE #6340, second exit path: production-apply releases the promotion
       # merge freeze under always(), but that job is SKIPPED when a job it
       # needs fails -- and a skipped job runs no steps at all, so the freeze

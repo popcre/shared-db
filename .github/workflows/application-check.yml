@@ -1,0 +1,61 @@
+name: Application check
+
+# After every attempted production apply: do PopPIM, PopDAM, PopCRM and DesignFlow
+# still work (#8184)? Read-only. A failure opens one issue and undoes nothing.
+#
+# The migrations workflow asks for this run when its apply job ends, whatever the
+# outcome, because a failed apply can still have applied some versions. The check
+# is a separate workflow so that the migration lane is free again at once.
+on:
+  repository_dispatch:
+    types: [production-applied]
+  workflow_dispatch:
+    inputs:
+      versions: {description: "Migration versions the production apply attempted", required: true, type: string}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: application-check
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  check:
+    if: github.repository == 'popcre/shared-db' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Check every application
+        # Under the job's limit, so a check that hangs still reaches the alarm.
+        timeout-minutes: 7
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          VERSIONS: ${{ inputs.versions || github.event.client_payload.versions }}
+        run: |
+          set -euo pipefail
+          python -B scripts/post_batch_app_verification.py --promotion "$VERSIONS" \
+            --project-ref qsllyeztdwjgirsysgai --output-dir "$RUNNER_TEMP/application-check" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Open, update or close the one issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/application-check-alarm.mjs "$RUNNER_TEMP/application-check/application-check.json"
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: application-check
+          path: ${{ runner.temp }}/application-check
+          if-no-files-found: ignore
+          retention-days: 30

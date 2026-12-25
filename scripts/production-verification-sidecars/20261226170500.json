@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226170500",
+  "migration_sha256": "6c4e7fd5f08ffa0759ae331354b97c0d20c73d92299504a52f4740ce7c94bb4d",
+  "checks": [
+    {
+      "id": "asset_licensor_characters_gone",
+      "kind": "catalog_absence",
+      "object": "public.asset_licensor_characters",
+      "expected_count": 1
+    }
+  ]
+}

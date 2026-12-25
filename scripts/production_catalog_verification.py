@@ -1404,6 +1404,12 @@ select (select count(*) from actor_characters)=98
 """
 
 CATALOG_CONTRACTS = {
+    "oracle_sample_factory_company_read_v1": r"""
+has_column_privilege('oracle_directory_reader', 'dflow_prod."ProdOrderDetail"', 'CompanyCode', 'SELECT')
+and has_column_privilege('oracle_directory_reader', 'dflow_prod."ProdOrderHeader"', 'companyCode', 'SELECT')
+""",
+    # Earlier checks also run after later grants. Accept only the exact column
+    # sets before or after each extension, which has its own required check.
     "oracle_sample_factory_read_v1": r"""
 (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."itemHeader"') and attnum > 0 and not attisdropped
@@ -1417,13 +1423,15 @@ and (select array_agg(attname::text order by attname::text collate "C") from pg_
 and not has_table_privilege('oracle_directory_reader', 'dflow_prod."merchGroup"', 'INSERT,UPDATE,DELETE,TRUNCATE')
 and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."ProdOrderDetail"') and attnum > 0 and not attisdropped
-       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
-    array['itemNo', 'prodOrderNo']
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) in (
+    array['itemNo', 'prodOrderNo'],
+    array['CompanyCode', 'itemNo', 'prodOrderNo'])
 and not has_table_privilege('oracle_directory_reader', 'dflow_prod."ProdOrderDetail"', 'INSERT,UPDATE,DELETE,TRUNCATE')
 and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."ProdOrderHeader"') and attnum > 0 and not attisdropped
-       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
-    array['prodOrderNo', 'vendorCode']
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) in (
+    array['prodOrderNo', 'vendorCode'],
+    array['companyCode', 'prodOrderNo', 'vendorCode'])
 and not has_table_privilege('oracle_directory_reader', 'dflow_prod."ProdOrderHeader"', 'INSERT,UPDATE,DELETE,TRUNCATE')
 and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."externalVendor"') and attnum > 0 and not attisdropped
@@ -1452,8 +1460,9 @@ and (select array_agg(attname::text order by attname::text collate "C") from pg_
 and not has_table_privilege('oracle_directory_reader', 'dflow_prod."licensingFeedbackReply"', 'INSERT,UPDATE,DELETE,TRUNCATE')
 and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."itemHeader"') and attnum > 0 and not attisdropped
-       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
-    array['created_time_date', 'item_descr_name', 'item_id_pk', 'item_num_id', 'lic_licensorcode', 'ref_num']
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) in (
+    array['created_time_date', 'item_descr_name', 'item_id_pk', 'item_num_id', 'lic_licensorcode', 'ref_num'],
+    array['created_time_date', 'item_descr_name', 'item_id_pk', 'item_num_id', 'lic_licensorcode', 'lic_vendor_sent_date', 'ref_num', 'udf_merchgroup01_id', 'udf_merchgroup02_id'])
 and not has_table_privilege('oracle_directory_reader', 'dflow_prod."itemHeader"', 'INSERT,UPDATE,DELETE,TRUNCATE')
 and (select count(*) from pg_catalog.pg_policies
      where schemaname = 'dflow_prod' and tablename in ('licensingStatus', 'licensingMilestone', 'licensingFeedbackReply', 'itemHeader')

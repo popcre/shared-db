@@ -1,9 +1,10 @@
 -- Contract for migration 20261226165710: oracle_directory_reader reads only the
 -- named columns of these DesignFlow tables, and writes none.
 -- CI loads the dflow_prod tables after the migrations, when its guards have
--- already skipped them. Replay both idempotent migrations before checking.
+-- already skipped them. Replay the idempotent migrations before checking.
 \ir ../migrations/20261226163600_oracle_designflow_live_licensing_read.sql
 \ir ../migrations/20261226165710_oracle_sample_factory_read.sql
+\ir ../migrations/20261226170000_oracle_sample_factory_company_read.sql
 
 do $contract$
 declare
@@ -14,8 +15,8 @@ begin
     ('itemHeader', 'udf_merchgroup01_id'), ('itemHeader', 'udf_merchgroup02_id'),
     ('itemHeader', 'lic_vendor_sent_date'),
     ('merchGroup', 'mg_id'), ('merchGroup', 'mg_desc'), ('merchGroup', 'mgCategory'),
-    ('ProdOrderDetail', 'itemNo'), ('ProdOrderDetail', 'prodOrderNo'),
-    ('ProdOrderHeader', 'prodOrderNo'), ('ProdOrderHeader', 'vendorCode'),
+    ('ProdOrderDetail', 'CompanyCode'), ('ProdOrderDetail', 'itemNo'), ('ProdOrderDetail', 'prodOrderNo'),
+    ('ProdOrderHeader', 'companyCode'), ('ProdOrderHeader', 'prodOrderNo'), ('ProdOrderHeader', 'vendorCode'),
     ('externalVendor', 'companyCode'), ('externalVendor', 'vendorCode'),
     ('externalVendor', 'vendorDesc')) v(tbl, col)
   loop

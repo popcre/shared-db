@@ -3,8 +3,9 @@
 -- Tables absent on this target are skipped.
 
 -- CI loads the dflow_prod tables after the migrations, when its guards have
--- already skipped them. Replay the idempotent migration before checking.
+-- already skipped them. Replay both idempotent migrations before checking.
 \ir ../migrations/20261226163600_oracle_designflow_live_licensing_read.sql
+\ir ../migrations/20261226165710_oracle_sample_factory_read.sql
 
 do $contract$
 declare
@@ -18,7 +19,7 @@ begin
     array['licensingStatus', 'id,status,date,from,package,itemheader_id_fk'],
     array['licensingMilestone', 'id,itemheader_id_fk,stage,milestone_date'],
     array['licensingFeedbackReply', 'id,licensing_status_id_fk'],
-    array['itemHeader', 'item_id_pk,item_num_id,created_time_date,ref_num,lic_licensorcode,item_descr_name']
+    array['itemHeader', 'item_id_pk,item_num_id,created_time_date,ref_num,lic_licensorcode,item_descr_name,lic_vendor_sent_date,udf_merchgroup01_id,udf_merchgroup02_id']
   ] loop
     v_rel := format('dflow_prod.%I', v_pair[1]);
     if to_regclass(v_rel) is null then

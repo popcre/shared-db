@@ -1,4 +1,6 @@
 name: DesignFlow database release readiness
+# scripts/run-alarms.mjs tells the schedules apart by this title (#8189).
+run-name: ${{ github.event_name == 'schedule' && format('Schedule {0}', github.event.schedule) || '' }}
 
 on:
   pull_request:

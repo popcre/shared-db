@@ -260,6 +260,11 @@ begin
   if v_got is distinct from v_b then raise exception 'the bridge took a sample that did not name it'; end if;
   select c.request_id into v_got from public.claim_agent_requests(v_windows, array['PDF_TEXT_SAMPLE']) c;
   if v_got is distinct from v_a then raise exception 'the Windows agent did not get the open sample'; end if;
+  -- Naming one agent also names its type.
+  select e.request_id into v_a from public.enqueue_agent_request('PDF_TEXT_SAMPLE', '{}', null, v_bridge2) e;
+  select c.request_id into v_got
+    from public.claim_agent_requests(v_bridge2, array['PDF_TEXT_SAMPLE'], array['PDF_TEXT_SAMPLE']) c;
+  if v_got is distinct from v_a then raise exception 'the named bridge could not take its sample'; end if;
 end $$;
 
 -- The service role can really use it, and a signed-in user cannot read a row.

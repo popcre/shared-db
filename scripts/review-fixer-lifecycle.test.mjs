@@ -84,7 +84,7 @@ test('caller triggers mirror ai-devops step 1.5: push and delete are gone, PR cl
   assert.match(text, /pull_request_target:\n    types: \[synchronize, closed\]/)
   assert.match(text, /issues:\n    types: \[labeled, closed\]/)
   assert.match(text, /workflow_call:\n    inputs:/)
-  assert.match(text, /uses: popcre\/ai-devops\/\.github\/workflows\/review-fixer.yml@main/)
+  assert.match(text, /uses: popcre\/ai-devops\/\.github\/workflows\/review-fixer\.yml@[0-9a-f]{40} # main/)
   assert.doesNotMatch(text, /ref:.*head|checkout.*head/)
 })
 

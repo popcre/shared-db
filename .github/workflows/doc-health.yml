@@ -36,7 +36,7 @@ env:
 
 jobs:
   route:
-    uses: popcre/ai-devops/.github/workflows/edge-dev4-route.yml@main
+    uses: popcre/ai-devops/.github/workflows/edge-dev4-route.yml@59fea7d5fcf556652c9511bc87360a0815c390c6 # main
     with:
       heartbeat: ${{ vars.EDGE_DEV4_RUNNER_HEARTBEAT }}
       fallback: ubuntu-latest
@@ -53,13 +53,13 @@ jobs:
       pull-requests: write
     steps:
       - name: Check out the pull request
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Check out the documentation health tool
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: popcre/ai-devops
           ref: ${{ env.DOC_HEALTH_TOOLKIT_REF }}
@@ -116,13 +116,13 @@ jobs:
       issues: write
     steps:
       - name: Check out the branch under watch
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.ref }}
           fetch-depth: 0
 
       - name: Check out the documentation health tool
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: popcre/ai-devops
           ref: ${{ env.DOC_HEALTH_TOOLKIT_REF }}

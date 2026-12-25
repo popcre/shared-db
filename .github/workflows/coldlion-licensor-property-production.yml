@@ -119,7 +119,7 @@ jobs:
         id: retired
         run: |
           echo "::warning::Retired by shared-db issue #1090 Step 1.0. This workflow cannot write canonical licensing data until the governed Step 4 replacement lands."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Refuse any ref that is not production
         run: |
@@ -203,7 +203,7 @@ jobs:
           echo "writes=$WRITES" >> "$GITHUB_OUTPUT"
           echo "Resolved production job=$JOB (schedule='${{ github.event.schedule }}')"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.enabled.outputs.enabled == 'true'
         with:
           node-version: 22
@@ -242,9 +242,9 @@ jobs:
       COLDLION_LICENSOR_PROPERTY_PRODUCTION_ENABLED: "true"
       LANE: ${{ needs.gate.outputs.job }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -265,9 +265,8 @@ jobs:
           fi
           echo "All three required secret names are populated."
 
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest
+      - name: Install the verified Supabase CLI
+        run: python3 scripts/install_database_tools.py supabase
 
       - name: Link the production project only, and prove it
         env:
@@ -488,7 +487,7 @@ jobs:
       COLDLION_LICENSOR_PROPERTY_PRODUCTION_ENABLED: "true"
       ARMED_READONLY_VARIABLE: COLDLION_LICENSOR_PROPERTY_PRODUCTION_ARMED_READONLY
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Arm gate (its OWN variable — never the feed's enable variable)
         id: armed
@@ -502,7 +501,7 @@ jobs:
             echo "::warning title=ColdLion preflight is not armed::Set repository variable COLDLION_LICENSOR_PROPERTY_PRODUCTION_ARMED_READONLY=true to run the read-only preflight. This variable does NOT enable the production feed; the feed stays governed by COLDLION_LICENSOR_PROPERTY_PRODUCTION_ENABLED and Albert Hazan's Step 8 approval. Nothing ran."
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.armed.outputs.armed == 'true'
         with:
           node-version: 22

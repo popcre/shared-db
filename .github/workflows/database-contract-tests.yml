@@ -110,11 +110,11 @@ jobs:
       # by GitHub's event, checked out separately from the proposed change.
       # On merge_group it is the group base (current main); on push it is the
       # pushed main itself, which already passed the merge queue.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}
           fetch-depth: 1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Resolve the pull request this event proves, if any
@@ -230,7 +230,7 @@ jobs:
             echo "Not run: the trusted policy classified this change as prose-only."
             echo "This is an inapplicable result, not a claim that SQL tests passed."
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: needs.classify.result == 'success' && needs.classify.outputs.database_contract_tests == 'applicable'
 
       # This is a STATIC self-check of this workflow file, not a runtime read of the
@@ -267,62 +267,13 @@ jobs:
           done
           echo "Confined to a local ephemeral database: no secrets, no shared project ref, no link."
 
-      - uses: supabase/setup-cli@v1
+      - name: Install the verified Supabase CLI
         if: needs.classify.outputs.database_contract_tests == 'applicable'
-        with:
-          version: 2.105.0
+        run: python3 scripts/install_database_tools.py supabase
 
-      - name: Ensure a working PostgreSQL client (psql)
+      - name: Install the verified PostgreSQL client (psql)
         if: needs.classify.outputs.database_contract_tests == 'applicable'
-        run: |
-          set -euo pipefail
-
-          # WHY THIS IS NOT JUST `apt-get install postgresql-client` (issue #1261)
-          # ---------------------------------------------------------------------
-          # The hosted runner image ALREADY ships a PostgreSQL client, so the apt
-          # install was buying nothing and risking everything. On 2026-08-19 a stalled
-          # `apt-get update` against azure.archive.ubuntu.com consumed an entire
-          # 45-minute job budget five times across three PRs; every later step was
-          # skipped, so NOT ONE LINE OF SQL RAN -- and it surfaced as a plain red X,
-          # indistinguishable from a genuine failure. That is the hosted-runner
-          # starvation mode described in AGENTS.md 5.2-A.
-          #
-          # So: prove the client FIRST and skip apt entirely when it is already there;
-          # if apt is genuinely needed, bound every command with `timeout` and retry
-          # with backoff; and if a working client still cannot be had, fail FAST and
-          # BY NAME so nobody mistakes an infrastructure stall for a fault in the
-          # change under review. This step never continues without a real client --
-          # failing loudly is the point.
-          if command -v psql >/dev/null 2>&1 && psql --version; then
-            echo "psql already present on the runner image; no apt install needed."
-            exit 0
-          fi
-
-          echo "::warning::psql absent from the runner image; falling back to apt."
-          attempts=3
-          for i in $(seq 1 "$attempts"); do
-            if timeout --kill-after=10 60 sudo apt-get update \
-              && timeout --kill-after=10 120 sudo apt-get install -y --no-install-recommends postgresql-client; then
-              if command -v psql >/dev/null 2>&1 && psql --version; then
-                echo "psql installed and proved working on attempt ${i}."
-                exit 0
-              fi
-            fi
-            echo "::warning::psql install attempt ${i} of ${attempts} failed or timed out."
-            # No backoff after the LAST attempt: it would only delay the
-            # named error below by a further 30s. The worst-case budget is
-            # 3*(60+120)+10+20 = 570s, which must stay inside the TIGHTEST
-            # job ceiling that runs this block (`reconcile`, 15 minutes).
-            # Shorten the budget, never raise the ceiling -- a generic job
-            # timeout would swallow the named diagnostic exactly when it
-            # is needed, which is the whole defect of #1261.
-            if [ "$i" -lt "$attempts" ]; then
-              sleep $(( i * 10 ))
-            fi
-          done
-
-          echo "::error::CI INFRASTRUCTURE: PostgreSQL client unavailable after ${attempts} attempts (apt mirror stall on the hosted runner -- NOT a fault in the change under review); NO TEST WAS EXECUTED"
-          exit 1
+        run: python3 scripts/install_database_tools.py psql
 
       # A SAVED COPY INSTEAD OF THE WHOLE REPLAY (#8092). scripts/contract_db_copy.py holds
       # the rules. Only the push run on main makes copies, and it always rebuilds in full.
@@ -376,7 +327,7 @@ jobs:
           PGDATABASE: postgres
           ATOMIC_MIGRATION_POSTGRES_TEST: "1"
         run: |
-          python -m pip install 'psycopg[binary]==3.2.13'
+          python -m pip install --require-hashes -r "$GITHUB_WORKSPACE/config/database-driver-requirements.txt"
           MONITOR_CREDENTIAL_MIGRATION_FILE="$RUNNER_TEMP/migrations/20261225162112_monitor_provider_reporting_signins.sql" \
             python scripts/test_atomic_migration_apply_postgres.py
 
@@ -553,7 +504,7 @@ jobs:
       - name: Store the after-pass-1 copy
         if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveA.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.saveA.outputs.name }}
           path: ${{ runner.temp }}/db-copy-A/
@@ -780,7 +731,7 @@ jobs:
       - name: Store the finished copy
         if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveB.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.saveB.outputs.name }}
           path: ${{ runner.temp }}/db-copy-B/
@@ -1044,7 +995,7 @@ jobs:
 
       - name: Upload every test's output
         if: always() && (needs.classify.outputs.database_contract_tests == 'applicable')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: supabase-contract-test-logs
           path: |

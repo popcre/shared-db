@@ -13,6 +13,13 @@ declare
   v_bad      text;
   v_role     text;
 begin
+  -- the temporary watch it replaced is gone, with its triggers
+  if to_regnamespace('temp_status_watch') is not null
+     or exists (select 1 from pg_trigger where tgrelid in ('core.licensor'::regclass, 'core.property'::regclass)
+                 and tgname ~ '_status_(change|truncate)_log') then
+    raise exception 'temp_status_watch was left behind';
+  end if;
+
   -- closed to every application role, including by column
   foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
     if has_any_column_privilege(v_role, 'plm.licensing_status_history', 'SELECT, INSERT, UPDATE')

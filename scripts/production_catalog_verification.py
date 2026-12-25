@@ -7185,5 +7185,14 @@ CATALOG_CONTRACTS["licensing_status_history_8412_v1"] = """
 """
 
 
+# Issue #8412: the temporary status watch and its triggers on the core tables are gone.
+CATALOG_CONTRACTS["temp_status_watch_removed_8412_v1"] = """
+    (to_regnamespace('temp_status_watch') is null
+     and not exists (select 1 from pg_trigger t
+                      where t.tgrelid in ('core.licensor'::regclass, 'core.property'::regclass)
+                        and t.tgname ~ '_status_(change|truncate)_log'))
+"""
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

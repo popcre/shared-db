@@ -113,7 +113,16 @@ update plm.art_piece_attachment r
 -- Each of these reads every row and stops the whole change if one still breaks the rule.
 alter table core.taxonomy_source_ref validate constraint taxonomy_source_ref_first_seen_present;
 alter table core.taxonomy_source_ref validate constraint taxonomy_source_ref_last_seen_present;
-alter table plm.art_piece_attachment validate constraint art_piece_attachment_art_piece_id_fkey;
+-- Production and preview have this key; a database rebuilt from these files alone does not.
+do $art$
+begin
+  if exists (select 1 from pg_constraint
+              where conrelid = 'plm.art_piece_attachment'::regclass
+                and conname = 'art_piece_attachment_art_piece_id_fkey') then
+    alter table plm.art_piece_attachment validate constraint art_piece_attachment_art_piece_id_fkey;
+  end if;
+end
+$art$;
 
 comment on column core.taxonomy_source_ref.first_seen_at is
   'When this source assertion was first recorded. Never moves forward and never null. Rows that predate issue #2355 were given created_at (#8165).';

@@ -25,7 +25,7 @@ DECLARE
   prop_right uuid;
   prop_other uuid;
   prop_name text;
-  item text;
+  item text := 'BBB8411BB';
   g uuid;
   ig uuid;
   size int;
@@ -92,13 +92,12 @@ BEGIN
   END IF;
 
   -- A file spelling a linked Property's name its own way does not rewrite the group.
-  SELECT p.licensor_id, p.id, p.name INTO lic, prop_right, prop_name
-  FROM core.property p JOIN core.licensor l ON l.id = p.licensor_id
-  WHERE l.code NOT IN ('DC', 'HP') ORDER BY p.id LIMIT 1;
-  IF prop_right IS NULL THEN
-    RAISE NOTICE 'SKIP: no Property here; the shared-name and ColdLion checks were not run.';
-    RETURN;
-  END IF;
+  prop_name := 'ZZ8411 Property';
+  INSERT INTO core.licensor (name, code, status) VALUES ('ZZ8411 Licensor', 'ZZ8411L', 'active') RETURNING id INTO lic;
+  INSERT INTO core.property (licensor_id, name, code, status)
+  VALUES (lic, prop_name, 'ZZ8411P', 'active') RETURNING id INTO prop_right;
+  INSERT INTO core.property (licensor_id, name, code, status)
+  VALUES (lic, 'ZZ8411 Other', 'ZZ8411O', 'active') RETURNING id INTO prop_other;
   UPDATE public.assets SET licensor_id = lic, licensor_name = 'other spelling', property_id = prop_right,
     property_name = 'other spelling' WHERE id IN (f1, f2, f3);
   PERFORM pg_temp.walk(base_cursor, 100, NULL);
@@ -110,23 +109,12 @@ BEGIN
   END IF;
 
   -- Where files disagree on Property, the file that agrees with ColdLion decides.
-  SELECT i.style_number, p.id, p.licensor_id INTO item, prop_right, lic
-  FROM api.plm_item_list i
-  JOIN core.licensor l ON l.code = i.licensor_code
-  JOIN core.property p ON p.licensor_id = l.id AND p.code = i.property_code
-  WHERE (i.mg05_code IS NULL OR i.mg05_code = i.licensor_code) AND l.code NOT IN ('DC', 'HP')
-    AND public.style_group_key_for_sku('contract/' || i.style_number || '/x.png') = i.style_number
-    AND NOT EXISTS (SELECT 1 FROM public.style_groups sg WHERE sg.sku = i.style_number)
-    AND EXISTS (SELECT 1 FROM core.property o WHERE o.licensor_id = l.id AND o.code IS DISTINCT FROM p.code)
-  LIMIT 1;
-  IF item IS NULL THEN
-    RAISE NOTICE 'SKIP: no usable ColdLion item here; the ColdLion check was not run.';
-    RETURN;
+  INSERT INTO plm.item (item_number, style_number, description, licensor_id, property_id, source_system, source_id, raw)
+  VALUES (item, item, 'contract item', lic, prop_right, 'coldlion', 'ZZCO|ZZ001|' || item,
+          jsonb_build_object('companyCode', 'ZZCO', 'divisionCode', 'ZZ001', 'itemNo', item, 'merchGroup05', 'ZZ8411L'));
+  IF NOT EXISTS (SELECT 1 FROM api.plm_item_list WHERE style_number = item AND licensor_code = 'ZZ8411L' AND property_code = 'ZZ8411P') THEN
+    RAISE EXCEPTION 'SETUP: the ColdLion item list does not show the contract item';
   END IF;
-  SELECT o.id INTO prop_other FROM core.property o JOIN core.property p ON p.id = prop_right
-   WHERE o.licensor_id = lic AND o.code IS DISTINCT FROM p.code
-     AND NOT EXISTS (SELECT 1 FROM api.plm_item_list i WHERE i.style_number = item AND i.property_code = o.code)
-   LIMIT 1;
   UPDATE public.assets SET sku = item, relative_path = 'contract/' || item || '/' || filename, style_group_id = NULL,
     licensor_id = lic, property_id = CASE WHEN id = f1 THEN prop_right ELSE prop_other END WHERE id IN (f1, f2, f3);
   PERFORM pg_temp.walk(base_cursor, 100, NULL);

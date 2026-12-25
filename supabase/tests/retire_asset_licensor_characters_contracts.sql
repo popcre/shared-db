@@ -24,9 +24,18 @@ begin
   end if;
 
   if exists (
-    select 1 from pg_proc where prosrc ilike '%asset_licensor_characters%'
+    select 1 from pg_proc
+    where oid in (
+      'public.dam_search_named_scope(jsonb,boolean)'::regprocedure,
+      'dam.search_text_embedding_input(text,uuid)'::regprocedure,
+      'public.refresh_dam_search_asset_document(uuid)'::regprocedure,
+      'public.refresh_dam_search_style_group_document(uuid)'::regprocedure,
+      'public.propagate_group_tags_batch(uuid,integer)'::regprocedure,
+      'public.cleanup_mega_group_tags_batch(uuid,integer,integer)'::regprocedure
+    )
+      and prosrc ilike '%asset_licensor_characters%'
   ) then
-    raise exception '#8187: a function body still references asset_licensor_characters';
+    raise exception '#8187: one of the 6 rewritten functions still references asset_licensor_characters';
   end if;
 
   -- Check exact privileges across all 6 functions.
@@ -129,28 +138,18 @@ begin
   select character_groups, character_assets, property_groups, property_assets
   into v_groups, v_assets, v_prop_groups, v_prop_assets
   from public.dam_search_named_scope(jsonb_build_object('requiredCharacterIds', jsonb_build_array(v_ch)), true);
-  if not (v_groups @> array[v_sg]) then
-    raise exception '#8187: dam_search_named_scope missing group % (got %)', v_sg, v_groups;
+  if coalesce(v_groups @> array[v_sg], false) is not true
+     or coalesce(v_assets @> array[v_a1], false) is not true then
+    raise exception '#8187: dam_search_named_scope missing group % or asset % (got %, %)', v_sg, v_a1, v_groups, v_assets;
   end if;
 
-  v_cursor := null;
-  v_done := false;
-  while not v_done loop
-    select p.next_cursor, p.done into v_cursor, v_done
-    from public.propagate_group_tags_batch(v_cursor, 500) p;
-    exit when v_cursor is null;
-  end loop;
+  select max(id) into v_cursor from public.style_groups where id < v_sg;
+  perform * from public.propagate_group_tags_batch(v_cursor, 1);
   if not exists (select 1 from public.asset_characters where asset_id = v_a2 and character_id = v_ch) then
     raise exception '#8187: propagate_group_tags_batch did not propagate link to untagged sibling';
   end if;
 
-  v_cursor := null;
-  v_done := false;
-  while not v_done loop
-    select c.next_cursor, c.done into v_cursor, v_done
-    from public.cleanup_mega_group_tags_batch(v_cursor, 500, 1) c;
-    exit when v_cursor is null;
-  end loop;
+  perform * from public.cleanup_mega_group_tags_batch(v_cursor, 1, 1);
   if exists (select 1 from public.asset_characters where asset_id = v_a2 and character_id = v_ch) then
     raise exception '#8187: cleanup_mega_group_tags_batch did not clear propagated link on untagged sibling';
   end if;

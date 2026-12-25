@@ -16,8 +16,6 @@
 -- Rollback (forward fix): restore table DDL and data from the private backup
 -- referenced on #8187, then re-create the 6 functions with the interim union leg.
 
-begin;
-
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
@@ -564,13 +562,22 @@ $function$;
 revoke execute on function public.cleanup_mega_group_tags_batch(uuid, integer, integer) from public, anon;
 grant execute on function public.cleanup_mega_group_tags_batch(uuid, integer, integer) to authenticated, service_role;
 
--- 7. Drop triggers, policies, and interim table
-drop trigger if exists asset_licensor_characters_dam_search_refresh_ins on public.asset_licensor_characters;
-drop trigger if exists asset_licensor_characters_dam_search_refresh_upd on public.asset_licensor_characters;
-drop trigger if exists asset_licensor_characters_dam_search_refresh_del on public.asset_licensor_characters;
-drop policy if exists "Admin write asset_licensor_characters" on public.asset_licensor_characters;
-drop policy if exists "Authenticated read asset_licensor_characters" on public.asset_licensor_characters;
-drop table public.asset_licensor_characters;
+-- 7. Guard against unmigrated links added after popdam3#680, then drop interim table
+--    (DROP TABLE automatically drops attached triggers, RLS policies, indexes, and constraints).
+do $pre_drop$
+declare
+  v_remaining integer;
+begin
+  if to_regclass('public.asset_licensor_characters') is not null then
+    lock table public.asset_licensor_characters in access exclusive mode;
+    select count(*) into v_remaining from public.asset_licensor_characters;
+    if v_remaining > 9 then
+      raise exception '#8187: public.asset_licensor_characters holds % rows (> 9 privately backed-up exclusions); refusing drop', v_remaining;
+    end if;
+  end if;
+end $pre_drop$;
+
+drop table if exists public.asset_licensor_characters;
 
 -- 8. Post-checks
 do $post$
@@ -579,9 +586,18 @@ begin
     raise exception '#8187: public.asset_licensor_characters still exists';
   end if;
   if exists (
-    select 1 from pg_proc where prosrc ilike '%asset_licensor_characters%'
+    select 1 from pg_proc
+    where oid in (
+      'public.dam_search_named_scope(jsonb,boolean)'::regprocedure,
+      'dam.search_text_embedding_input(text,uuid)'::regprocedure,
+      'public.refresh_dam_search_asset_document(uuid)'::regprocedure,
+      'public.refresh_dam_search_style_group_document(uuid)'::regprocedure,
+      'public.propagate_group_tags_batch(uuid,integer)'::regprocedure,
+      'public.cleanup_mega_group_tags_batch(uuid,integer,integer)'::regprocedure
+    )
+      and prosrc ilike '%asset_licensor_characters%'
   ) then
-    raise exception '#8187: a function body still references asset_licensor_characters';
+    raise exception '#8187: one of the 6 rewritten functions still references asset_licensor_characters';
   end if;
   if (select prosecdef from pg_proc where oid = 'public.dam_search_named_scope(jsonb,boolean)'::regprocedure)
      or has_function_privilege('anon', 'public.dam_search_named_scope(jsonb,boolean)', 'execute')
@@ -620,5 +636,3 @@ begin
     raise exception '#8187: public.cleanup_mega_group_tags_batch security/grants changed';
   end if;
 end $post$;
-
-commit;

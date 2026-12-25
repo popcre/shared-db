@@ -6,6 +6,9 @@ import {
   buildPolicyUpdate, verifiedPolicyUpdate, mergeWhenGreen, classifyVerificationError, runSync, syncApp, isSyncIssue,
 } from './designflow-contract-sync.mjs';
 
+// A forgotten stub must fail here, never reach the real repository.
+for (const name of Object.keys(process.env)) if (name.toUpperCase() === 'PATH') process.env[name] = '';
+
 const baseManifest = {
   schema_version: 1,
   repository: 'popcre/designflow-backend',
@@ -298,6 +301,7 @@ test('an invalid manifest is routed and does not stop the other applications (fi
     readProduction: async () => [{ production_catalog_proof: { production_project_ref: 'qsllyeztdwjgirsysgai', failures: [], checked_contracts: 0 } }],
     findOpenPR: () => null,
     findOpenIssue: () => null,
+    closeSyncIssues: () => {},
     openIssue: (title, body) => { calls.issues.push({ title, body }); return '7000'; },
     createContractPR: (repository, digest) => { calls.prs.push({ repository, digest }); return 7100; },
     mergeWhenGreen: (pr) => { calls.merges.push(pr); return 'queued'; },

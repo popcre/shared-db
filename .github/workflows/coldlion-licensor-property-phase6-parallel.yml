@@ -67,6 +67,7 @@ env:
 jobs:
   phase6:
     runs-on: ubuntu-latest
+    environment: preview
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 90
     steps:
@@ -107,11 +108,14 @@ jobs:
       - name: Resolve job + apply mode
         if: env.skip != 'true'
         id: plan
+        env:
+          INPUT_JOB: ${{ inputs.job }}
+          INPUT_APPLY: ${{ inputs.apply }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            JOB="${{ inputs.job }}"
-            APPLY="${{ inputs.apply }}"
+            JOB="$INPUT_JOB"
+            APPLY="$INPUT_APPLY"
           else
             # Exact match on github.event.schedule (the cron expression that fired).
             # NEVER use wall-clock date/hour — delayed runners must not pick the wrong lane.
@@ -171,8 +175,8 @@ jobs:
             echo "Missing secret SUPABASE_DB_PASSWORD_PREVIEW" >&2
             exit 1
           fi
-          supabase login --token "$SUPABASE_ACCESS_TOKEN"
-          supabase link --project-ref "$PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase login
+          supabase link --project-ref "$PREVIEW_PROJECT_REF"
           LINKED=$(cat supabase/.temp/project-ref)
           if [ "$LINKED" != "$PREVIEW_PROJECT_REF" ]; then
             echo "Linked project $LINKED is not preview $PREVIEW_PROJECT_REF" >&2

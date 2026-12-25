@@ -153,6 +153,7 @@ jobs:
       always() && github.repository == 'popcre/shared-db' && github.ref == 'refs/heads/main' &&
       (needs.observe.result == 'success' || needs.observe.result == 'failure')
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 15
     concurrency:
       group: designflow-contract-sync-${{ vars.LANE_EPOCH || '0' }}

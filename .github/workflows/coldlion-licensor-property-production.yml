@@ -144,9 +144,10 @@ jobs:
 
       - name: Refuse a workflow_dispatch that does not spell out the production ref
         if: github.event_name == 'workflow_dispatch'
+        env:
+          GIVEN: ${{ inputs.confirm_production }}
         run: |
           set -euo pipefail
-          GIVEN='${{ inputs.confirm_production }}'
           if [ "$GIVEN" != "${PRODUCTION_PROJECT_REF}" ]; then
             echo "::error::confirm_production must be exactly ${PRODUCTION_PROJECT_REF} (got '${GIVEN}'). Refusing a production run that was not explicitly confirmed." >&2
             exit 1
@@ -171,10 +172,12 @@ jobs:
       - name: Resolve the lane from the exact cron string (never wall-clock time)
         id: plan
         if: steps.enabled.outputs.enabled == 'true'
+        env:
+          INPUT_JOB: ${{ inputs.job }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            JOB="${{ inputs.job }}"
+            JOB="$INPUT_JOB"
           else
             # Keep in lockstep with tools/coldlion-production-schedule-map.mjs. A delayed
             # runner still resolves the lane it was scheduled for, because the decision
@@ -274,8 +277,8 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PRODUCTION }}
         run: |
           set -euo pipefail
-          supabase login --token "$SUPABASE_ACCESS_TOKEN"
-          supabase link --project-ref "$PRODUCTION_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase login
+          supabase link --project-ref "$PRODUCTION_PROJECT_REF"
           LINKED=$(cat supabase/.temp/project-ref)
           echo "Linked project: $LINKED"
           if [ "$LINKED" = "$PREVIEW_PROJECT_REF" ]; then
@@ -478,6 +481,7 @@ jobs:
     # spell the production ref out.
     if: github.event_name == 'workflow_dispatch' && inputs.job == 'preflight'
     runs-on: ubuntu-latest
+    environment: production
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     env:

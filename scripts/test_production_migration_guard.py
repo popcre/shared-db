@@ -2706,9 +2706,10 @@ class ApplyLaneTests(unittest.TestCase):
             self.assertIn(required, procedure)
         self.assertIn("workflow_dispatch", WORKFLOW_TEXT)
 
-    def test_issue_646_dry_run_is_off_the_production_environment(self) -> None:
+    def test_issue_646_dry_run_never_prompts_and_issue_8181_limits_its_login_to_main(self) -> None:
+        # The environment holds a branch limit only; a reviewer rule is what once prompted.
         job = _job("production-dry-run")
-        self.assertNotIn("environment: production", job)
+        self.assertIn("environment: production", job)
         self.assertIn("inputs.mode == 'dry-run'", job)
 
     def test_the_apply_job_is_ON_the_production_environment(self) -> None:

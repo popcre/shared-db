@@ -43,6 +43,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: {ref: "${{ inputs.main_sha }}", fetch-depth: 0}
+      - name: Refuse a commit that is not on main
+        # Inline, and before any file of that commit runs (#8181).
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main
+          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: {python-version: "3.12"}
       - name: Install the verified Supabase CLI
@@ -169,8 +175,8 @@ jobs:
       - name: Link only to preview
         run: |
           set -euo pipefail
-          supabase login --token "$SUPABASE_ACCESS_TOKEN"
-          supabase link --project-ref "$PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase login
+          supabase link --project-ref "$PREVIEW_PROJECT_REF"
           grep -F "$PREVIEW_PROJECT_REF" supabase/.temp/pooler-url
           ! grep -F "$PRODUCTION_PROJECT_REF_NEVER_WRITE_HERE" supabase/.temp/pooler-url
       - name: Exact proof with no write (statements-NULL orphan)

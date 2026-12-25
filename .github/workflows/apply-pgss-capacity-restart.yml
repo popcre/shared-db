@@ -28,6 +28,7 @@ concurrency:
 jobs:
   preview:
     runs-on: ubuntu-latest
+    environment: preview
     timeout-minutes: 15
     permissions:
       contents: write
@@ -82,6 +83,7 @@ jobs:
     needs: preview
     if: ${{ needs.preview.result == 'success' && inputs.mode == 'preview_and_production' }}
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 15
     permissions:
       contents: write

@@ -196,6 +196,7 @@ jobs:
       cancel-in-progress: true
     name: Migration ledger drift
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 10
     steps:
       # fetch-depth: 0 is REQUIRED. The script resolves origin/main to read the

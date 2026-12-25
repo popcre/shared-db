@@ -22,11 +22,18 @@ jobs:
   verify-only:
     if: ${{ inputs.mode != 'current-live-reverification' }}
     runs-on: ubuntu-latest
+    environment: production
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: {ref: "${{ inputs.main_sha }}", fetch-depth: 0}
+      - name: Refuse a commit that is not on main
+        # Inline, and before any file of that commit runs (#8181).
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main
+          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
@@ -78,8 +85,8 @@ jobs:
           ALLOWLIST: ${{ inputs.ordered_allowlist }}
         run: |
           set -euo pipefail
-          supabase login --token "$SUPABASE_ACCESS_TOKEN"
-          supabase link --project-ref qsllyeztdwjgirsysgai --password "$SUPABASE_DB_PASSWORD"
+          supabase login
+          supabase link --project-ref qsllyeztdwjgirsysgai
           supabase migration list --linked | tee "$RUNNER_TEMP/production-ledger-recovery.txt"
           python - <<'PY'
           import os, sys
@@ -132,10 +139,17 @@ jobs:
     name: Current live reverification
     if: ${{ inputs.mode == 'current-live-reverification' }}
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: {ref: "${{ inputs.main_sha }}", fetch-depth: 0}
+      - name: Refuse a commit that is not on main
+        # Inline, and before any file of that commit runs (#8181).
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main
+          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: {node-version: '24'}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0

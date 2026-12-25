@@ -311,7 +311,7 @@ jobs:
           done
           test "$access_ready" = true
           DFLOW_TRACKING_ACCESS_TEST_CONTAINER="$access_container" node --test scripts/proofs/shared-db-2873-observation.test.mjs scripts/proofs/dflow-tracking-access-exception.test.mjs
-          COLDLION_WRITER_TEST_CONTAINER="$container" node --test tools/coldlion-order-intake-identity-pg.test.mjs tools/coldlion-order-intake-prod-only-pg.test.mjs tools/coldlion-order-intake-distro-pg.test.mjs
+          COLDLION_WRITER_TEST_CONTAINER="$container" node --test tools/coldlion-order-intake-identity-pg.test.mjs tools/coldlion-order-intake-prod-only-pg.test.mjs tools/coldlion-order-intake-distro-pg.test.mjs tools/coldlion-item-slot-gate-pg.test.mjs
 
       - name: Test the exact Tracking catalogue against isolated PostgreSQL17
         if: steps.route.outputs.pure_prose != 'true'

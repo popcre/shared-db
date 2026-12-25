@@ -55,6 +55,7 @@ from (
   from pg_catalog.pg_stat_activity a
   join pg_catalog.pg_locks l on l.pid = a.pid and not l.granted
   where a.pid <> pg_catalog.pg_backend_pid() and a.usename = current_user and a.state = 'active'
+    and a.query_start >= '%s'::timestamptz
     and a.query !~* '\mconcurrently\M'
     and pg_catalog.md5(left(rtrim(regexp_replace(a.query, E'[ \\t\\r\\n\\f\\v]+', '', 'g'), ';'), 200)) in (%s)
   group by a.pid
@@ -63,9 +64,11 @@ from (
 """
 
 
-def watch_sql(statements: list[str], limit_ms: int) -> str:
-    # Hex digests and one integer: nothing from a migration reaches this text.
-    return WATCH_SQL % (",".join(f"'{mark}'" for mark in sorted({fingerprint(s) for s in statements})), int(limit_ms))
+def watch_sql(statements: list[str], limit_ms: int, since: str) -> str:
+    # The server's own clock, hex digests and one integer: nothing from a migration reaches this text.
+    if not re.fullmatch(r"infinity|[0-9][0-9 :.+-]+", since):
+        raise Refusal("the database clock is unreadable")
+    return WATCH_SQL % (since, ",".join(f"'{mark}'" for mark in sorted({fingerprint(s) for s in statements})), int(limit_ms))
 
 
 def applied(url: str, env: dict[str, str], versions: list[str]) -> set[str]:
@@ -103,11 +106,13 @@ def guarded_push(directory: Path, versions: list[str], url: str, env: dict[str, 
         statements += split_sql(raw)
         limit = max(limit, min(stated_lock_wait_ms(raw) or 0, LOCK_WAIT_MAX_MS))
     replay_is_safe = not any(COMMITS_BY_ITSELF.search(strip_comments(statement)) for statement in statements)
-    query = watch_sql(statements, limit) if statements else None
-    if query:
-        psql(url, env, query)  # Prove the watcher works before anything is written.
+    if statements:
+        # Prove the watcher works before anything is written. No statement began at infinity, so it cancels none.
+        psql(url, env, watch_sql(statements, limit, "infinity"))
         print(f"LOCK GUARD: a change that waits over {limit / 1000:g}s for a busy table gives way and is retried.", flush=True)
     for attempt, delay in enumerate((*LOCK_RETRY_DELAYS, None), start=1):
+        # A statement that began before this attempt belongs to another session.
+        query = watch_sql(statements, limit, psql(url, env, "select pg_catalog.clock_timestamp()::text;").strip()) if statements else None
         process, lines, reader = run_push(command, directory)
         gave_way = False
         while process.poll() is None:

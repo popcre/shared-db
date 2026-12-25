@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assess, readBackups, report, MARKER, TITLE } from './check-backup-freshness.mjs';
+import { assess, readBackups, report, restorePoint, MARKER, TITLE } from './check-backup-freshness.mjs';
 
 const now = new Date('2026-12-25T01:03:00Z');
 const unix = minutesAgo => Math.floor(now / 1000) - minutesAgo * 60;
@@ -56,4 +56,25 @@ test('the daily job proves the check first and writes nothing but issues', () =>
   assert.match(job, /permissions:\n      contents: read\n      issues: write\n    concurrency/);
   const cron = /github\.event\.schedule == '([^']+)'/.exec(job)[1];
   assert.equal(workflow.split(`- cron: '${cron}'`).length, 2);
+});
+
+test('the restore point names the last applied migration, never one that is only local', () => {
+  const ledger = '   Local          | Remote         | Time (UTC)\n  ----------------|----------------|----\n'
+    + '   20261226164909 | 20261226164909 | 2026\n   20261226164908 | 20261226164908 | 2026\n   20261226165400 |                | 2026\n';
+  const point = restorePoint(assess(reply(), now), ledger, now);
+  assert.deepEqual([point.ledgerHead, point.gapMinutes, point.problems], ['20261226164909', 2, []]);
+  assert.match(point.recordedAt, /8:03 PM EST/);
+  const blind = restorePoint(assess(null, now), '', now);
+  assert.deepEqual([blind.ledgerHead, blind.newestRestorable, blind.gapMinutes], ['unreadable', 'unreadable', 'unreadable']);
+});
+
+test('the production apply records the restore point first, saves it, and is never stopped by it', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/shared-supabase-migrations.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const job = workflow.slice(workflow.indexOf('\n    name: Production apply (automatic evidence gates)\n'));
+  const at = text => { const i = job.indexOf(text); assert.ok(i >= 0, text); return i; };
+  const step = at('- name: Record the restore point before the apply');
+  assert.ok(at('production-ledger-before.txt"\n') < step);
+  assert.ok(step < at('- name: Fresh dry-run, then apply'));
+  assert.match(job.slice(step, step + 200), /continue-on-error: true\n        timeout-minutes: 2\n/);
+  assert.ok(job.indexOf('runner.temp }}/production-restore-point.json', at('- name: Save apply evidence')) > 0);
 });

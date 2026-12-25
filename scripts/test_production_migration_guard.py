@@ -2706,9 +2706,10 @@ class ApplyLaneTests(unittest.TestCase):
             self.assertIn(required, procedure)
         self.assertIn("workflow_dispatch", WORKFLOW_TEXT)
 
-    def test_issue_646_dry_run_is_off_the_production_environment(self) -> None:
+    def test_issue_646_dry_run_never_prompts_and_issue_8181_limits_its_login_to_main(self) -> None:
+        # The environment holds a branch limit only; a reviewer rule is what once prompted.
         job = _job("production-dry-run")
-        self.assertNotIn("environment: production", job)
+        self.assertIn("environment: production", job)
         self.assertIn("inputs.mode == 'dry-run'", job)
 
     def test_the_apply_job_is_ON_the_production_environment(self) -> None:
@@ -2800,8 +2801,10 @@ class ApplyLaneTests(unittest.TestCase):
         ][-1]
         verify = [i for i, c in enumerate(commands) if "verify-dry-run" in c][-1]
         push = [
-            i for i, c in enumerate(commands) if "db push" in c and "--dry-run" not in c
+            i for i, c in enumerate(commands) if "scripts/lock_guarded_push.py" in c
         ][-1]
+        # The guard is the only thing that may push, so no other push can hide here.
+        self.assertFalse([c for c in commands if "db push" in c and "--dry-run" not in c])
         self.assertLess(bounded, dry)
         self.assertLess(dry, verify)
         self.assertLess(verify, push)

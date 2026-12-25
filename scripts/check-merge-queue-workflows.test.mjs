@@ -303,7 +303,7 @@ test('SQL migration guards fetch the base ref explicitly on merge_group (#3280 g
   const fetchStep = /- name: Fetch the base branch ref explicitly on merge queue runs\n {8}if: github\.event_name == 'merge_group'\n {8}run: git fetch --no-tags origin main/
   assert.match(validate, fetchStep, 'the validate job does not fetch origin/main explicitly on merge_group')
   // The fetch is worthless unless it runs BEFORE every origin/main consumer.
-  for (const consumer of ['run: bash scripts/check-sql.sh', 'check-production-verification-sidecars.mjs --base', 'check-applied-migration-edit.mjs --base']) {
+  for (const consumer of ['run: bash scripts/check-sql.sh', 'check-production-verification-sidecars.mjs --base', 'applied-migration-verdict.mjs --require --base']) {
     assert.ok(validate.includes(consumer), `the validate job no longer contains expected base consumer "${consumer}"`)
     assert.ok(
       validate.search(fetchStep) < validate.indexOf(consumer),

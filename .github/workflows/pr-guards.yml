@@ -5,15 +5,10 @@
 # spending shared runner capacity and GITHUB_TOKEN budget. The guards below
 # were separate files with identical shape; they are now jobs here.
 #
-# REQUIRED CONTEXTS ARE UNCHANGED. A job inside a workflow reports its plain
-# job `name:` as its check-run context, so every required context emitted
-# here ("Agent work contract", "Cancelled work guard", "Domain ownership",
-# "Handoff contract", "Intake pointer guard", "Destructive SQL outside
-# migrations", "Destructive SQL outside migrations",
-# "Orchestrator marker guard") is byte-identical to before. Jobs are
-# moved in directly, never called through `workflow_call`, because a reusable
-# workflow call prefixes the context ("caller / callee") and would break every
-# required check.
+# REQUIRED CONTEXT. Only "Destructive SQL outside migrations" may block a merge
+# here. A job reports its plain `name:` as its check name, so keep jobs in this
+# file: a `workflow_call` prefixes the name ("caller / callee") and the required
+# check would never report.
 #
 # PER-JOB EVENTS. The workflow triggers on the union of the moved workflows'
 # events; each job's `if:` keeps exactly the events its old workflow ran on,
@@ -27,7 +22,7 @@
 # the scheduled alarm half of marker-guard.yml,
 # historical-item-mg-reclassification-tests.yml (its truth-audit identity is
 # pinned by the immutable 2026-08-28 cutover record), path-filtered advisory
-# workflows, and the pull_request_target documents route.
+# workflows.
 #
 # SHARED CONTENTION POINT. Every guard edit now touches this one file and one
 # concurrency group. Adding a repo-wide guard means adding a job HERE (not a new
@@ -110,11 +105,11 @@ jobs:
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -148,8 +143,8 @@ jobs:
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Enforce DB Data Admin domain ownership
@@ -194,11 +189,11 @@ jobs:
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -280,9 +275,9 @@ jobs:
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -315,10 +310,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Prove the guard can fail
@@ -329,7 +324,7 @@ jobs:
       - name: Mint read-only API token (pop-ai-watchers app)
         id: read_token
         continue-on-error: true
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.POP_AI_WATCHERS_APP_ID }}
           private-key: ${{ secrets.POP_AI_WATCHERS_PRIVATE_KEY }}
@@ -359,10 +354,9 @@ jobs:
           fi
           node scripts/check-destructive-analysis.mjs --diff-base "${BASE_SHA}"
 
-  # The Cross-PR object collision job and the Queue-sensitive checks (aggregate)
-  # job were retired (popcre/ai-devops#2172 step 1.6; owner ruling 2026-10-30):
-  # they were retired-process detectors, not production-data or secret-leak
-  # guards. Claim/lane code and its suites remain owned by popcre/shared-db#5228.
+  # The Cross-PR object collision job was retired (popcre/ai-devops#2172 step 1.6;
+  # owner ruling 2026-10-30): it detected a retired process, not a risk to
+  # production data. Claim/lane code and its suites remain owned by popcre/shared-db#5228.
   # The Orchestrator marker guard was retired with the coordinator role (#3874).
   # ---- moved from .github/workflows/queue-sensitive-aggregate.yml (#3746) ----
   # Stable aggregate context for queue-sensitive required checks (issue #2729, ai-devops#401 Step 7).
@@ -382,8 +376,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Require every queue-sensitive assertion exactly once
@@ -453,11 +447,11 @@ jobs:
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -670,9 +664,9 @@ jobs:
     runs-on: ${{ fromJSON(needs.route.outputs.runs_on || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -687,9 +681,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -701,7 +695,10 @@ jobs:
       - name: Refuse an action that is not pinned to an exact commit
         run: node scripts/check-action-pins.mjs
 
+      - name: Keep production logins with code from main
+        run: node scripts/check-production-logins.mjs
+
       - name: Prove the guards' decision logic offline
         run: |
           set -euo pipefail
-          node --test scripts/check-workflow-yaml.test.mjs scripts/check-action-pins.test.mjs scripts/db-flow/lane-watchdog.test.mjs
+          node --test scripts/check-workflow-yaml.test.mjs scripts/check-action-pins.test.mjs scripts/check-production-logins.test.mjs scripts/application-check-alarm.test.mjs scripts/run-alarms.test.mjs scripts/db-flow/lane-watchdog.test.mjs

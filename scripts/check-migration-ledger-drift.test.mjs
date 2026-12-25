@@ -9,9 +9,11 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { validateDriftResult } from './report-ledger-drift-status.mjs'
 
 import {
   Unknown,
+  PROJECT_REFS,
   assessDrift,
   computeDrift,
   formatReport,
@@ -393,6 +395,9 @@ test('the drift checker passes the target through, so scope is decided per datab
     io: {
       mainMigrationFiles: async () => [`supabase/migrations/${IN_SCOPE}_x.sql`],
       fetchAppliedVersions: async () => ['20260810180000'],
+      previewProjectRef: () => PROJECT_REFS.preview,
+      mergedAt: () => 0,
+      now: () => 25 * 3600_000,
       guardClassifications: async (versions, _applied, target) => {
         seen.push(target)
         return Object.fromEntries(versions.map((v) => [v, scopedClassifications()[IN_SCOPE]]))
@@ -408,4 +413,41 @@ test('a foreign-target classification with no reason is still REFUSED', () => {
     () => validatePendingClassifications([FOREIGN], { [FOREIGN]: { kind: 'foreign-target', reason: '   ' } }),
     /unknown or reasonless classification/,
   )
+})
+
+// --- preview, read every day (#8189) ----------------------------------------
+
+const [OLD, NEW, STRAY] = ['20260101000001', '20260101000002', '20260101000003']
+const preview = ({ ref = PROJECT_REFS.preview, applied = [OLD], ages = {} } = {}) => runDriftCheck({
+  target: 'preview',
+  io: {
+    mainMigrationFiles: async () => [OLD, NEW].map((v) => `supabase/migrations/${v}_x.sql`),
+    fetchAppliedVersions: async () => applied,
+    previewProjectRef: () => ref,
+    now: () => 100 * 3600_000,
+    mergedAt: (file) => (100 - ages[file.split('/').pop().slice(0, 14)]) * 3600_000,
+    guardClassifications: async (versions) => Object.fromEntries(versions.map((v) => [v, { kind: 'genuinely-pending', reason: 'waiting' }])),
+  },
+})
+
+test('preview: a change merged less than a day ago is on its way; an older one is drift', async () => {
+  const fresh = await preview({ ages: { [NEW]: 23 } })
+  assert.equal(fresh.drift.driftFound, false)
+  assert.equal(fresh.pendingClassifications[NEW].kind, 'on-its-way')
+  validateDriftResult(fresh)
+  const stale = await preview({ ages: { [NEW]: 25 } })
+  assert.deepEqual(stale.drift.actionableMergedNotApplied, [NEW])
+})
+
+test('preview: every ledger row without a file on main is drift', async () => {
+  const result = await preview({ applied: [OLD, NEW, STRAY] })
+  assert.deepEqual(result.drift.appliedNotMerged, [STRAY])
+  assert.equal(result.drift.driftFound, true)
+})
+
+test('preview: a missing, old or production address is UNKNOWN, never a clean read', async () => {
+  for (const ref of ['', null, 'rjyboqwcdzcocqgmsyel', PROJECT_REFS.production]) {
+    await assert.rejects(preview({ ref }), Unknown)
+  }
+  await assert.rejects(preview({ applied: [] }), Unknown)
 })

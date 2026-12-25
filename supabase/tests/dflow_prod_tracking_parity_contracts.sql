@@ -844,8 +844,9 @@ from rel r join pg_attribute a on a.attrelid = r.oid and a.attnum > 0 and not a.
 left join pg_attrdef d on d.adrelid = r.oid and d.adnum = a.attnum
 where r.relkind in ('r', 'v')
 union all
+-- Existing rows were checked on dflow_prod only (#8165), so NOT VALID is not a difference.
 select r.s, 'constraint', r.relname || '.' || co.conname,
-       pg_get_constraintdef(co.oid) || ' cmt=' || coalesce(obj_description(co.oid, 'pg_constraint'), '-')
+       regexp_replace(pg_get_constraintdef(co.oid), ' NOT VALID$', '') || ' cmt=' || coalesce(obj_description(co.oid, 'pg_constraint'), '-')
 from rel r join pg_constraint co on co.conrelid = r.oid and co.contype <> 'n'
 union all
 select r.s, 'index', r.relname || '.' || i.relname,

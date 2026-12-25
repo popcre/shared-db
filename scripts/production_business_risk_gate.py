@@ -784,6 +784,9 @@ PREVIEW_PRODUCER_PATHS = (
     # immediately before the bounded write. Unpinned, its verdict could come
     # from an edited copy.
     "scripts/large_table_preflight.py",
+    # The exact Supabase CLI, psql and Python driver the preview job runs (#8182).
+    "scripts/install_database_tools.py",
+    "config/database-driver-requirements.txt",
     # Runs FIRST in the preview job, to acquire the lane, before any evidence
     # byte exists. Unpinned, it was a complete forgery path.
     "scripts/manage-migration-coordination.mjs",

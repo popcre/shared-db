@@ -178,9 +178,9 @@ class SelectionTests(unittest.TestCase):
         # selector's own wait; CI runs never hold the lane.
         self.assertIn("github.event.workflow_run.event != 'workflow_dispatch' && '-ci-noise' || ''",text)
         self.assertIn('id: lane_guard',text)
-        self.assertLess(text.index('id: lane_guard'),text.index('uses: actions/checkout@v4'))
+        self.assertLess(text.index('id: lane_guard'),text.index('uses: actions/checkout@'))
         self.assertIn('--event workflow_dispatch',text)
-        self.assertIn('- id: checkout\n        uses: actions/checkout@v4',text)
+        self.assertRegex(text,r'- id: checkout\n        uses: actions/checkout@[0-9a-f]{40} ')
         selector_block=text[text.index('- name: Start the next automatic promotion'):text.index('- name: Save the selector PR cache')]
         self.assertIn('id: selector',selector_block)
         self.assertIn("if: steps.lane_guard.outputs.skipped != 'true'",selector_block)

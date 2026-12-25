@@ -75,6 +75,23 @@ begin
   exception when check_violation then null;
   end;
 
+  -- a named agent must exist and be able to take the kind
+  begin
+    perform public.enqueue_agent_request('SCAN', '{}', null, gen_random_uuid());
+    raise exception 'a request for an agent that does not exist was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.enqueue_agent_request('SCAN', '{}', null, v_windows);
+    raise exception 'a bridge-only request for a Windows agent was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.enqueue_agent_request('PDF_TEXT_SAMPLE', '{}', 'bridge', v_windows);
+    raise exception 'a request for a bridge that names a Windows agent was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+
   -- claim is limited to the agent type
   select e.request_id into v_a from public.enqueue_agent_request('PATH_TEST', '{"n":1}') e;
   if exists (select 1 from public.claim_agent_requests(v_windows, array['PATH_TEST'])) then
@@ -160,6 +177,26 @@ begin
     raise exception 'finished work was thrown away although nobody else had taken the request';
   end if;
 
+  -- a late message from an earlier try of the same agent changes nothing
+  select e.request_id into v_a from public.enqueue_agent_request('PATH_TEST') e;
+  perform public.claim_agent_requests(v_bridge, array['PATH_TEST']);
+  update public.agent_requests set lease_ends_at = clock_timestamp() - interval '1 second' where id = v_a;
+  select c.tries into v_n from public.claim_agent_requests(v_bridge, array['PATH_TEST']) c;
+  if v_n is distinct from 2 then raise exception 'the same agent did not get its second try'; end if;
+  if public.renew_agent_request(v_a, v_bridge, '{"late":true}', 1)
+     or public.finish_agent_request(v_a, v_bridge, 'done', '{"late":true}', null, 1) <> 'refused' then
+    raise exception 'a late message from an earlier try was accepted';
+  end if;
+  select * into v_row from public.agent_requests where id = v_a;
+  if v_row.status <> 'taken' or v_row.progress is not null or v_row.result is not null then
+    raise exception 'a late message from an earlier try changed the request';
+  end if;
+  if not public.renew_agent_request(v_a, v_bridge, '{}', 2)
+     or public.finish_agent_request(v_a, v_bridge, 'done', '{}', null, 2) <> 'finished'
+     or public.finish_agent_request(v_a, v_bridge, 'done', '{}', null, 2) <> 'already' then
+    raise exception 'the current try could not renew and finish';
+  end if;
+
   -- request fails after its try limit
   select e.request_id into v_a from public.enqueue_agent_request('DIR_BROWSE') e;
   for v_try in 1..3 loop
@@ -223,6 +260,11 @@ begin
   if v_got is distinct from v_b then raise exception 'the bridge took a sample that did not name it'; end if;
   select c.request_id into v_got from public.claim_agent_requests(v_windows, array['PDF_TEXT_SAMPLE']) c;
   if v_got is distinct from v_a then raise exception 'the Windows agent did not get the open sample'; end if;
+  -- Naming one agent also names its type.
+  select e.request_id into v_a from public.enqueue_agent_request('PDF_TEXT_SAMPLE', '{}', null, v_bridge2) e;
+  select c.request_id into v_got
+    from public.claim_agent_requests(v_bridge2, array['PDF_TEXT_SAMPLE'], array['PDF_TEXT_SAMPLE']) c;
+  if v_got is distinct from v_a then raise exception 'the named bridge could not take its sample'; end if;
 end $$;
 
 -- The service role can really use it, and a signed-in user cannot read a row.

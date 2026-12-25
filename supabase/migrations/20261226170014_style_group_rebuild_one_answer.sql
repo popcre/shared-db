@@ -2,9 +2,12 @@
 -- popcre/shared-db#8411. The nightly rebuild wrote each group once per batch that held one
 -- of its files, with that batch's file details, so groups whose files disagree were
 -- rewritten about 4.5 times a night and marked themselves changed for the next night.
---   1. A group's details now come from all of its live files. For Licensor and Property a
---      file that agrees with ColdLion comes first; then, and for every other detail, the
---      last file by id. Files named for another style are excluded as before.
+--   1. A group's details now come from all of its live files. Where files disagree,
+--      ColdLion decides, detail by detail: Licensor with Property, division, each
+--      merchandise group. Its size code is a placeholder and is not used. Where it does not, a group keeps the code, folder and
+--      product category it shows now while a file still has it, else takes the first
+--      file's; Licensor and Property take the last file's. A group's code that ColdLion
+--      confirms is never replaced. Files named for another style are excluded as before.
 --   2. The no-change guard ignores names and codes that the shared-name trigger owns.
 --   3. The two-argument version calls the three-argument one, so both follow one rule.
 -- Signatures, returned columns, settings and grants are unchanged.
@@ -141,32 +144,126 @@ BEGIN
        OR (NOT EXISTS (SELECT 1 FROM public.style_groups sg WHERE sg.sku = gf.sku)
            AND NOT EXISTS (SELECT 1 FROM group_files own WHERE own.sku = gf.sku AND NOT own.is_stray))
   ),
-  -- ColdLion decides item facts, so it is asked only where the files disagree.
-  -- Items whose own Licensor and Property codes contradict each other are left out:
-  -- either code can be the wrong one (u2giants/popdam3#2175).
-  coldlion_answers AS MATERIALIZED (
-    SELECT i.style_number, i.licensor_code, i.property_code
+  -- Division, merchandise group and size codes are judged one by one: a file can be
+  -- right about one and wrong about another. A code always brings its own name.
+  file_details AS (
+    SELECT df.sku, df.id, d.kind, d.code, d.name
+    FROM deciding_files df
+    CROSS JOIN LATERAL (VALUES
+      ('division', df.division_code, df.division_name),
+      ('mg01', df.mg01_code, df.mg01_name),
+      ('mg02', df.mg02_code, df.mg02_name),
+      ('mg03', df.mg03_code, df.mg03_name),
+      ('size', df.size_code, df.size_name)
+    ) d(kind, code, name)
+    WHERE d.code IS NOT NULL
+  ),
+  group_details AS (
+    SELECT sg.sku, d.kind, d.code, d.name
+    FROM public.style_groups sg
+    CROSS JOIN LATERAL (VALUES
+      ('division', sg.division_code, sg.division_name),
+      ('mg01', sg.mg01_code, sg.mg01_name),
+      ('mg02', sg.mg02_code, sg.mg02_name),
+      ('mg03', sg.mg03_code, sg.mg03_name),
+      ('size', sg.size_code, sg.size_name)
+    ) d(kind, code, name)
+    WHERE sg.sku IN (SELECT df.sku FROM deciding_files df) AND d.code IS NOT NULL
+  ),
+  -- ColdLion decides item facts, so it is asked only where the files disagree
+  -- with each other or with the group. Its size code is left out: it is the
+  -- placeholder NS on every item (docs/coldlion-issue3-verification-20260828.md).
+  coldlion_items AS MATERIALIZED (
+    SELECT i.style_number, i.licensor_code, i.property_code, i.mg05_code,
+           i.division_code, i.mg01_code, i.mg02_code, i.mg03_code
     FROM api.plm_item_list i
     WHERE i.style_number = ANY (ARRAY(
         SELECT df.sku FROM deciding_files df GROUP BY df.sku
-        HAVING count(DISTINCT df.licensor_id) > 1 OR count(DISTINCT df.property_id) > 1))
-      AND i.property_code IS NOT NULL
-      AND (i.mg05_code IS NULL OR i.mg05_code = i.licensor_code)
+        HAVING count(DISTINCT df.licensor_id) > 1 OR count(DISTINCT df.property_id) > 1
+        UNION
+        SELECT v.sku FROM (
+          SELECT fd.sku, fd.kind, fd.code FROM file_details fd
+          UNION
+          SELECT gd.sku, gd.kind, gd.code FROM group_details gd
+        ) v WHERE v.kind <> 'size' GROUP BY v.sku, v.kind HAVING count(*) > 1))
+  ),
+  -- Items whose own Licensor and Property codes contradict each other are left out:
+  -- either code can be the wrong one (u2giants/popdam3#2175).
+  coldlion_answers AS (
+    SELECT DISTINCT i.style_number AS sku, l.id AS licensor_id, p.id AS property_id
+    FROM coldlion_items i
+    JOIN core.licensor l ON l.code = i.licensor_code
+    JOIN core.property p ON p.licensor_id = l.id AND p.code = i.property_code
+    WHERE i.mg05_code IS NULL OR i.mg05_code = i.licensor_code
+  ),
+  coldlion_details AS (
+    SELECT i.style_number AS sku, d.kind, array_agg(DISTINCT d.code) AS codes
+    FROM coldlion_items i
+    CROSS JOIN LATERAL (VALUES
+      ('division', i.division_code),
+      ('mg01', i.mg01_code),
+      ('mg02', i.mg02_code),
+      ('mg03', i.mg03_code)
+    ) d(kind, code)
+    WHERE d.code IS NOT NULL
+    GROUP BY i.style_number, d.kind
+  ),
+  -- 1. The code ColdLion has, when it has exactly one. 2. The code the group shows
+  -- now. 3. The first file with a code; batches walk upwards by id, so a new group
+  -- gets the same answer however its files are split. A group's own code counts only
+  -- while a file has it or ColdLion confirms it.
+  detail_codes AS (
+    SELECT DISTINCT ON (c.sku, c.kind) c.sku, c.kind, c.code
+    FROM (
+      SELECT fd.sku, fd.kind, fd.code, fd.id FROM file_details fd
+      UNION ALL
+      SELECT gd.sku, gd.kind, gd.code, NULL::uuid
+      FROM group_details gd
+      JOIN coldlion_details cd ON cd.sku = gd.sku AND cd.kind = gd.kind AND gd.code = ANY (cd.codes)
+    ) c
+    LEFT JOIN coldlion_details cd ON cd.sku = c.sku AND cd.kind = c.kind
+    LEFT JOIN group_details gd ON gd.sku = c.sku AND gd.kind = c.kind
+    ORDER BY c.sku, c.kind,
+      COALESCE(cardinality(cd.codes) = 1 AND c.code = cd.codes[1], false) DESC,
+      COALESCE(c.code = gd.code, false) DESC,
+      c.id
+  ),
+  detail_pairs AS (
+    SELECT DISTINCT ON (dc.sku, dc.kind) dc.sku, dc.kind, dc.code,
+      COALESCE(fd.name, CASE WHEN gd.code = dc.code THEN gd.name END) AS name
+    FROM detail_codes dc
+    LEFT JOIN file_details fd
+      ON fd.sku = dc.sku AND fd.kind = dc.kind AND fd.code = dc.code AND fd.name IS NOT NULL
+    LEFT JOIN group_details gd ON gd.sku = dc.sku AND gd.kind = dc.kind
+    ORDER BY dc.sku, dc.kind, COALESCE(gd.code = dc.code AND fd.name = gd.name, false) DESC, fd.id
+  ),
+  sku_details AS (
+    SELECT sku,
+      max(code) FILTER (WHERE kind = 'division') AS division_code, max(name) FILTER (WHERE kind = 'division') AS division_name,
+      max(code) FILTER (WHERE kind = 'mg01') AS mg01_code, max(name) FILTER (WHERE kind = 'mg01') AS mg01_name,
+      max(code) FILTER (WHERE kind = 'mg02') AS mg02_code, max(name) FILTER (WHERE kind = 'mg02') AS mg02_name,
+      max(code) FILTER (WHERE kind = 'mg03') AS mg03_code, max(name) FILTER (WHERE kind = 'mg03') AS mg03_name,
+      max(code) FILTER (WHERE kind = 'size') AS size_code, max(name) FILTER (WHERE kind = 'size') AS size_name
+    FROM detail_pairs
+    GROUP BY sku
   ),
   ranked_files AS (
-    SELECT df.*, EXISTS (
-        SELECT 1 FROM coldlion_answers ca
-        JOIN core.property p ON p.code = ca.property_code AND p.id = df.property_id
-        JOIN core.licensor l ON l.id = p.licensor_id AND l.code = ca.licensor_code
-        WHERE ca.style_number = df.sku AND l.id = df.licensor_id
-      ) AS agrees_with_coldlion
+    SELECT df.*, sg.folder_path AS group_folder_path, sg.product_category AS group_product_category,
+      ca.sku IS NOT NULL AS agrees_with_coldlion,
+      array_to_string((string_to_array(df.relative_path, '/'))[
+        1:array_position(string_to_array(df.relative_path, '/'), df.sku)], '/') AS file_folder_path
     FROM deciding_files df
+    LEFT JOIN public.style_groups sg ON sg.sku = df.sku
+    LEFT JOIN coldlion_answers ca
+      ON ca.sku = df.sku AND ca.licensor_id = df.licensor_id AND ca.property_id = df.property_id
   ),
-  -- For each detail the first file in this order that has a value decides. The order
-  -- never depends on the batch, so every batch and every night gives the same answer.
+  -- Licensor and Property: the file that agrees with ColdLion, else the last file.
+  -- Folder and product category: what the group shows now while a file still has it,
+  -- else the first file. No answer depends on how the batches fall.
   sku_representatives AS (
     SELECT sku,
-      (array_agg(relative_path ORDER BY id DESC))[1] AS relative_path,
+      (array_agg(file_folder_path ORDER BY COALESCE(file_folder_path = group_folder_path, false) DESC, id)
+        FILTER (WHERE file_folder_path IS NOT NULL))[1] AS folder_path,
       (array_agg(is_licensed ORDER BY agrees_with_coldlion DESC, id DESC) FILTER (WHERE is_licensed IS NOT NULL))[1] AS is_licensed,
       (array_agg(licensor_id ORDER BY agrees_with_coldlion DESC, id DESC) FILTER (WHERE licensor_id IS NOT NULL))[1] AS licensor_id,
       (array_agg(licensor_code ORDER BY agrees_with_coldlion DESC, id DESC) FILTER (WHERE licensor_code IS NOT NULL))[1] AS licensor_code,
@@ -174,32 +271,20 @@ BEGIN
       (array_agg(property_id ORDER BY agrees_with_coldlion DESC, id DESC) FILTER (WHERE property_id IS NOT NULL))[1] AS property_id,
       (array_agg(property_code ORDER BY agrees_with_coldlion DESC, id DESC) FILTER (WHERE property_code IS NOT NULL))[1] AS property_code,
       (array_agg(property_name ORDER BY agrees_with_coldlion DESC, id DESC) FILTER (WHERE property_name IS NOT NULL))[1] AS property_name,
-      (array_agg(product_category ORDER BY id DESC) FILTER (WHERE product_category IS NOT NULL))[1] AS product_category,
-      (array_agg(division_code ORDER BY id DESC) FILTER (WHERE division_code IS NOT NULL))[1] AS division_code,
-      (array_agg(division_name ORDER BY id DESC) FILTER (WHERE division_name IS NOT NULL))[1] AS division_name,
-      (array_agg(mg01_code ORDER BY id DESC) FILTER (WHERE mg01_code IS NOT NULL))[1] AS mg01_code,
-      (array_agg(mg01_name ORDER BY id DESC) FILTER (WHERE mg01_name IS NOT NULL))[1] AS mg01_name,
-      (array_agg(mg02_code ORDER BY id DESC) FILTER (WHERE mg02_code IS NOT NULL))[1] AS mg02_code,
-      (array_agg(mg02_name ORDER BY id DESC) FILTER (WHERE mg02_name IS NOT NULL))[1] AS mg02_name,
-      (array_agg(mg03_code ORDER BY id DESC) FILTER (WHERE mg03_code IS NOT NULL))[1] AS mg03_code,
-      (array_agg(mg03_name ORDER BY id DESC) FILTER (WHERE mg03_name IS NOT NULL))[1] AS mg03_name,
-      (array_agg(size_code ORDER BY id DESC) FILTER (WHERE size_code IS NOT NULL))[1] AS size_code,
-      (array_agg(size_name ORDER BY id DESC) FILTER (WHERE size_name IS NOT NULL))[1] AS size_name
+      (array_agg(product_category ORDER BY COALESCE(product_category = group_product_category, false) DESC, id)
+        FILTER (WHERE product_category IS NOT NULL))[1] AS product_category
     FROM ranked_files
     GROUP BY sku
   ),
   sku_with_folder AS (
     SELECT sr.*,
-      (
-        SELECT string_agg(seg, '/' ORDER BY ord)
-        FROM unnest(string_to_array(sr.relative_path, '/')) WITH ORDINALITY AS t(seg, ord)
-        WHERE ord <= (
-          SELECT min(t2.ord)
-          FROM unnest(string_to_array(sr.relative_path, '/')) WITH ORDINALITY AS t2(seg, ord)
-          WHERE t2.seg = sr.sku
-        )
-      ) AS folder_path
+      sd.division_code, sd.division_name,
+      sd.mg01_code, sd.mg01_name,
+      sd.mg02_code, sd.mg02_name,
+      sd.mg03_code, sd.mg03_name,
+      sd.size_code, sd.size_name
     FROM sku_representatives sr
+    LEFT JOIN sku_details sd ON sd.sku = sr.sku
   ),
   upserted_groups AS (
     INSERT INTO public.style_groups (
@@ -225,15 +310,15 @@ BEGIN
       property_name = COALESCE(EXCLUDED.property_name, style_groups.property_name),
       product_category = COALESCE(EXCLUDED.product_category, style_groups.product_category),
       division_code = COALESCE(EXCLUDED.division_code, style_groups.division_code),
-      division_name = COALESCE(EXCLUDED.division_name, style_groups.division_name),
+      division_name = CASE WHEN EXCLUDED.division_code IS NULL THEN style_groups.division_name ELSE EXCLUDED.division_name END,
       mg01_code = COALESCE(EXCLUDED.mg01_code, style_groups.mg01_code),
-      mg01_name = COALESCE(EXCLUDED.mg01_name, style_groups.mg01_name),
+      mg01_name = CASE WHEN EXCLUDED.mg01_code IS NULL THEN style_groups.mg01_name ELSE EXCLUDED.mg01_name END,
       mg02_code = COALESCE(EXCLUDED.mg02_code, style_groups.mg02_code),
-      mg02_name = COALESCE(EXCLUDED.mg02_name, style_groups.mg02_name),
+      mg02_name = CASE WHEN EXCLUDED.mg02_code IS NULL THEN style_groups.mg02_name ELSE EXCLUDED.mg02_name END,
       mg03_code = COALESCE(EXCLUDED.mg03_code, style_groups.mg03_code),
-      mg03_name = COALESCE(EXCLUDED.mg03_name, style_groups.mg03_name),
+      mg03_name = CASE WHEN EXCLUDED.mg03_code IS NULL THEN style_groups.mg03_name ELSE EXCLUDED.mg03_name END,
       size_code = COALESCE(EXCLUDED.size_code, style_groups.size_code),
-      size_name = COALESCE(EXCLUDED.size_name, style_groups.size_name),
+      size_name = CASE WHEN EXCLUDED.size_code IS NULL THEN style_groups.size_name ELSE EXCLUDED.size_name END,
       updated_at = now()
     -- Issue #2408 change 3: write the group only when the SET list would actually
     -- change one of its values. Derived mechanically from the SET list above, one
@@ -255,15 +340,15 @@ BEGIN
             OR style_groups.property_name IS DISTINCT FROM COALESCE(EXCLUDED.property_name, style_groups.property_name)))
       OR style_groups.product_category IS DISTINCT FROM COALESCE(EXCLUDED.product_category, style_groups.product_category)
       OR style_groups.division_code    IS DISTINCT FROM COALESCE(EXCLUDED.division_code, style_groups.division_code)
-      OR style_groups.division_name    IS DISTINCT FROM COALESCE(EXCLUDED.division_name, style_groups.division_name)
+      OR style_groups.division_name    IS DISTINCT FROM CASE WHEN EXCLUDED.division_code IS NULL THEN style_groups.division_name ELSE EXCLUDED.division_name END
       OR style_groups.mg01_code        IS DISTINCT FROM COALESCE(EXCLUDED.mg01_code, style_groups.mg01_code)
-      OR style_groups.mg01_name        IS DISTINCT FROM COALESCE(EXCLUDED.mg01_name, style_groups.mg01_name)
+      OR style_groups.mg01_name        IS DISTINCT FROM CASE WHEN EXCLUDED.mg01_code IS NULL THEN style_groups.mg01_name ELSE EXCLUDED.mg01_name END
       OR style_groups.mg02_code        IS DISTINCT FROM COALESCE(EXCLUDED.mg02_code, style_groups.mg02_code)
-      OR style_groups.mg02_name        IS DISTINCT FROM COALESCE(EXCLUDED.mg02_name, style_groups.mg02_name)
+      OR style_groups.mg02_name        IS DISTINCT FROM CASE WHEN EXCLUDED.mg02_code IS NULL THEN style_groups.mg02_name ELSE EXCLUDED.mg02_name END
       OR style_groups.mg03_code        IS DISTINCT FROM COALESCE(EXCLUDED.mg03_code, style_groups.mg03_code)
-      OR style_groups.mg03_name        IS DISTINCT FROM COALESCE(EXCLUDED.mg03_name, style_groups.mg03_name)
+      OR style_groups.mg03_name        IS DISTINCT FROM CASE WHEN EXCLUDED.mg03_code IS NULL THEN style_groups.mg03_name ELSE EXCLUDED.mg03_name END
       OR style_groups.size_code        IS DISTINCT FROM COALESCE(EXCLUDED.size_code, style_groups.size_code)
-      OR style_groups.size_name        IS DISTINCT FROM COALESCE(EXCLUDED.size_name, style_groups.size_name)
+      OR style_groups.size_name        IS DISTINCT FROM CASE WHEN EXCLUDED.size_code IS NULL THEN style_groups.size_name ELSE EXCLUDED.size_name END
     )
     RETURNING id, sku
   ),

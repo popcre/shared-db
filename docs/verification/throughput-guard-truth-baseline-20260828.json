@@ -1,7 +1,7 @@
 {
   "command": "node scripts/check-production-verification-sidecars.mjs",
   "detector_schema_version": 1,
-  "detector_source_sha256": "352b3a435154bced0e26725dedc8224ccea0ef7699a714707974be30070a537f",
+  "detector_source_sha256": "e5b14bc4782a9c05e635a7530990d9483a6ee17b73ecac650e3da6310207fb02",
   "enforced_versions": [
     "20260621151155",
     "20260701154948",

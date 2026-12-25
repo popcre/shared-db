@@ -7068,6 +7068,13 @@ CATALOG_CONTRACTS["data_rules_verified_8165_v1"] = _shape_contract(
     ),
 )
 
+# Issue #8170: one item holds one file once, from the first row after the last old repeat.
+CATALOG_CONTRACTS["attachment_once_8170_v1"] = _shape_contract(
+    relations=('dflow_prod."itemAttachment"',),
+) + ''' and exists (select 1 from pg_index i where i.indexrelid=to_regclass('dflow_prod."itemAttachment_one_file_once_uidx"')
+    and i.indrelid=to_regclass('dflow_prod."itemAttachment"') and i.indisunique and i.indisvalid and i.indisready and i.indnullsnotdistinct
+    and pg_get_expr(i.indpred,i.indrelid)='(item_attachment_id > 17012)')'''
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

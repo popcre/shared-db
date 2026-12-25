@@ -41,7 +41,8 @@ CASES=(
 
 LINK_DIR="$(mktemp -d)"
 cd "$LINK_DIR"
-supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" >/dev/null 2>&1
+export SUPABASE_DB_PASSWORD
+supabase link --project-ref "$PROJECT_REF" >/dev/null 2>&1
 POOLER_URL="$(cat "$LINK_DIR/supabase/.temp/pooler-url")"
 POOLER_HOSTPORT="${POOLER_URL#*@}"
 POOLER_HOSTPORT="${POOLER_HOSTPORT%%/*}"

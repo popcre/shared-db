@@ -16,7 +16,7 @@ const PINNED = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}\s+#\s*\S+/
 export function unpinnedReferences(text) {
   const problems = []
   text.split(/\r?\n/).forEach((raw, index) => {
-    const found = raw.match(/^\s*(?:-\s+)?["']?uses["']?\s*:\s*(.*)$/) ?? raw.match(/^\s*(?:-\s+)?\{.*?\buses["']?\s*:\s*(.*)$/)
+    const found = raw.match(/^\s*(?:-\s+)?["']?uses["']?\s*:\s*(.*)$/) ?? raw.match(/^[^#]*[{,]\s*["']?uses["']?\s*:\s*(.*)$/)
     if (!found) return
     const value = found[1].trim()
     if (/^["']?\.\//.test(value)) return

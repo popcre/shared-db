@@ -22,7 +22,9 @@ function sha256(value) { return crypto.createHash('sha256').update(value).digest
  * identical lines. Blank lines remain diagnostics. Include the nearest declaration
  * when recognizable, and a bounded snippet for every supported source language. */
 function contextualKeys(lines, sourcePath) {
-  const significant = lines.map((line, index) => ({ text: line.trim().replace(/\s+/g, ' '), index })).filter(({ text }) => text);
+  // A tool's version is no part of the meaning: its weekly update must not ask
+  // for a new review of the lines around it (#8182).
+  const significant = lines.map((line, index) => ({ text: line.trim().replace(/\s+/g, ' ').replace(/^((?:- )?uses: [\w./-]+)@[0-9a-f]{40}(?: #.*)?$/, '$1'), index })).filter(({ text }) => text);
   const contexts = new Map();
   let declaration = '';
   const yamlParents = [];

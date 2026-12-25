@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { manifestDigest, validateManifest } from './lib/designflow-db-release.mjs';
 import { releasePolicy } from './designflow-db-release.mjs';
 import {
-  buildPolicyUpdate, verifiedPolicyUpdate, mergeWhenGreen, classifyVerificationError, runSync, syncApp, isSyncIssue,
+  buildPolicyUpdate, verifiedPolicyUpdate, mergeWhenGreen, classifyVerificationError, runSync, syncApp, isSyncIssue, isSyncChange,
 } from './designflow-contract-sync.mjs';
 
 // A forgotten stub must fail here, never reach the real repository.
@@ -211,6 +211,7 @@ function stubs(overrides = {}) {
         return [{ production_catalog_proof: { ...goodProof } }];
       },
       findOpenPR: () => null,
+      onlySyncCommits: () => true,
       findOpenIssue: () => null,
       closeSyncIssues: () => {},
       openIssue: (title, body) => {
@@ -373,6 +374,15 @@ test('keeps_human_commits: a PR someone else edited is left alone and routed', a
   assert.deepEqual([calls.prs.length, calls.merges.length], [0, 0]);
 });
 
+test('keeps_human_commits: a matching contract does not let the sync merge someone else\'s work', async () => {
+  const { calls, io } = stubs({ ...stalePR, readPRPolicy: () => basePolicy(manifestDigest(baseManifest)),
+    onlySyncCommits: () => false, retirePR: () => assert.fail('must not retire') });
+  const result = await syncApp(basePolicy().repositories[0], basePolicy(), io);
+  assert.equal(result.status, 'pr-open');
+  assert.match(calls.issues[0].title, /needs a decision/);
+  assert.deepEqual([calls.prs.length, calls.merges.length], [0, 0]);
+});
+
 test('recovery closes the app\'s sync issues on every route: new PR, resumed PR, already in sync', async () => {
   const digest = manifestDigest(baseManifest);
   const routes = [['pr-merged', basePolicy(), {}], ['in-sync', basePolicy(digest), {}],
@@ -459,4 +469,17 @@ test('matching open PR is refused when its policy disallows the contract', async
   await assert.rejects(syncApp(basePolicy().repositories[0], basePolicy(), io), /Schema is outside/);
   assert.equal(calls.merges.length, 0);
   assert.equal(calls.prs.length, 0);
+});
+
+test('a sync pull request is recognized by its one-line change, not by its author name alone', () => {
+  const commit = { commit: { author: { email: 'github-actions[bot]@users.noreply.github.com' }, message: 'Contract sync: popcre/designflow-backend' } };
+  const file = { filename: 'config/designflow-db-releases.json', status: 'modified', additions: 1, deletions: 1 };
+  assert.equal(isSyncChange([commit], [file]), true);
+  for (const [commits, files] of [
+    [[commit, commit], [file]], [[], [file]], [[commit], []],
+    [[commit], [file, { ...file, filename: 'scripts/x.mjs' }]],
+    [[commit], [{ ...file, filename: 'scripts/x.mjs' }]],
+    [[commit], [{ ...file, additions: 2 }]],
+    [[{ commit: { ...commit.commit, author: { email: 'someone@example.test' } } }], [file]],
+  ]) assert.equal(isSyncChange(commits, files), false);
 });

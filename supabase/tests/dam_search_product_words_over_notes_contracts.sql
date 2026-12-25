@@ -19,7 +19,7 @@ begin
   end if;
 
   insert into public.style_groups (sku, folder_path, item_description, rich_metadata) values
-    ('ZQN1', '/zqn/1', 'zqvinyl zqsticker sheet', '{"legal":{"notes":["zqprop 65 warning"]}}') returning id into g_product;
+    ('ZQN1', '/zqn/1', repeat('long words ',300)||'zqvinyl zqsticker sheet', '{"legal":{"notes":["zqprop 65 warning"]}}') returning id into g_product;
   insert into public.style_groups (sku, folder_path, item_description, rich_metadata) values
     ('ZQN2', '/zqn/2', 'set of zqstickers', '{"compliance":{"warnings":["zqprop 65"]}}') returning id into g_form;
   insert into public.style_groups (sku, folder_path, item_description, rich_metadata) values
@@ -49,6 +49,11 @@ begin
      or not exists (select 1 from dam.search_group_product_words w where w.entity_id = g_note
       and w.words @@ to_tsquery('english','zqcork & canvas')) then
     raise exception 'popdam3#2492: notes in the product words, or materials missing from them';
+  end if;
+  -- a long description is read in full, and no field label is mistaken for a product word
+  if not exists (select 1 from dam.search_group_product_words w where w.entity_id = g_product
+      and w.words @@ to_tsquery('english','zqvinyl & zqsticker') and not w.words @@ to_tsquery('english','cover')) then
+    raise exception 'popdam3#2492: long description cut, or a field label indexed';
   end if;
 
   -- a product word: products first (exact, then word form), notes last, all still counted

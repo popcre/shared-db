@@ -31,9 +31,28 @@ begin
     'shared-db-8188 synthetic contract', array['name','code','status'],
     clock_timestamp() + interval '1 minute'
   );
-
   insert into core.licensor (name, code, status) values ('ZQ8188 Licensor A', 'ZQ8188A', 'active') returning id into v_lic_a;
+
+  insert into plm.licensing_write_authorization (
+    backend_pid, transaction_id, target_table, write_kind, plan_id, plan_hash,
+    actor, protected_columns, expires_at
+  ) values (
+    pg_backend_pid(), txid_current(), 'core.licensor', 'licensing_review_create',
+    '81880000-0000-4000-8000-000000000002', repeat('b', 64),
+    'shared-db-8188 synthetic contract', array['name','code','status'],
+    clock_timestamp() + interval '1 minute'
+  );
   insert into core.licensor (name, code, status) values ('ZQ8188 Licensor B', 'ZQ8188B', 'inactive') returning id into v_lic_b;
+
+  insert into plm.licensing_write_authorization (
+    backend_pid, transaction_id, target_table, write_kind, plan_id, plan_hash,
+    actor, protected_columns, expires_at
+  ) values (
+    pg_backend_pid(), txid_current(), 'core.licensor', 'licensing_review_create',
+    '81880000-0000-4000-8000-000000000003', repeat('b', 64),
+    'shared-db-8188 synthetic contract', array['name','code','status'],
+    clock_timestamp() + interval '1 minute'
+  );
   insert into core.licensor (name, code, status) values ('ZQ8188 Licensor C', 'ZQ8188C', 'active') returning id into v_lic_no_cl;
 
   insert into core.taxonomy_source_ref (
@@ -159,8 +178,8 @@ begin
       'captured_at', '2026-12-25T10:00:00Z',
       'expected_count', 2,
       'characters', jsonb_build_array(
-        jsonb_build_object('name', 'ZQ8188 Fresh Uninserted', 'source_id', 'https://example.invalid/zq8188a#fresh'),
-        jsonb_build_object('name', 'ZQ8188-Existing-Hero', 'source_id', 'https://example.invalid/zq8188a#existing')
+        jsonb_build_object('name', 'ZQ8188 Fresh Uninserted', 'source_id', 'https://example.invalid/zq8188a#a-fresh'),
+        jsonb_build_object('name', 'ZQ8188-Existing-Hero', 'source_id', 'https://example.invalid/zq8188a#z-existing')
       )
     ));
   exception when unique_violation then
@@ -177,8 +196,8 @@ begin
   end if;
 
   -- 8. Conflict with character_alias refuses packet.
-  insert into core.character_alias (character_id, licensor_id, alias, normalized_alias)
-  values (v_ch_existing, v_lic_a, 'ZQ8188 Alias Match', 'zq8188aliasmatch');
+  insert into core.character_alias (character_id, licensor_id, alias, source_system, source_id)
+  values (v_ch_existing, v_lic_a, 'ZQ8188 Alias Match', 'wb_starlabs', 'zq8188-alias-1');
 
   v_failed := false;
   begin

@@ -1,6 +1,7 @@
 // One issue per DesignFlow application whose release is blocked (#8183).
 // Opened at the first confirmed block, updated while it lasts, marked urgent
-// after 30 minutes, closed when every row of that application is clear.
+// after 30 minutes, closed when every row of that application is ready. A row
+// still waiting for a promotion keeps an open alarm open.
 // Rows the checker could not decide are faults of the checker: they neither
 // open nor close anything here.
 export const URGENT_AFTER_MS = 30 * 60_000;
@@ -17,9 +18,10 @@ export function alarmPlan(results, faults, openIssues, { now = new Date(), diges
   for (const repository of new Set(results.map(row => row.repository))) {
     const title = TITLE + repository;
     const issue = openIssues.find(row => row.title === title);
-    const blocked = results.filter(row => row.repository === repository && row.status === 'blocked' && !row.fault);
+    const rows = results.filter(row => row.repository === repository);
+    const blocked = rows.filter(row => row.status === 'blocked' && !row.fault);
     if (!blocked.length) {
-      if (issue && !undecided.has(repository)) plan.push({ action: 'close', number: issue.number,
+      if (issue && !undecided.has(repository) && rows.every(row => row.status === 'ready')) plan.push({ action: 'close', number: issue.number,
         body: `Every release check of \`${repository}\` is clear again. ${url}` });
       continue;
     }

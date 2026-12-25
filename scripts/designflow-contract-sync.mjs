@@ -116,14 +116,29 @@ function findOpenPR(repository) {
   return prs.find(p => p.title.startsWith(titlePrefix)) ?? null;
 }
 
-function findOpenIssue(title) {
-  const issues = api(`repos/${CANONICAL}/issues?state=open&labels=db-work&per_page=100`);
-  return issues.find(i => !i.pull_request && i.title === title) ?? null;
+function openIssues() {
+  const rows = [];
+  for (let page = 1; page <= 10; page++) {
+    const batch = api(`repos/${CANONICAL}/issues?state=open&labels=db-work&per_page=100&page=${page}`);
+    rows.push(...batch.filter(i => !i.pull_request));
+    if (batch.length < 100) return rows;
+  }
+  throw Error('Open issue list is too long to read completely');
 }
 
-function closeIssue(number, prNumber) {
-  command(['issue', 'close', String(number), '--repo', CANONICAL, '--comment',
-    `The contract now passes every check. Pull request ${prNumber} carries it.${signLine()}`]);
+function findOpenIssue(title) {
+  return openIssues().find(i => i.title === title) ?? null;
+}
+
+// Every issue this sync opened about one application, whatever contract it named.
+export function isSyncIssue(title, repository) {
+  return ['Contract sync', 'Contract sync could not verify', 'Contract sync needs a decision']
+    .some(prefix => title === `${prefix}: ${repository}` || title.startsWith(`${prefix}: ${repository} develop `));
+}
+
+function closeSyncIssues(repository, reason) {
+  for (const issue of openIssues().filter(i => isSyncIssue(i.title, repository)))
+    command(['issue', 'close', String(issue.number), '--repo', CANONICAL, '--comment', `${reason}${signLine()}`]);
 }
 
 // The sync commits as the Actions robot. Any other author means a person (or
@@ -265,7 +280,7 @@ export async function syncApp(app, policy, io = {}) {
     findOpenIssue: io.findOpenIssue ?? findOpenIssue,
     openIssue: io.openIssue ?? openIssue,
     createContractPR: io.createContractPR ?? createContractPR,
-    closeIssue: io.closeIssue ?? closeIssue,
+    closeSyncIssues: io.closeSyncIssues ?? closeSyncIssues,
     onlySyncCommits: io.onlySyncCommits ?? onlySyncCommits,
     retirePR: io.retirePR ?? retirePR,
     mergeWhenGreen: io.mergeWhenGreen ?? mergeWhenGreen,
@@ -292,7 +307,10 @@ export async function syncApp(app, policy, io = {}) {
     return { repository: app.repository, status: 'issue-created', reason: error.message, issue: number ?? undefined };
   }
 
-  if (digest === app.contract_manifest_sha256) return { repository: app.repository, status: 'in-sync', digest };
+  if (digest === app.contract_manifest_sha256) {
+    fx.closeSyncIssues(app.repository, 'The contract matches the central policy again.');
+    return { repository: app.repository, status: 'in-sync', digest };
+  }
 
   console.log(`Contract mismatch: ${app.repository} expected=${app.contract_manifest_sha256} actual=${digest}`);
 
@@ -354,16 +372,15 @@ export async function syncApp(app, policy, io = {}) {
       reason, issue: number ?? undefined };
   }
 
-  if (existingPR) return fx.resumeOpenPR(existingPR.number, existingPR.head.sha);
+  const accepted = pr => fx.closeSyncIssues(app.repository, `The contract now passes every check. Pull request ${pr} carries it.`);
+  if (existingPR) {
+    accepted(existingPR.number);
+    return fx.resumeOpenPR(existingPR.number, existingPR.head.sha);
+  }
 
   const prNumber = fx.createContractPR(app.repository, digest, manifest);
   if (stalePR) fx.retirePR(stalePR, prNumber);
-  for (const title of [`Contract sync: ${app.repository} develop ${digest.slice(0, 12)}`,
-    `Contract sync could not verify: ${app.repository} develop ${digest.slice(0, 12)}`,
-    `Contract sync could not verify: ${app.repository} develop unknown`]) {
-    const issue = fx.findOpenIssue(title);
-    if (issue) fx.closeIssue(issue.number, prNumber);
-  }
+  accepted(prNumber);
   const merge = fx.mergeWhenGreen(prNumber);
   return { repository: app.repository, status: 'pr-merged', pr: prNumber, digest, merge };
 }

@@ -37,6 +37,14 @@ test('actual native exclusive manager acquires fences and releases the existing 
  maintenanceExclusive('release',r,state)
  assert.equal(state.refs.has(EXCLUSIVE_REFS.preview),false)
 })
+test('preview maintenance follows a moved main only as a verified prefix',()=>{
+ const r=()=>({target:'preview',run_id:123,source_pr:1,head_sha:'a'.repeat(40),claim:request})
+ const moved=ok=>{const s=lockIo();s.mainSha=()=>'b'.repeat(40);s.productionPrefixOk=()=>ok;return s}
+ assert.ok(maintenanceExclusive('acquire',r(),moved(true)).ownerSha)
+ assert.throws(()=>maintenanceExclusive('acquire',r(),moved(false)),/verified prefix/)
+ const unreadable=moved(true);unreadable.mainSha=()=>null
+ assert.throws(()=>maintenanceExclusive('acquire',r(),unreadable),/verified prefix/)
+})
 test('actual native production manager refuses overlapping merge and preserves that owner',()=>{
  const state=lockIo();state.refs.set(EXCLUSIVE_REFS.merge,'foreign-merge')
  const r={target:'production',run_id:123,source_pr:1,head_sha:'a'.repeat(40),claim:request}

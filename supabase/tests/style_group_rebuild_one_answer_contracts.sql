@@ -93,6 +93,15 @@ BEGIN
 
   -- A file spelling a linked Property's name its own way does not rewrite the group.
   prop_name := 'ZZ8411 Property';
+  INSERT INTO plm.licensing_write_authorization
+    (backend_pid, transaction_id, target_table, write_kind, plan_id, plan_hash, actor, protected_columns, expires_at)
+  VALUES
+    (pg_backend_pid(), txid_current(), 'core.licensor', 'scrape_consolidation', gen_random_uuid(), repeat('1', 64),
+     'issue-8411-contract-test', ARRAY['name', 'code', 'status'], clock_timestamp() + interval '1 minute'),
+    (pg_backend_pid(), txid_current(), 'core.property', 'licensing_review_create', gen_random_uuid(), repeat('2', 64),
+     'issue-8411-contract-test', ARRAY['licensor_id', 'name', 'code', 'status'], clock_timestamp() + interval '1 minute'),
+    (pg_backend_pid(), txid_current(), 'core.property', 'licensing_review_create', gen_random_uuid(), repeat('3', 64),
+     'issue-8411-contract-test', ARRAY['licensor_id', 'name', 'code', 'status'], clock_timestamp() + interval '1 minute');
   INSERT INTO core.licensor (name, code, status) VALUES ('ZZ8411 Licensor', 'ZZ8411L', 'active') RETURNING id INTO lic;
   INSERT INTO core.property (licensor_id, name, code, status)
   VALUES (lic, prop_name, 'ZZ8411P', 'active') RETURNING id INTO prop_right;

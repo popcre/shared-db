@@ -106,6 +106,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.operation == 'refresh'
     name: Sync Item Master, masters and recent history windows
     runs-on: ubuntu-latest
+    environment: production
     # Budget arithmetic, measured live 2026-09-18 (dispatch run 35303647480,
     # cancelled at the then-90-minute ceiling mid-prod-detail-refresh): setup +
     # offline gate ~4 min, history ~2 min, masters ~4 min, prepack refresh ~43 min
@@ -117,9 +118,9 @@ jobs:
     # (#1266) with margin; the job stays serialized by the concurrency group.
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -205,11 +206,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.operation == 'prepack-backfill'
     name: Backfill prepack detail codes
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -251,11 +253,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.operation == 'prod-detail-backfill'
     name: Backfill production detail
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 350
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 

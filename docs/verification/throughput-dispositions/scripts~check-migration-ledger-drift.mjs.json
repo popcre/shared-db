@@ -17,6 +17,13 @@
       "disposition": "excluded",
       "reason": "Re-reviewed for issue #2820: this MERGED BUT NOT APPLIED header now counts the promotable slice rather than every merged-not-applied version, because foreign-target migrations are reported in their own clearly-labelled section instead. It still reports presence and is never a derivability claim, so it stays excluded.",
       "legacy_semantic_key": "scripts/check-migration-ledger-drift.mjs:b6eb5e5e2dccbc82f9e7f21de952814cdef2773c9da1eeb462fca246c00becb9:1"
+    },
+    {
+      "site": "scripts/check-migration-ledger-drift.mjs:420",
+      "semantic_key": "scripts/check-migration-ledger-drift.mjs:a093e91ca044a4d45592c0a1f3a81b7b9cc902377805d519b8b8caaf068d6220:context-8d286974255d408f5f4cc5f6ff49a7abe075a1ea00b5421ec6a1b6f47fe68e63",
+      "line_sha256": "a093e91ca044a4d45592c0a1f3a81b7b9cc902377805d519b8b8caaf068d6220",
+      "disposition": "excluded",
+      "reason": "Reads the preview ledger through the checked preview address for the drift report; it reports presence only and authorizes nothing (#8189)."
     }
   ]
 }

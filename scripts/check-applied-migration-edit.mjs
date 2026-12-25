@@ -128,10 +128,12 @@ export function fileMatchesLedgerStatements(raw, statements) {
 }
 
 /** Read the exact preview-only atomic representation using the applier itself. */
+const withoutLogins = (env) => Object.fromEntries(Object.entries(env).filter(([name]) => !/TOKEN|PASSWORD|SECRET|_KEY$|DB_URL|DATABASE_URL/i.test(name)))
+
 export function atomicPreviewStatements(file, raw, { executor = execFileSync, cwd = repoRoot } = {}) {
   if (typeof raw !== 'string' || !versionOf(file)) return null
   try {
-    const result = executor('python3', ['-c', `
+    const result = executor('python3', ['-I', '-c', `
 import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
@@ -150,7 +152,10 @@ loaded, _, _, statements = atomic.load_candidate(root / 'supabase/migrations', v
 if loaded.resolve() != file.resolve():
     raise atomic.Refusal('migration path mismatch')
 print(json.dumps(statements))
-`, path.join(repoRoot, 'scripts'), cwd, file, versionOf(file)], { cwd, input: raw, encoding: 'utf8', timeout: 10000, stdio: ['pipe', 'pipe', 'pipe'] })
+`, path.join(repoRoot, 'scripts'), cwd, file, versionOf(file)], {
+      // Isolated, from our own folder and without a login: the judged folder may hold
+      // a planted `json.py`, which Python would load before its own (#8181).
+      cwd: repoRoot, env: withoutLogins(process.env), input: raw, encoding: 'utf8', timeout: 10000, stdio: ['pipe', 'pipe', 'pipe'] })
     const statements = JSON.parse(result)
     return Array.isArray(statements) ? statements : null
   } catch { return null }
@@ -235,7 +240,7 @@ export function parseEditedMigrations(nameStatusZ) {
   return edits
 }
 
-export function editedMigrations(baseRef, { executor = execFileSync, cwd = repoRoot } = {}) {
+export function editedMigrations(baseRef, { executor = execFileSync, cwd = repoRoot, head = 'HEAD' } = {}) {
   let raw
   // Issue #3280 governed review round 2: on a merge_group run origin/<base> does
   // not exist, so resolve the ref (fetching the branch if needed) before diffing.
@@ -247,7 +252,7 @@ export function editedMigrations(baseRef, { executor = execFileSync, cwd = repoR
   try { resolved = resolveBaseRef(baseRef, { git: gitProbe(runGit) }) }
   catch (error) { throw new Unknown(`could not resolve ${baseRef}: ${error.message}`) }
   try {
-    raw = executor('git', ['diff', '--name-status', '-z', '--find-renames', `${resolved}...HEAD`, '--', MIGRATIONS_DIR], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    raw = executor('git', ['diff', '--name-status', '-z', '--find-renames', `${resolved}...${head}`, '--', MIGRATIONS_DIR], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   } catch (error) {
     throw new Unknown(`could not diff ${MIGRATIONS_DIR} against ${baseRef}: ${error.message}`)
   }
@@ -313,16 +318,20 @@ export function formatReport(edits, findings) {
   return lines
 }
 
-export const defaultIo = {
-  editedMigrations,
-  atomicPreviewStatements,
+// `root` is the folder being judged. It is data: this file and its imports
+// always come from the copy that is running (#8181).
+export const ioFor = (root) => ({
+  editedMigrations: (baseRef) => editedMigrations(baseRef, { cwd: root }),
+  atomicPreviewStatements: (file, raw) => atomicPreviewStatements(file, raw, { cwd: root }),
   async appliedVersions(projectRef) { return new Set(await fetchAppliedVersions(projectRef)) },
   previewStatements(projectRef, version) { return fetchLedgerStatements(projectRef, version) },
   readMigration(file) {
-    try { return fs.readFileSync(path.join(repoRoot, file), 'utf8') }
+    // A link could point at a file outside the change.
+    try { return fs.lstatSync(path.join(root, file)).isFile() ? fs.readFileSync(path.join(root, file), 'utf8') : null }
     catch { return null }
   },
-}
+})
+export const defaultIo = ioFor(repoRoot)
 
 export async function runCheck({ baseRef = 'origin/main', io = defaultIo } = {}) {
   const edits = io.editedMigrations(baseRef)
@@ -359,19 +368,21 @@ export function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--base') options.baseRef = argv[index += 1]
+    else if (arg === '--repo') options.repo = argv[index += 1] ?? ''
     else if (arg === '--help' || arg === '-h') options.help = true
     else return { ...options, error: `unrecognised argument ${JSON.stringify(arg)}` }
   }
   if (!options.baseRef) return { ...options, error: '--base requires a ref' }
+  if (options.repo === '') return { ...options, error: '--repo requires a folder' }
   return options
 }
 
 export async function main(argv, { run = runCheck, log = console.log, error = console.error } = {}) {
   const options = parseArgs(argv)
   if (options.error) { error(`UNKNOWN: ${options.error}`); return 2 }
-  if (options.help) { log('Usage: node scripts/check-applied-migration-edit.mjs [--base <ref>]'); return 0 }
+  if (options.help) { log('Usage: node scripts/check-applied-migration-edit.mjs [--base <ref>] [--repo <folder to judge>]'); return 0 }
   let result
-  try { result = await run({ baseRef: options.baseRef }) } catch (problem) {
+  try { result = await run({ baseRef: options.baseRef, ...(options.repo ? { io: ioFor(path.resolve(options.repo)) } : {}) }) } catch (problem) {
     error(`UNKNOWN: the applied-migration-edit guard COULD NOT RUN — ${problem.message}`)
     error('Nothing was compared. Do not read this as "no applied migration was edited".')
     return 2

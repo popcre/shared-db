@@ -13,6 +13,16 @@
 begin;
 set local lock_timeout = '5s';
 
+-- Refuse any other body, including a from-empty replay before the baseline.
+do $guard$
+begin
+  if (select md5(p.prosrc) from pg_catalog.pg_proc p
+      where p.oid = to_regprocedure('public.claim_tiff_jobs(text,integer,integer)'))
+     is distinct from '13dc5713f5edc847273eb903391bd1f0' then
+    raise exception 'public.claim_tiff_jobs is missing or differs from the reviewed body; reconcile rather than overwrite';
+  end if;
+end $guard$;
+
 create or replace function public.claim_tiff_jobs(p_agent_id text, p_batch_size integer default 1, p_lease_minutes integer default 10)
  returns table(id uuid, relative_path text, filename text, file_size bigint, file_modified_at timestamp with time zone, file_created_at timestamp with time zone, mode text)
  language plpgsql

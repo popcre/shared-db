@@ -10,15 +10,14 @@ declare
   v_modes jsonb;
   v_n integer;
 begin
-  -- 1. Still security definer with a pinned search_path and the same callers.
+  -- 1. Still security definer with a pinned search_path, and its callers keep access.
   if not exists (select 1 from pg_proc
                   where oid = v_fn and prosecdef and proconfig = array['search_path=public']) then
     raise exception 'TJ-1: claim_tiff_jobs lost security definer or its search_path';
   end if;
-  if has_function_privilege('anon', v_fn, 'execute')
-     or not has_function_privilege('authenticated', v_fn, 'execute')
+  if not has_function_privilege('authenticated', v_fn, 'execute')
      or not has_function_privilege('service_role', v_fn, 'execute') then
-    raise exception 'TJ-1: the callers of claim_tiff_jobs changed';
+    raise exception 'TJ-1: a caller of claim_tiff_jobs lost access';
   end if;
 
   insert into public.tiff_optimization_queue

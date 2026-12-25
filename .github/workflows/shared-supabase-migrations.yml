@@ -152,6 +152,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
+      statuses: read
     steps:
       # fetch-depth: 0 so check-sql.sh Guard B can compare this branch's
       # migration versions against the newest version on the base branch.
@@ -462,10 +463,14 @@ jobs:
           fetch-depth: 0
       - name: Refuse a commit that is not on main
         # Inline, and before any file of that commit runs (#8181).
+        # Main goes on disk first, so a step that runs after a refusal is main's own.
         run: |
           set -euo pipefail
+          asked="$(git rev-parse HEAD)"
+          git checkout -qf --detach refs/remotes/origin/main
           git fetch --no-tags origin refs/heads/main
-          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git merge-base --is-ancestor "$asked" FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git checkout -qf --detach "$asked"
       # POST-MERGE PREVIEW REHEARSAL (#1208). This is the step that makes
       # "merge first, then rehearse on preview from merged main, then promote"
       # executable. Its authorisation is merge-commit ancestry of the current
@@ -1542,10 +1547,14 @@ jobs:
           fetch-depth: 0
       - name: Refuse a commit that is not on main
         # Inline, and before any file of that commit runs (#8181).
+        # Main goes on disk first, so a step that runs after a refusal is main's own.
         run: |
           set -euo pipefail
+          asked="$(git rev-parse HEAD)"
+          git checkout -qf --detach refs/remotes/origin/main
           git fetch --no-tags origin refs/heads/main
-          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git merge-base --is-ancestor "$asked" FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git checkout -qf --detach "$asked"
       - name: Verify exact main commit
         env:
           REQUESTED_SHA: ${{ inputs.commit_sha }}
@@ -1709,10 +1718,14 @@ jobs:
           fetch-depth: 0
       - name: Refuse a commit that is not on main
         # Inline, and before any file of that commit runs (#8181).
+        # Main goes on disk first, so a step that runs after a refusal is main's own.
         run: |
           set -euo pipefail
+          asked="$(git rev-parse HEAD)"
+          git checkout -qf --detach refs/remotes/origin/main
           git fetch --no-tags origin refs/heads/main
-          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git merge-base --is-ancestor "$asked" FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git checkout -qf --detach "$asked"
       - name: Verify exact main commit
         env:
           REQUESTED_SHA: ${{ inputs.commit_sha }}
@@ -1934,10 +1947,14 @@ jobs:
           fetch-depth: 0
       - name: Refuse a commit that is not on main
         # Inline, and before any file of that commit runs (#8181).
+        # Main goes on disk first, so a step that runs after a refusal is main's own.
         run: |
           set -euo pipefail
+          asked="$(git rev-parse HEAD)"
+          git checkout -qf --detach refs/remotes/origin/main
           git fetch --no-tags origin refs/heads/main
-          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git merge-base --is-ancestor "$asked" FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git checkout -qf --detach "$asked"
       - name: Acquire the exclusive production lane and freeze merges
         id: production_lock
         env:
@@ -2352,10 +2369,14 @@ jobs:
           fetch-depth: 0
       - name: Refuse a commit that is not on main
         # Inline, and before any file of that commit runs (#8181).
+        # Main goes on disk first, so a step that runs after a refusal is main's own.
         run: |
           set -euo pipefail
+          asked="$(git rev-parse HEAD)"
+          git checkout -qf --detach refs/remotes/origin/main
           git fetch --no-tags origin refs/heads/main
-          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git merge-base --is-ancestor "$asked" FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git checkout -qf --detach "$asked"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'

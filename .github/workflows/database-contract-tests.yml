@@ -330,6 +330,7 @@ jobs:
           python -m pip install --require-hashes -r "$GITHUB_WORKSPACE/config/database-driver-requirements.txt"
           MONITOR_CREDENTIAL_MIGRATION_FILE="$RUNNER_TEMP/migrations/20261225162112_monitor_provider_reporting_signins.sql" \
             python scripts/test_atomic_migration_apply_postgres.py
+          python scripts/test_lock_guarded_push.py
 
       - name: Prove private HTS evaluator initial issuance and read-only boundaries
         if: needs.classify.outputs.database_contract_tests == 'applicable'

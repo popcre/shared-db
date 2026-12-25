@@ -148,6 +148,8 @@ class AtomicMigrationPostgresTests(unittest.TestCase):
             self.assertEqual(self.run_batch({first: "create table atomic_test.preflight_never_writes(id int);", second: body}, tamper=tamper), 2)
             self.assertEqual(self.psql("select (to_regclass('atomic_test.preflight_never_writes') is null)::int||'|'||count(*) from supabase_migrations.schema_migrations where version=any(array['"+first+"','"+second+"']);").stdout.strip(), "1|0")
 
+    # Retrying after a lock wait is proven in test_lock_guarded_push.py (#8186).
+    @patch.object(atomic, "LOCK_RETRY_DELAYS", ())
     def test_batch_effective_lock_timeout_rolls_back_file(self):
         self.psql("create table atomic_test.lock_target(id int);")
         blocker = subprocess.Popen(["psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

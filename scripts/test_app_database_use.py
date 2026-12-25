@@ -112,14 +112,14 @@ class Check(unittest.TestCase):
         own = f"https://{REF}.supabase.co"
         self.assertEqual(
             use.public_addresses(self.world.get),
-            {"PopPIM": (own, "sb_publishable_abc"), "PopDAM": (own, "sb_publishable_dam"), "PopCRM": (own, "sb_publishable_abc")},
+            {"PopPIM": (own, "sb_publishable_abc"), "PopDAM": (own, "sb_publishable_dam")},
         )
         # A key the service refuses for one application is that application's failure only.
         answer = self.world.get
         refuse = lambda url, headers=None: (
             (401, '{"message":"Invalid API key"}') if (headers or {}).get("apikey") == "sb_publishable_dam" else answer(url, headers)
         )
-        self.assertEqual(self.failures(get=refuse), {"PopDAM": [use.DATA]})
+        self.assertEqual(self.failures(get=refuse), {"PopDAM": [use.DATA], "PopCRM": [use.DATA]})
 
     def test_a_healthy_production_passes_and_names_every_application(self):
         report = self.world.check()
@@ -206,7 +206,7 @@ class Check(unittest.TestCase):
 
     def test_requires_expected_body(self):
         self.world.replies = {"dam.designflow.app": (200, "<h1>Something went wrong</h1>")}
-        self.assertEqual(self.failures(), {"PopDAM": ["page"]})
+        self.assertEqual(self.failures(), {"PopDAM": ["live data", "page"]})
         self.world.replies = {"api.designflow.app": (200, '{"status":"DOWN"}')}
         self.assertEqual(self.failures(), {"DesignFlow": ["server health"]})
 

@@ -803,3 +803,41 @@ test('workflowRunsInRange splits a date range GitHub would cap at 1000 runs and 
   assert.equal(new Set(runs.map(r => r.id)).size, 2500);
   assert.throws(() => workflowRunsInRange(read, 'runs', 'nope', '2026-10-03T00:00:00Z'), /unreadable/);
 });
+
+test('certificates are compared from the checkout, and the API answers only what it cannot', async () => {
+  const { trustedPathsUnchanged } = await import('./designflow-db-release.mjs');
+  const OLD = 'a'.repeat(40), SAME = 'b'.repeat(40), MAIN = 'c'.repeat(40), GONE = 'd'.repeat(40);
+  const trees = { [OLD]: '1 a\n2 b\n', [SAME]: '1 a\n3 b\n', [MAIN]: '1 a\n3 b\n' };
+  const calls = [];
+  const git = args => {
+    calls.push(args[0]);
+    if (args[0] === 'fetch') return '';
+    if (!(args[2] in trees)) throw Error('unknown commit');
+    return trees[args[2]];
+  };
+  const asked = [];
+  const options = { git, paths: ['a', 'b'], fallback: (...pair) => { asked.push(pair); return 'api'; } };
+  assert.equal(trustedPathsUnchanged(SAME, MAIN, options), true);
+  assert.equal(trustedPathsUnchanged(OLD, MAIN, options), false);
+  assert.deepEqual(asked, []);
+  assert.equal(trustedPathsUnchanged(GONE, MAIN, options), 'api');
+  assert.equal(trustedPathsUnchanged(GONE, MAIN, options), 'api');
+  assert.equal(calls.filter(name => name === 'fetch').length, 1);
+  // A trusted file missing from main is never a silent match.
+  trees[MAIN] = trees[SAME] = '1 a\n';
+  assert.equal(trustedPathsUnchanged(SAME, MAIN, options), 'api');
+});
+
+test('saved certificates are tried newest first, by number and not by text', async () => {
+  const { newestReceiptsFirst } = await import('./designflow-db-release.mjs');
+  assert.deepEqual(newestReceiptsFirst([{ ref: 'refs/x/9' }, { ref: 'refs/x/100' }, { ref: 'refs/x/20' }]).map(r => r.ref),
+    ['refs/x/100', 'refs/x/20', 'refs/x/9']);
+});
+
+test('each pass starts with the next application and still covers all of them', async () => {
+  const { startingWith } = await import('./designflow-db-release.mjs');
+  const apps = ['a', 'b', 'c'];
+  assert.deepEqual([3, 4, 5].map(n => startingWith(apps, n)[0]), ['a', 'b', 'c']);
+  assert.deepEqual(startingWith(apps, '4'), ['b', 'c', 'a']);
+  assert.deepEqual(startingWith(apps, undefined), apps);
+});

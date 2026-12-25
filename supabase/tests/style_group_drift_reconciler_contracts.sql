@@ -209,13 +209,14 @@ begin
   select pg_get_functiondef(p.oid) into v_rebuild
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.proname = 'rebuild_style_groups_batch'
-    and p.pronargs = 2 and p.proargtypes[0] = 'uuid'::regtype and p.proargtypes[1] = 'integer'::regtype;
+    -- #8411: the rule lives in the version with a change date; the other one calls it.
+    and p.oid = to_regprocedure('public.rebuild_style_groups_batch(uuid, integer, timestamptz)');
 
   if v_recon is null then
     raise exception 'CONTRACT: reconcile_style_group_drift is missing (see the catalog block).';
   end if;
   if v_rebuild is null then
-    raise exception 'CONTRACT: public.rebuild_style_groups_batch(uuid, integer) is missing, so the shared SKU rule cannot be compared. The reconciler exists to agree with it; without it there is no rule to agree with.';
+    raise exception 'CONTRACT: public.rebuild_style_groups_batch(uuid, integer, timestamptz) is missing, so the shared SKU rule cannot be compared. The reconciler exists to agree with it; without it there is no rule to agree with.';
   end if;
 
   select pg_get_functiondef('public.style_group_key_for_sku(text)'::regprocedure)

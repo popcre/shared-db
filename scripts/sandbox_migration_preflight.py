@@ -130,7 +130,7 @@ select exists (select 1 from landing) as populated,
 
 # Versions this route refuses outright, with the reason printed on refusal.
 SANDBOX_BLOCKED = {
-    "20261226165405": "#8166: app.AuditLog is the sandbox's live change history (it has no dflow_prod); the file archives production's frozen copy and refuses to run here.",
+    "20261226165412": "#8166: app.AuditLog is the sandbox's live change history (it has no dflow_prod); the file archives production's frozen copy and refuses to run here.",
     "20261225172344": "#7998: grants to runtime roles the sandbox does not have. Superseded by sandbox half 20261226160218.",
     "20261225172141": "#7998: grants to runtime roles the sandbox does not have. Superseded by sandbox half 20261226160218.",
     "20261225172041": "#7998: grants to runtime roles the sandbox does not have. Superseded by sandbox half 20261226160218.",

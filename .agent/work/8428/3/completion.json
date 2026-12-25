@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "work_issue": 8428,
+  "pr": 8473,
+  "outcome": "ready-for-merge",
+  "migration_versions": [
+    "20261226175500"
+  ],
+  "contract_ref": "refs/db-contracts/8428/3",
+  "contract_sha256": "4d45894d0f16dc024f4fa0d15f5a9fbed1ba19d5649e59bbf3b248575b49e603",
+  "base_sha": "a586a08c838a4bbd958e704143cb0c9b3599e211",
+  "head_sha": "0ac27ec69e8da89f91435b33765afcad7cc5424f",
+  "files_changed": [
+    "supabase/migrations/20261226175500_dflow_prod_customs_product_type.sql",
+    "supabase/tests/dflow_prod_contract.sql",
+    "supabase/tests/dflow_prod_customs_product_type_contracts.sql",
+    "supabase/tests/dflow_prod_product_description_mg_fk_repoint_contracts.sql"
+  ],
+  "db_reads": [],
+  "db_writes": [
+    "table dflow_prod.customs_product_type",
+    "table dflow_prod.customs_product_type_history",
+    "table dflow_prod.product_type_customs_map",
+    "table dflow_prod.product_type_customs_map_history",
+    "table dflow_prod.mg_combination_description",
+    "table dflow_prod.mg_combination_description_history",
+    "table dflow_prod.product_type",
+    "table dflow_prod.item_description_parts"
+  ],
+  "checks": [
+    {
+      "command": "bash scripts/check-sql.sh",
+      "exit_code": 0,
+      "evidence": "Static SQL, version ordering and PL/pgSQL checks passed locally at 0ac27ec69e8da89f91435b33765afcad7cc5424f."
+    },
+    {
+      "command": "psql -f supabase/tests/dflow_prod_customs_product_type_contracts.sql",
+      "exit_code": 0,
+      "evidence": "Run on a local Postgres holding this migration (applied twice without error) and minimal copies of the existing tables it touches; no error reported. The same assertions passed on the sandbox half."
+    }
+  ],
+  "assumptions_resolved": [
+    "A read-only check of production on 2026-12-25 found none of the four new tables and no product_type_id column on mg_combination_description. The sandbox half (20261226170300) is applied and the application flow was proved on it."
+  ],
+  "stop_conditions_hit": []
+}

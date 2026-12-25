@@ -782,6 +782,12 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261226170300": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8428",
+        "note": "Sandbox half of the DesignFlow Customs Product Types (popcre/designflow-item-master#564): the name list, its links and their history in schema dflow on the DesignFlow non-production project. Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261226170301, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
+    },
     "20261226163803": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

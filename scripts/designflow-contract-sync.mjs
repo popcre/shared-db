@@ -141,12 +141,19 @@ function closeSyncIssues(repository, reason) {
     command(['issue', 'close', String(issue.number), '--repo', CANONICAL, '--comment', `${reason}${signLine()}`]);
 }
 
-// The sync commits as the Actions robot. Any other author means a person (or
-// another session) worked on the branch, and that work is never discarded.
+// The sync makes one commit, as the Actions robot, that replaces one line of the
+// policy. An author name can be copied or kept by an amended commit, so the change
+// itself must fit too. Anything else is somebody's work: never merged or discarded.
+export function isSyncChange(commits, files) {
+  return commits.length === 1 && commits[0].commit?.author?.email === SYNC_EMAIL &&
+    commits[0].commit?.message?.startsWith('Contract sync: ') === true &&
+    files.length === 1 && files[0].filename === POLICY_PATH && files[0].status === 'modified' &&
+    files[0].additions === 1 && files[0].deletions === 1;
+}
+
 function onlySyncCommits(pr) {
-  const commits = api(`repos/${CANONICAL}/pulls/${pr.number}/commits?per_page=100`);
-  return commits.length > 0 && commits.length < 100 &&
-    commits.every(row => row.commit?.author?.email === SYNC_EMAIL && row.commit?.message?.startsWith('Contract sync: '));
+  const read = (part) => api(`repos/${CANONICAL}/pulls/${pr.number}/${part}?per_page=100`);
+  return isSyncChange(read('commits'), read('files'));
 }
 
 function retirePR(pr, replacement) {

@@ -34,7 +34,9 @@ class ParsingTests(unittest.TestCase):
             atomic.build_wrapper("29990101000000", "x", "set lock_timeout=0;", ["set lock_timeout=0"])
 
     def test_no_migration_text_reaches_the_watcher(self):
-        self.assertNotIn("evil", guard.watch_sql(["select 'evil'; drop table evil"], 5000))
+        self.assertNotIn("evil", guard.watch_sql(["select 'evil'; drop table evil"], 5000, "infinity"))
+        with self.assertRaises(atomic.Refusal):
+            guard.watch_sql(["select 1"], 5000, "now'); drop table evil --")
 
     def test_statements_that_commit_by_themselves(self):
         for sql in ("BEGIN", " commit", "create index concurrently i on t(a)", "vacuum t", "call p()"):
@@ -145,6 +147,16 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("gave way", out)
         self.assertEqual(other.wait(timeout=20), 0)
+        other.communicate()
+
+    def test_the_same_statement_from_an_earlier_session_is_left_alone(self):
+        self.hold(4)
+        same = "alter table lock_test.busy add column if not exists extra int"
+        other = subprocess.Popen(["psql", "-X", "-v", "ON_ERROR_STOP=1", "-c", same], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        time.sleep(2)
+        code, out = self.push(f"select pg_sleep(2.5);\n{same};")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(other.wait(timeout=20), 0, "the watcher cancelled a session that is not this push")
         other.communicate()
 
     def test_an_ordinary_failure_is_returned_at_once(self):

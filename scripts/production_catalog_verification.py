@@ -1434,6 +1434,16 @@ and (select count(*) from pg_catalog.pg_policies
      where schemaname = 'dflow_prod' and tablename in ('itemHeader', 'merchGroup', 'ProdOrderDetail', 'ProdOrderHeader', 'externalVendor')
        and policyname = 'oracle_directory_reader_read' and cmd = 'SELECT' and qual = 'true') = 5
 """,
+    "oracle_master_data_read_v1": r"""
+(select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('public.style_tracker_rows') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['row_data', 'sku']
+and not has_table_privilege('oracle_directory_reader', 'public.style_tracker_rows', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select count(*) from pg_catalog.pg_policies
+     where schemaname = 'public' and tablename = 'style_tracker_rows'
+       and policyname = 'oracle_directory_reader_read' and cmd = 'SELECT' and qual = 'true') = 1
+""",
     "oracle_designflow_live_licensing_read_v1": r"""
 (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."licensingStatus"') and attnum > 0 and not attisdropped

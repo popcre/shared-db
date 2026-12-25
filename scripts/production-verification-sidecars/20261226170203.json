@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226170203",
+  "migration_sha256": "0dfcd46c9b78aa871477912598ad9337e172bef4fb8885651f4c25718007bc4b",
+  "checks": [
+    {
+      "id": "oracle_master_data_read",
+      "kind": "catalog_contract",
+      "contract": "oracle_master_data_read_v1",
+      "expected_count": 1
+    }
+  ]
+}

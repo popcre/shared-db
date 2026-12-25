@@ -61,7 +61,7 @@ begin
     and e.department_id is distinct from p_department_id;
   get diagnostics v_message = row_count;
 
-  if v_sender <> '' then
+  if btrim(v_sender) <> '' then
     update crm.email_message e
     set department_id = p_department_id,
         routing_status = 'COMPANY_DEPT',

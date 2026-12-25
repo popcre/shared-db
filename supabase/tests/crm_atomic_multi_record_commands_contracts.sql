@@ -60,8 +60,10 @@ begin
   insert into crm.department (company_id, name, division) values (v_co, '8445 A', '8445 Old') returning id into v_dept;
   insert into crm.department (company_id, name, division) values (v_co, '8445 B', '8445 Keep') returning id into v_dept2;
   insert into crm.department (company_id, name) values (v_other_co, '8445 C') returning id into v_foreign_dept;
-  insert into crm.opportunity (company_id, name, division) values (v_co, '8445 Program', '8445 Old') returning id into v_program;
-  insert into crm.opportunity (company_id, name, division, status) values (v_co, '8445 Archived', '8445 Old', 'archived');
+  insert into crm.opportunity (external_source, external_id, company_id, name, division)
+    values ('test-8445', '1', v_co, '8445 Program', '8445 Old') returning id into v_program;
+  insert into crm.opportunity (external_source, external_id, company_id, name, division, status)
+    values ('test-8445', '2', v_co, '8445 Archived', '8445 Old', 'archived');
   insert into core.contact (full_name) values ('8445 Contact') returning id into v_contact;
   insert into core.contact_company (contact_id, company_id, relationship_type, is_primary)
     values (v_contact, v_co, 'buyer', true);
@@ -78,8 +80,8 @@ begin
     ('8445 program',        v_co,       'a_b%c@example.com', null,       v_program,  'ROUTED',       'AI'),
     ('8445 has department', v_co,       'a_b%c@example.com', v_dept2,    null,       'COMPANY_DEPT', 'AI'),
     ('8445 other customer', v_other_co, 'a_b%c@example.com', null,       null,       'COMPANY_ONLY', 'AI'),
-    ('8445 blank 1',        v_co,       '',                  null,       null,       'COMPANY_ONLY', 'AI'),
-    ('8445 blank 2',        v_co,       '',                  null,       null,       'COMPANY_ONLY', 'AI')
+    ('8445 blank 1',        v_co,       ' ',                 null,       null,       'COMPANY_ONLY', 'AI'),
+    ('8445 blank 2',        v_co,       ' ',                 null,       null,       'COMPANY_ONLY', 'AI')
   ) as x(subject, company_id, sender, department_id, opportunity_id, routing_status, routing_method);
   select id into v_msg from crm.email_message where subject = '8445 chosen';
 
@@ -209,7 +211,8 @@ begin
       when 'contacts' then update core.contact_company set crm_department_id = v_dept2 where contact_id = v_contact;
       when 'programs' then update crm.opportunity set department_id = v_dept2 where name = '8445 Archived';
       when 'emails'   then update crm.email_message set department_id = v_dept2 where subject = '8445 skipped';
-      when 'meetings' then insert into crm.meeting_note (title, company_id, department_id) values ('8445', v_co, v_dept2);
+      when 'meetings' then insert into crm.meeting_note (external_source, external_id, title, company_id, department_id)
+        values ('test-8445', '1', '8445', v_co, v_dept2);
       when 'notes'    then insert into crm.note (body, department_id) values ('8445', v_dept2);
       when 'tasks'    then insert into crm.task (title, department_id) values ('8445', v_dept2);
     end case;

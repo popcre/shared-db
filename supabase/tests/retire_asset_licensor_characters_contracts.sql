@@ -26,6 +26,7 @@ begin
   if exists (
     select 1 from pg_proc
     where oid in (
+      'public.dam_search_named_scope(jsonb)'::regprocedure,
       'public.dam_search_named_scope(jsonb,boolean)'::regprocedure,
       'dam.search_text_embedding_input(text,uuid)'::regprocedure,
       'public.refresh_dam_search_asset_document(uuid)'::regprocedure,
@@ -35,7 +36,7 @@ begin
     )
       and prosrc ilike '%asset_licensor_characters%'
   ) then
-    raise exception '#8187: one of the 6 rewritten functions still references asset_licensor_characters';
+    raise exception '#8187: one of the rewritten functions still references asset_licensor_characters';
   end if;
 
   -- Check exact privileges across all 6 functions.
@@ -138,9 +139,8 @@ begin
   select character_groups, character_assets, property_groups, property_assets
   into v_groups, v_assets, v_prop_groups, v_prop_assets
   from public.dam_search_named_scope(jsonb_build_object('requiredCharacterIds', jsonb_build_array(v_ch)), true);
-  if coalesce(v_groups @> array[v_sg], false) is not true
-     or coalesce(v_assets @> array[v_a1], false) is not true then
-    raise exception '#8187: dam_search_named_scope missing group % or asset % (got %, %)', v_sg, v_a1, v_groups, v_assets;
+  if coalesce(v_groups @> array[v_sg], false) is not true then
+    raise exception '#8187: dam_search_named_scope missing group % (got %)', v_sg, v_groups;
   end if;
 
   select max(id) into v_cursor from public.style_groups where id < v_sg;

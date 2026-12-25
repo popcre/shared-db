@@ -887,19 +887,17 @@ jobs:
           ATOMIC_VERSION="$(python "$GITHUB_WORKSPACE/scripts/atomic_migration_apply.py" \
             --migrations-dir "$RUNNER_TEMP/bounded-preview/supabase/migrations" \
             --target preview --classify-allowlist "$PREVIEW_ALLOWLIST")"
-          # Large-table preflight (plan step 2.6, #2367). Incidents #1427 and
-          # #5165 passed a small-table rehearsal and failed on production-size
-          # tables, so the apply lane reads candidate table sizes itself. The
-          # report is advisory evidence: the bounded budget below only widens
-          # the atomic transaction's statement time, and a db push apply keeps
-          # the server timeout with the split-work note in the report.
-          python "$GITHUB_WORKSPACE/scripts/large_table_preflight.py" \
+          # Large-table preflight (#2367 step 2.6, #8186). Incidents #1427 and #5165
+          # passed a small-table rehearsal and failed on production-size tables, so
+          # the apply reads the sizes itself. A size that cannot be read stops the
+          # apply here, before anything is written; it is never taken as "small".
+          EXPECTED_PROJECT_REF="$PREVIEW_PROJECT_REF" python "$GITHUB_WORKSPACE/scripts/large_table_preflight.py" \
             --dir "$RUNNER_TEMP/bounded-preview" --allowlist "$PREVIEW_ALLOWLIST" --target preview \
+            --atomic-versions "$ATOMIC_VERSION" \
             --linked-dir "$RUNNER_TEMP/bounded-preview" --expected-project-ref "$PREVIEW_PROJECT_REF" \
             --json-out "$RUNNER_TEMP/large-table-preflight.json" \
-            | tee "$RUNNER_TEMP/large-table-preflight.txt" \
-            || echo "PREFLIGHT-UNAVAILABLE: sizes unread; the apply gates below still decide" | tee -a "$RUNNER_TEMP/large-table-preflight.txt"
-          LARGE_TABLE_BUDGET="$(python "$GITHUB_WORKSPACE/scripts/large_table_preflight.py" --print-budget "$RUNNER_TEMP/large-table-preflight.json" 2>/dev/null || echo 0)"
+            | tee "$RUNNER_TEMP/large-table-preflight.txt"
+          LARGE_TABLE_BUDGET="$(python "$GITHUB_WORKSPACE/scripts/large_table_preflight.py" --print-budget "$RUNNER_TEMP/large-table-preflight.json")"
           TIMEOUT_ARGS=()
           if [ "$LARGE_TABLE_BUDGET" != "0" ]; then TIMEOUT_ARGS=(--statement-timeout-ms "$LARGE_TABLE_BUDGET"); fi
           if [ -n "$ATOMIC_VERSION" ]; then
@@ -919,16 +917,16 @@ jobs:
               "${TIMEOUT_ARGS[@]}" \
               | tee "$RUNNER_TEMP/preview-apply.txt"
           else
-            if [ "$LARGE_TABLE_BUDGET" != "0" ]; then
-              echo "::warning::large-table preflight flagged this batch; a db push apply keeps the server statement timeout, so a rollback here means the work needs splitting (plan step 2.6). See large-table-preflight.txt"
-            fi
             supabase db push --include-all --dry-run 2>&1 | tee "$RUNNER_TEMP/preview-dry-run.txt"
             python "$GITHUB_WORKSPACE/scripts/production_migration_guard.py" verify-dry-run \
               --dry-run-output "$RUNNER_TEMP/preview-dry-run.txt" \
               --allowlist "$PREVIEW_ALLOWLIST" \
               --remote-ledger "$RUNNER_TEMP/preview-ledger-before.txt"
             # THE WRITE. Preview only.
-            supabase db push --include-all 2>&1 | tee "$RUNNER_TEMP/preview-apply.txt"
+            # `supabase db push --include-all`, made to give way to a busy table (#8186).
+            EXPECTED_PROJECT_REF="$PREVIEW_PROJECT_REF" python "$GITHUB_WORKSPACE/scripts/lock_guarded_push.py" \
+              --dir "$RUNNER_TEMP/bounded-preview" --allowlist "$PREVIEW_ALLOWLIST" \
+              --expected-project-ref "$PREVIEW_PROJECT_REF" 2>&1 | tee "$RUNNER_TEMP/preview-apply.txt"
           fi
       - name: Recover proof for migrations already present on preview
         if: inputs.mode == 'apply' && (inputs.historical_preview_source_pr != '' || inputs.historical_preview_source_pr_map != '')
@@ -2156,19 +2154,17 @@ jobs:
           ATOMIC_VERSION="$(python "$GITHUB_WORKSPACE/scripts/atomic_migration_apply.py" \
             --migrations-dir "$RUNNER_TEMP/bounded-production/supabase/migrations" \
             --target production --classify-allowlist "$PRODUCTION_ALLOWLIST")"
-          # Large-table preflight (plan step 2.6, #2367). Incidents #1427 and
-          # #5165 passed a small-table rehearsal and failed on production-size
-          # tables, so the apply lane reads candidate table sizes itself. The
-          # report is advisory evidence: the bounded budget below only widens
-          # the atomic transaction's statement time, and a db push apply keeps
-          # the server timeout with the split-work note in the report.
-          python "$GITHUB_WORKSPACE/scripts/large_table_preflight.py" \
+          # Large-table preflight (#2367 step 2.6, #8186). Incidents #1427 and #5165
+          # passed a small-table rehearsal and failed on production-size tables, so
+          # the apply reads the sizes itself. A size that cannot be read stops the
+          # apply here, before anything is written; it is never taken as "small".
+          EXPECTED_PROJECT_REF="$PRODUCTION_PROJECT_REF" python "$GITHUB_WORKSPACE/scripts/large_table_preflight.py" \
             --dir "$RUNNER_TEMP/bounded-production" --allowlist "$PRODUCTION_ALLOWLIST" --target production \
+            --atomic-versions "$ATOMIC_VERSION" \
             --linked-dir "$RUNNER_TEMP/bounded-production" --expected-project-ref "$PRODUCTION_PROJECT_REF" \
             --json-out "$RUNNER_TEMP/large-table-preflight.json" \
-            | tee "$RUNNER_TEMP/large-table-preflight.txt" \
-            || echo "PREFLIGHT-UNAVAILABLE: sizes unread; the apply gates below still decide" | tee -a "$RUNNER_TEMP/large-table-preflight.txt"
-          LARGE_TABLE_BUDGET="$(python "$GITHUB_WORKSPACE/scripts/large_table_preflight.py" --print-budget "$RUNNER_TEMP/large-table-preflight.json" 2>/dev/null || echo 0)"
+            | tee "$RUNNER_TEMP/large-table-preflight.txt"
+          LARGE_TABLE_BUDGET="$(python "$GITHUB_WORKSPACE/scripts/large_table_preflight.py" --print-budget "$RUNNER_TEMP/large-table-preflight.json")"
           TIMEOUT_ARGS=()
           if [ "$LARGE_TABLE_BUDGET" != "0" ]; then TIMEOUT_ARGS=(--statement-timeout-ms "$LARGE_TABLE_BUDGET"); fi
           if [ -n "$ATOMIC_VERSION" ]; then
@@ -2188,16 +2184,16 @@ jobs:
               "${TIMEOUT_ARGS[@]}" \
               | tee "$RUNNER_TEMP/production-apply.txt"
           else
-            if [ "$LARGE_TABLE_BUDGET" != "0" ]; then
-              echo "::warning::large-table preflight flagged this batch; a db push apply keeps the server statement timeout, so a rollback here means the work needs splitting (plan step 2.6). See large-table-preflight.txt"
-            fi
             supabase db push --include-all --dry-run 2>&1 | tee "$RUNNER_TEMP/production-dry-run.txt"
             python "$GITHUB_WORKSPACE/scripts/production_migration_guard.py" verify-dry-run \
               --dry-run-output "$RUNNER_TEMP/production-dry-run.txt" \
               --allowlist "$PRODUCTION_ALLOWLIST" \
               --remote-ledger "$RUNNER_TEMP/production-ledger-before.txt"
             # THE WRITE.
-            supabase db push --include-all 2>&1 | tee "$RUNNER_TEMP/production-apply.txt"
+            # `supabase db push --include-all`, made to give way to a busy table (#8186).
+            EXPECTED_PROJECT_REF="$PRODUCTION_PROJECT_REF" python "$GITHUB_WORKSPACE/scripts/lock_guarded_push.py" \
+              --dir "$RUNNER_TEMP/bounded-production" --allowlist "$PRODUCTION_ALLOWLIST" \
+              --expected-project-ref "$PRODUCTION_PROJECT_REF" 2>&1 | tee "$RUNNER_TEMP/production-apply.txt"
           fi
       - name: Capture production migration record (after)
         if: always()

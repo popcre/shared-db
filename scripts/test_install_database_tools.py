@@ -173,7 +173,7 @@ class WorkflowTests(unittest.TestCase):
                 if re.search(r"\bpip3? install\b", line):
                     found += 1
                     self.assertIn("--require-hashes -r", line, path.name)
-        self.assertEqual(found, 5)
+        self.assertEqual(found, 4)
 
     def test_no_floating_versions(self):
         for path in (ROOT / ".github" / "workflows").glob("*.yml"):

@@ -5,15 +5,10 @@
 # spending shared runner capacity and GITHUB_TOKEN budget. The guards below
 # were separate files with identical shape; they are now jobs here.
 #
-# REQUIRED CONTEXTS ARE UNCHANGED. A job inside a workflow reports its plain
-# job `name:` as its check-run context, so every required context emitted
-# here ("Agent work contract", "Cancelled work guard", "Domain ownership",
-# "Handoff contract", "Intake pointer guard", "Destructive SQL outside
-# migrations", "Destructive SQL outside migrations",
-# "Orchestrator marker guard") is byte-identical to before. Jobs are
-# moved in directly, never called through `workflow_call`, because a reusable
-# workflow call prefixes the context ("caller / callee") and would break every
-# required check.
+# REQUIRED CONTEXT. Only "Destructive SQL outside migrations" may block a merge
+# here. A job reports its plain `name:` as its check name, so keep jobs in this
+# file: a `workflow_call` prefixes the name ("caller / callee") and the required
+# check would never report.
 #
 # PER-JOB EVENTS. The workflow triggers on the union of the moved workflows'
 # events; each job's `if:` keeps exactly the events its old workflow ran on,
@@ -27,7 +22,7 @@
 # the scheduled alarm half of marker-guard.yml,
 # historical-item-mg-reclassification-tests.yml (its truth-audit identity is
 # pinned by the immutable 2026-08-28 cutover record), path-filtered advisory
-# workflows, and the pull_request_target documents route.
+# workflows.
 #
 # SHARED CONTENTION POINT. Every guard edit now touches this one file and one
 # concurrency group. Adding a repo-wide guard means adding a job HERE (not a new
@@ -359,10 +354,9 @@ jobs:
           fi
           node scripts/check-destructive-analysis.mjs --diff-base "${BASE_SHA}"
 
-  # The Cross-PR object collision job and the Queue-sensitive checks (aggregate)
-  # job were retired (popcre/ai-devops#2172 step 1.6; owner ruling 2026-10-30):
-  # they were retired-process detectors, not production-data or secret-leak
-  # guards. Claim/lane code and its suites remain owned by popcre/shared-db#5228.
+  # The Cross-PR object collision job was retired (popcre/ai-devops#2172 step 1.6;
+  # owner ruling 2026-10-30): it detected a retired process, not a risk to
+  # production data. Claim/lane code and its suites remain owned by popcre/shared-db#5228.
   # The Orchestrator marker guard was retired with the coordinator role (#3874).
   # ---- moved from .github/workflows/queue-sensitive-aggregate.yml (#3746) ----
   # Stable aggregate context for queue-sensitive required checks (issue #2729, ai-devops#401 Step 7).

@@ -87,7 +87,7 @@ test('destructive SQL guard scans the queued group against merge_group.base_sha,
   assert.match(step, /git cat-file -e "\$\{BASE_SHA\}\^\{commit\}"/)
   assert.match(step, /exit 1/)
   assert.match(step, /node scripts\/check-destructive-analysis\.mjs --diff-base "\$\{BASE_SHA\}"/)
-  assert.match(job, /^ {6}- uses: actions\/checkout@v4\n {8}with:\n {10}fetch-depth: 0$/m, 'the group base must be fetchable (full history)')
+  assert.match(job, /^ {6}- uses: actions\/checkout@[0-9a-f]{40} # v\S+\n {8}with:\n {10}fetch-depth: 0$/m, 'the group base must be fetchable (full history)')
 })
 
 test('the emitter check matches exact job names, not substrings or comments', () => {
@@ -551,7 +551,7 @@ test('the production run ends its promotion freeze even when the apply job is sk
   // ended the freeze. The CLI must be on disk first, gated on its only user.
   const checkout = stepBlock(job, 'Check out the coordination CLI for the run-end freeze release')
   assert.ok(checkout, 'the run-end freeze release has no checkout of the coordination CLI')
-  assert.match(checkout, /uses: actions\/checkout@v4/)
+  assert.match(checkout, /uses: actions\/checkout@[0-9a-f]{40} # v/)
   assert.match(checkout, /^ {8}if: always\(\) && inputs\.target == 'production' && inputs\.mode == 'apply' && inputs\.source_pr != ''$/m)
   assert.ok(job.indexOf(checkout) < job.indexOf(backstop), 'the checkout must precede the release that needs it')
 })

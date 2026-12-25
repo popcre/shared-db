@@ -178,6 +178,14 @@ class Check(unittest.TestCase):
     def test_a_running_version_nobody_states_is_a_failure(self):
         self.assertEqual(self.failures(code=lambda *a: (self.world.code(*a)[0], None)), {app: ["running version"] for app in use.APP_REPOSITORIES})
 
+    def test_one_missed_version_reply_is_not_a_failure(self):
+        good, waits = (200, json.dumps({"git_sha": "a" * 40})), []
+        replies = iter([(0, ""), (200, "<html>"), good])
+        self.assertEqual(use.running_commit("PopDAM", lambda url: next(replies), waits.append), "a" * 40)
+        self.assertEqual(len(waits), 2)
+        self.assertIsNone(use.running_commit("PopDAM", lambda url: (502, ""), waits.append))
+        self.assertEqual(len(waits), 5)
+
     def test_requires_expected_body(self):
         self.world.replies = {"dam.designflow.app": (200, "<h1>Something went wrong</h1>")}
         self.assertEqual(self.failures(), {"PopDAM": ["page"]})

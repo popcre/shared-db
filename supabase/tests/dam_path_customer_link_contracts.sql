@@ -11,6 +11,7 @@ declare
   b constant text := 'Decor/Character Licensed/____New Structure/In Development/Customer Adopted/';
   v_one uuid;
   v_two uuid;
+  v_three uuid;
   v_sg uuid;
   v_as uuid;
   r record;
@@ -47,6 +48,17 @@ begin
   select * into r from public.style_groups where id = v_sg;
   if r.customer_id is not null or r.customer is not null then
     raise exception 'CL-4: group outside customer folders: % %', r.customer_id, r.customer;
+  end if;
+
+  -- 4b. #8334: after the shared customer is renamed, a folder rewrite inside the
+  -- same customer folder keeps the link and shows the new name.
+  insert into core.customer (name, display_name) values ('Zzlinkthree', 'Zzlinkthree') returning id into v_three;
+  update public.style_groups set folder_path = b || 'Zzlinkthree/Zz Wall 2026/ZZLINK-SKU-1' where id = v_sg;
+  update core.customer set name = 'Zzrenamed', display_name = 'Zzrenamed' where id = v_three;
+  update public.style_groups set folder_path = b || 'Zzlinkthree/Zz Wall 2027/ZZLINK-SKU-1' where id = v_sg;
+  select * into r from public.style_groups where id = v_sg;
+  if r.customer_id is distinct from v_three or r.customer is distinct from 'Zzrenamed' then
+    raise exception 'CL-4b: a rewrite after a customer rename lost the link: % %', r.customer_id, r.customer;
   end if;
 
   -- 5. Files: linked when added, relinked when moved, cleared when moved out.

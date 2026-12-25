@@ -26,6 +26,7 @@ on:
     - cron: '7,37 * * * *'    # no-progress-alarm
     - cron: '*/5 * * * *'     # coldlion-item-heartbeat
     - cron: '15 8 * * *'      # coldlion-property-scrape-name-check
+    - cron: '40 10 * * *'     # backup-freshness (5:40 AM EST)
   pull_request:
     types: [opened, reopened, ready_for_review]
   issues:
@@ -43,6 +44,7 @@ on:
           - sandbox-prod-drift-check
           - coldlion-item-heartbeat
           - coldlion-property-scrape-name-check
+          - backup-freshness
       post:
         description: "db-bloat-weekly: post the reading to the Weekly database health issue"
         type: boolean
@@ -263,6 +265,31 @@ jobs:
           [ -n "${STAGED_LABEL:-}" ] && args+=(--staged-label "$STAGED_LABEL")
           node scripts/db-flow/no-progress-alarm.mjs "${args[@]}" | tee alarm.json
           { echo '### No-progress alarm'; echo '```json'; grep -v '"body"' alarm.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # Is production still restorable? (#8185) Read-only; reports in one issue.
+  backup-freshness:
+    if: github.event.schedule == '40 10 * * *' || (github.event_name == 'workflow_dispatch' && inputs.check == 'backup-freshness')
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: backup-freshness-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+    name: Backup freshness
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Prove the check before trusting it
+        run: node --test scripts/check-backup-freshness.test.mjs
+      - name: Read the backup position and report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/check-backup-freshness.mjs --report
 
   # From coldlion-item-heartbeat.yml (job `probe`).
   coldlion-item-heartbeat:

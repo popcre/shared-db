@@ -946,6 +946,11 @@ PREVIEW_PRODUCER_PATHS = (
 PREVIEW_RUNTIME_DATA_DIRS = ("supabase", "config")
 
 PREVIEW_RUNTIME_DATA_EXEMPTIONS = {
+    "config/google-sheet-requirements.txt": (
+        "Never read by the preview job. Installed only by the standalone "
+        "google-sheet-refresh.yml workflow, which merges sheet rows and applies "
+        "no migration (u2giants/popdam3#2497)."
+    ),
     "config/scheduled-workflows.json": (
         "Never read by the preview job. Read only by scripts/run-alarms.mjs, which "
         "watches finished scheduled runs and opens or closes alarm issues (#8189); "

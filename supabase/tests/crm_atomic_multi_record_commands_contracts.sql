@@ -104,6 +104,34 @@ begin
     end if;
   end loop;
 
+  -- needs the role and CRM access together, for each writing role and with no or a closed access row
+  foreach v_ref in array array['sales', 'licensing'] loop
+    delete from app.user_role where profile_id = v_profile;
+    insert into app.user_role (profile_id, role_id) select v_profile, id from app.role where slug::text = v_ref;
+    if not found then raise exception 'fixture requires the % role', v_ref; end if;
+    delete from app.app_access where profile_id = v_profile and app = 'crm';
+    if v_ref = 'sales' then
+      insert into app.app_access (profile_id, app, revoked_at) values (v_profile, 'crm', now());
+    end if;
+    foreach v_call in array array[
+      format('select api.crm_route_sender_backlog(%L, %L)', v_msg, v_dept),
+      'select api.crm_rename_division(''8445 Old'', ''8445 New'')',
+      format('select api.crm_delete_department(%L)', v_dept)]
+    loop
+      v_state := null;
+      perform set_config('role', 'authenticated', true);
+      begin execute v_call; exception when others then v_state := sqlstate; end;
+      perform set_config('role', v_runner, true);
+      if v_state is distinct from '42501' then
+        raise exception 'needs the role and CRM access together: %, % gave %', v_ref, v_call, coalesce(v_state, 'SUCCESS');
+      end if;
+    end loop;
+  end loop;
+
+  -- everything below runs as one person with the sales role and CRM access
+  delete from app.user_role where profile_id = v_profile;
+  delete from app.app_access where profile_id = v_profile and app = 'crm';
+  insert into app.app_access (profile_id, app) values (v_profile, 'crm');
   insert into app.user_role (profile_id, role_id) select v_profile, id from app.role where slug = 'sales';
 
   -- refuses a foreign department, a missing one, and a missing message

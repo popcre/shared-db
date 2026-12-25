@@ -10,11 +10,15 @@ const migrationPath = fileURLToPath(
     import.meta.url,
   ),
 );
+const workflowPath = fileURLToPath(
+  new URL("../.github/workflows/coldlion-licensor-property-phase6-parallel.yml", import.meta.url),
+);
 const contractsPath = fileURLToPath(
   new URL("../supabase/tests/coldlion_licensor_property_phase6_contracts.sql", import.meta.url),
 );
 
 const migration = readFileSync(migrationPath, "utf8");
+const workflow = readFileSync(workflowPath, "utf8");
 const contracts = readFileSync(contractsPath, "utf8");
 
 test("phase6 migration is additive evidence/alert machinery", () => {
@@ -93,6 +97,34 @@ test("phase6 keys DesignFlow and ColdLion source names correctly", () => {
   assert.match(migration, /plm_master_data_api/);
   assert.match(migration, /coldlion_designflow_daily_comparison/);
   assert.match(migration, /coldlion_designflow_sync_health/);
+});
+
+test("workflow is workflow_dispatch-first, preview-only, schedule-exact", () => {
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /rjyboqwcdzcocqgmsyel/);
+  assert.match(workflow, /qsllyeztdwjgirsysgai/);
+  assert.match(workflow, /PHASE6_SCHEDULE_ENABLED/);
+  assert.match(workflow, /force-fail-health/);
+  assert.match(workflow, /force-fail-compare/);
+  assert.match(workflow, /SUPABASE_DB_PASSWORD_PREVIEW/);
+  assert.match(workflow, /COLDLION_API_KEY/);
+  // #2794 removed the DesignFlow lane, its importer and its secret wiring. This is
+  // deliberately inverted rather than deleted: the workflow must NOT regain a
+  // DesignFlow secret reference, so a silent revival of the lane fails this test.
+  assert.doesNotMatch(workflow, /DESIGNFLOW_API_KEY/);
+  assert.match(workflow, /PHASE6_PREVIEW_ONLY/);
+  assert.match(workflow, /github\.event\.schedule/);
+  assert.match(workflow, /tools\/coldlion-licensor-property-phase6\.test\.mjs/);
+  assert.doesNotMatch(workflow, /SUPABASE_DB_PASSWORD_PRODUCTION/);
+  assert.doesNotMatch(workflow, /date -u \+%H/);
+});
+
+test("a pre-link failure still delivers a database-independent GitHub alert", () => {
+  assert.match(workflow, /failed before an alert row was readable/);
+  assert.match(workflow, /pre-link\/fault fallback/);
+  assert.match(workflow, /database-independent fallback/);
+  assert.match(workflow, /gh issue create/);
+  assert.match(workflow, /Human response owner: Albert Hazan/);
 });
 
 test("phase6 SQL contracts cover append-only, baseline, and force_fail drills", () => {

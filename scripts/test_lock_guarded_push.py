@@ -216,6 +216,8 @@ class PostgresTests(unittest.TestCase):
         env = os.environ.copy()
         self.assertGreater(preflight.read_table_size("x", env, "lock_test.mixedCase")["bytes"], 100_000)
         self.assertFalse(preflight.read_table_size("x", env, "lock_test.nowhere")["present"])
+        self.assertGreater(preflight.read_table_size("x", env, "mixedCase")["bytes"], 100_000)
+        self.assertFalse(preflight.read_table_size("x", env, "nowhere")["present"])
         with self.assertRaisesRegex(atomic.Refusal, "size read failed"):
             preflight.read_table_size("x", {**env, "PGPORT": "1"}, "lock_test.busy")
 

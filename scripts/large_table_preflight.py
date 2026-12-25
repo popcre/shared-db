@@ -180,10 +180,15 @@ def read_table_size(url: str | None, env: dict[str, str] | None, table: str) -> 
         raise Refusal(f"candidate table name is not a plain identifier: {table}")
     # "itemHeader" exists only when quoted; an unquoted name folds to lower case.
     quoted = ".".join(f'"{part}"' for part in table.split("."))
+    found = (f"coalesce(pg_catalog.to_regclass('{quoted}'), pg_catalog.to_regclass('{table}'))" if "." in table else
+             "(select c.oid::pg_catalog.regclass from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace "
+             f"where c.relname in ('{table}', '{table.lower()}') and c.relkind in ('r', 'p', 'm') and n.nspname !~ '^pg_|^information_schema$' "
+             "order by pg_catalog.pg_total_relation_size(c.oid) desc limit 1)")
     sql = (
+        # The migration may set its own search path, so a bare name means the largest table that bears it.
         "select case when r is null then 'absent' else pg_catalog.pg_total_relation_size(r) || '|' || "
         "(select c.reltuples::bigint from pg_catalog.pg_class c where c.oid = r) end "
-        f"from (select coalesce(pg_catalog.to_regclass('{quoted}'), pg_catalog.to_regclass('{table}')) as r) as found"
+        f"from (select {found} as r) as found"
     )
     try:
         output = psql(url, env, sql)

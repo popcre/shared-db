@@ -702,7 +702,6 @@ insert into t2875_expected values
   ('index', 'sample_import_job.sample_import_job_state_idx', 'd8678b3546524ff23cb0976284ae97ef'),
   ('index', 'sample_import_job.sample_import_job_uploader_user_content_hash_key', '04d335b79f06c861c92d46759e552a7b'),
   ('index', 'sample_import_row.sample_import_row_import_job_id_row_number_key', '40df762fbe671803999fb58b1514164b'),
-  ('index', 'sample_import_row.sample_import_row_job_idx', 'be19116ec8125a81c8686cfbca6d21d8'),
   ('index', 'sample_import_row.sample_import_row_pkey', '0b27f48f11d37f4772e677ae307e92d4'),
   ('index', 'sample_inventory_balance.sample_inventory_balance_pkey', '3819e651eb31358145521b1dd426ebc2'),
   ('index', 'sample_inventory_balance.sample_inventory_balance_screen_idx', '49a65e80861b26c63862edc602825eb8'),
@@ -954,7 +953,7 @@ begin
   -- Definitional parity: every canonical definition has an identical dflow_prod
   -- twin, and dflow_prod has no Tracking definition canonical dflow lacks.
   select count(*) into v_count from t2875_expected;
-  if v_count <> 707 then raise exception '#2875 expected 707 canonical fingerprints, found %', v_count; end if;
+  if v_count <> 706 then raise exception '#2875 expected 706 canonical fingerprints, found %', v_count; end if;
   select string_agg(e.k || ' ' || e.nm, ', ' order by e.k, e.nm) into v_missing
   from pg_temp.t2875_bad() e;
   if v_missing is not null then

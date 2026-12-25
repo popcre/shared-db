@@ -176,7 +176,9 @@ a migration with `alter table ... validate constraint ...`. It does not block re
 nothing where the rule is already verified. `supabase/tests/no_unvalidated_constraints_contracts.sql`
 warns about older ones. A test that replays an old migration may need the same `validate` line.
 
-**Do not add an index the table already has (#8162).** Before writing `create index`, list the
+### Do not add an index the table already has (issue #8162)
+
+Before writing `create index`, list the
 table's indexes. An exact copy, or an index whose columns are the first columns of a wider one,
 costs work on every write. `supabase/tests/no_exact_duplicate_indexes_contracts.sql` reports exact
 copies as a warning in the database contract run; it never blocks a merge. A narrower index is

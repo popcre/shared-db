@@ -31,6 +31,7 @@ import { fetchReadOnlyQuery } from './lib/designflow-db-query-fetch.mjs';
 const CANONICAL = 'popcre/shared-db';
 const PROJECT = 'qsllyeztdwjgirsysgai';
 const POLICY_PATH = 'config/designflow-db-releases.json';
+const SYNC_EMAIL = 'github-actions[bot]@users.noreply.github.com';
 
 // All GitHub access goes through the one shared transport (issue #2342).
 function command(args, { input, timeout = 60_000 } = {}) {
@@ -115,9 +116,42 @@ function findOpenPR(repository) {
   return prs.find(p => p.title.startsWith(titlePrefix)) ?? null;
 }
 
+function openIssues() {
+  const rows = [];
+  for (let page = 1; page <= 10; page++) {
+    const batch = api(`repos/${CANONICAL}/issues?state=open&labels=db-work&per_page=100&page=${page}`);
+    rows.push(...batch.filter(i => !i.pull_request));
+    if (batch.length < 100) return rows;
+  }
+  throw Error('Open issue list is too long to read completely');
+}
+
 function findOpenIssue(title) {
-  const issues = api(`repos/${CANONICAL}/issues?state=open&per_page=100`);
-  return issues.find(i => !i.pull_request && i.title === title) ?? null;
+  return openIssues().find(i => i.title === title) ?? null;
+}
+
+// Every issue this sync opened about one application, whatever contract it named.
+export function isSyncIssue(title, repository) {
+  return ['Contract sync', 'Contract sync could not verify', 'Contract sync needs a decision']
+    .some(prefix => title === `${prefix}: ${repository}` || title.startsWith(`${prefix}: ${repository} develop `));
+}
+
+function closeSyncIssues(repository, reason) {
+  for (const issue of openIssues().filter(i => isSyncIssue(i.title, repository)))
+    command(['issue', 'close', String(issue.number), '--repo', CANONICAL, '--comment', `${reason}${signLine()}`]);
+}
+
+// The sync commits as the Actions robot. Any other author means a person (or
+// another session) worked on the branch, and that work is never discarded.
+function onlySyncCommits(pr) {
+  const commits = api(`repos/${CANONICAL}/pulls/${pr.number}/commits?per_page=100`);
+  return commits.length > 0 && commits.length < 100 &&
+    commits.every(row => row.commit?.author?.email === SYNC_EMAIL && row.commit?.message?.startsWith('Contract sync: '));
+}
+
+function retirePR(pr, replacement) {
+  command(['pr', 'close', String(pr.number), '--repo', CANONICAL, '--comment',
+    `Replaced by pull request ${replacement}: the application's contract changed after this one was opened.${signLine()}`]);
 }
 
 function signLine() {
@@ -132,7 +166,7 @@ function routingBlock(workType, route) {
 function openIssue(title, body) {
   if (findOpenIssue(title)) return null;
   const output = command(['issue', 'create', '--repo', CANONICAL, '--title', title, '--body', body,
-    '--label', 'db-work', '--label', 'non-orchestrator']);
+    '--label', 'db-work']);
   return output.trim().split('/').pop();
 }
 
@@ -185,7 +219,7 @@ function createContractPR(repository, newDigest, manifest) {
     const updated = verifiedPolicyUpdate(policy, repository, newDigest, manifest);
     writeFileSync(join(worktree, POLICY_PATH), JSON.stringify(updated, null, 2) + '\n');
     execFileSync('git', ['config', 'user.name', 'github-actions[bot]'], { cwd: worktree });
-    execFileSync('git', ['config', 'user.email', 'github-actions[bot]@users.noreply.github.com'], { cwd: worktree });
+    execFileSync('git', ['config', 'user.email', SYNC_EMAIL], { cwd: worktree });
     execFileSync('git', ['add', POLICY_PATH], { cwd: worktree });
     execFileSync('git', ['commit', '-m',
       `Contract sync: ${repository}\n\nNew digest: ${newDigest}\n`
@@ -246,6 +280,9 @@ export async function syncApp(app, policy, io = {}) {
     findOpenIssue: io.findOpenIssue ?? findOpenIssue,
     openIssue: io.openIssue ?? openIssue,
     createContractPR: io.createContractPR ?? createContractPR,
+    closeSyncIssues: io.closeSyncIssues ?? closeSyncIssues,
+    onlySyncCommits: io.onlySyncCommits ?? onlySyncCommits,
+    retirePR: io.retirePR ?? retirePR,
     mergeWhenGreen: io.mergeWhenGreen ?? mergeWhenGreen,
     resumeOpenPR: io.resumeOpenPR ?? ((pr, head) => resumeOpenPR(pr, fx, head)),
   };
@@ -270,26 +307,28 @@ export async function syncApp(app, policy, io = {}) {
     return { repository: app.repository, status: 'issue-created', reason: error.message, issue: number ?? undefined };
   }
 
-  if (digest === app.contract_manifest_sha256) return { repository: app.repository, status: 'in-sync', digest };
+  if (digest === app.contract_manifest_sha256) {
+    fx.closeSyncIssues(app.repository, 'The contract matches the central policy again.');
+    return { repository: app.repository, status: 'in-sync', digest };
+  }
 
   console.log(`Contract mismatch: ${app.repository} expected=${app.contract_manifest_sha256} actual=${digest}`);
 
-  const existingPR = fx.findOpenPR(app.repository);
+  let existingPR = fx.findOpenPR(app.repository), stalePR = null;
   if (existingPR) {
     const prPolicy = fx.readPRPolicy(existingPR);
     const prApp = prPolicy.repositories.find(row => row.repository === app.repository);
-    if (prApp?.contract_manifest_sha256 !== digest) {
-      return { repository: app.repository, status: 'pr-open', pr: existingPR.number,
-        reason: 'Open PR digest differs from the current develop contract' };
-    }
-    releasePolicy(manifest, prPolicy);
+    if (prApp?.contract_manifest_sha256 === digest) releasePolicy(manifest, prPolicy);
+    else if (!fx.onlySyncCommits(existingPR)) {
+      const title = `Contract sync needs a decision: ${app.repository}`;
+      const number = fx.openIssue(title, `Pull request ${existingPR.number} holds an older contract of \`${app.repository}\` and commits `
+        + `this sync did not make, so it was left untouched. Merge or close it; the sync then continues by itself.`
+        + routingBlock('repo-maintenance', 'repo-maintenance') + signLine());
+      return { repository: app.repository, status: 'pr-open', pr: existingPR.number, issue: number ?? undefined,
+        reason: 'Open PR holds an older contract and commits made by someone else' };
+    } else [stalePR, existingPR] = [existingPR, null];
   }
-
-  const existingIssue = fx.findOpenIssue(`Contract sync: ${app.repository} develop ${digest.slice(0, 12)}`)
-    ?? fx.findOpenIssue(`Contract sync could not verify: ${app.repository} develop ${digest.slice(0, 12)}`);
-  if (existingIssue && !existingPR) {
-    return { repository: app.repository, status: 'skipped', reason: `Issue #${existingIssue.number} already open` };
-  }
+  // An open issue never stops the retry: what it reports may have been cured.
 
   // Central policy allow-lists (schemas, roles, required baseline sources) are
   // enforced here exactly as the readiness observer enforces them, so a digest
@@ -333,9 +372,15 @@ export async function syncApp(app, policy, io = {}) {
       reason, issue: number ?? undefined };
   }
 
-  if (existingPR) return fx.resumeOpenPR(existingPR.number, existingPR.head.sha);
+  const accepted = pr => fx.closeSyncIssues(app.repository, `The contract now passes every check. Pull request ${pr} carries it.`);
+  if (existingPR) {
+    accepted(existingPR.number);
+    return fx.resumeOpenPR(existingPR.number, existingPR.head.sha);
+  }
 
   const prNumber = fx.createContractPR(app.repository, digest, manifest);
+  if (stalePR) fx.retirePR(stalePR, prNumber);
+  accepted(prNumber);
   const merge = fx.mergeWhenGreen(prNumber);
   return { repository: app.repository, status: 'pr-merged', pr: prNumber, digest, merge };
 }

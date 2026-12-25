@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "migration_version": "20261226165501",
+  "migration_version": "20261226165515",
   "migration_sha256": "36783ed1a077ac42b6674d8f39feabbe7c52d71d1177dbe93a25e67393b690bc",
   "checks": [
     {

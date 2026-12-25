@@ -285,7 +285,7 @@ ALTER TABLE core.taxonomy_source_ref
 -- Verified later by 20261226165403 (#8165), so the replayed 20260911152203 alone cannot restore it.
 ALTER TABLE core.taxonomy_source_ref VALIDATE CONSTRAINT taxonomy_source_ref_seen_order;
 ALTER TABLE core.taxonomy_source_ref VALIDATE CONSTRAINT taxonomy_source_ref_missing_after_first_seen;
--- 20261226165501 dated the rows this replay leaves undated, then verified the last two rules.
+-- 20261226165515 dated the rows this replay leaves undated, then verified the last two rules.
 UPDATE core.taxonomy_source_ref SET first_seen_at=created_at,last_seen_at=created_at
  WHERE first_seen_at IS NULL OR last_seen_at IS NULL;
 ALTER TABLE core.taxonomy_source_ref VALIDATE CONSTRAINT taxonomy_source_ref_first_seen_present;

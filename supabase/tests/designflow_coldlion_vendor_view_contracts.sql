@@ -17,6 +17,10 @@ declare
   v_view oid := 'dflow_prod."externalVendor"'::regclass;
   v_arch oid := 'archive.external_vendor_dflow_prod_356'::regclass;
   v_seq oid := 'archive.external_vendor_dflow_prod_356_id_seq'::regclass;
+  v_base integer;
+  v_f_existing uuid;
+  v_f_stale uuid;
+  v_f_arch uuid;
 begin
   execute columns_sql into view_columns using v_view;
   execute columns_sql into archive_columns using v_arch;
@@ -75,8 +79,15 @@ begin
      '111-111-1111', 'arch@example.invalid', 'CN', 'Y', '1900-01-01', '1900-01-01',
      '2024-01-01 00:00:00.000', '2024-01-01 00:00:00.000', 'legacy-user');
 
-  insert into coldlion.sync_run (id, endpoint, requested_by)
-  values ('35600000-0000-4000-8000-000000000001', '/vendors', '356-contract');
+  -- Two succeeded /vendors runs only 10 minutes apart plus a newer failed run (#8534).
+  insert into coldlion.sync_run (id, endpoint, company_code, status, requested_by, started_at, finished_at, error_message)
+  values
+    ('35600000-0000-4000-8000-000000000001', '/vendors', 'EDGEHOME', 'succeeded', '356-contract',
+     now() - interval '11 minutes', now() - interval '10 minutes', null),
+    ('35600000-0000-4000-8000-000000000002', '/vendors', 'EDGEHOME', 'succeeded', '356-contract',
+     now() - interval '1 minute', now(), null),
+    ('35600000-0000-4000-8000-000000000003', '/vendors', 'EDGEHOME', 'failed', '356-contract',
+     now() + interval '30 seconds', now() + interval '1 minute', 'synthetic failed run');
 
   insert into coldlion.vendor (
     company_code, vendor_code, vendor_desc, city, country_code, active, email, phone_no,
@@ -87,20 +98,36 @@ begin
     ('EDGEHOME', 'TEST356-EXISTING', 'New ColdLion Desc', 'Test City', 'CN', 'Y',
      'new@example.invalid', '000-000-0000', date '2027-06-30', null,
      timestamptz '2026-10-30 12:34:56.789+00', timestamptz '2026-10-01 01:02:03.456+00',
-     '35600000-0000-4000-8000-000000000001', now(), repeat('1', 64), now(), now()),
+     '35600000-0000-4000-8000-000000000002', now(), repeat('1', 64), now(), now()),
     ('EDGEHOME', 'TEST356-NEW', 'New Inactive Vendor', null, 'IN', 'N',
      null, null, null, null,
      null, null,
-     '35600000-0000-4000-8000-000000000001', now(), repeat('2', 64), now(), now()),
+     '35600000-0000-4000-8000-000000000002', now(), repeat('2', 64), now(), now()),
     ('OTHER', 'TEST356-NEW', 'Wrong Company', 'X', 'US', 'Y',
      'other@example.invalid', '222-222-2222', null, null,
      null, null,
-     '35600000-0000-4000-8000-000000000001', now(), repeat('3', 64), now(), now()),
+     '35600000-0000-4000-8000-000000000002', now(), repeat('3', 64), now(), now()),
     ('EDGEHOME', 'TEST356-STALE', 'Stale ColdLion Vendor', 'Old', 'CN', 'Y',
      'stale@example.invalid', '333-333-3333', null, null,
      null, null,
-     '35600000-0000-4000-8000-000000000001', now() - interval '2 days', repeat('4', 64),
-     now() - interval '3 days', now() - interval '2 days');
+     '35600000-0000-4000-8000-000000000001', now() - interval '10 minutes', repeat('4', 64),
+     now() - interval '10 minutes', now() - interval '10 minutes');
+
+  select coalesce(max(id), 0) + 2000 into v_base from dflow_prod."Factory";
+  insert into dflow_prod."Factory" (id, factory_name) overriding system value values
+    (v_base, 'ZZ 356 Existing'),
+    (v_base + 1, 'ZZ 356 Stale'),
+    (v_base + 2, 'ZZ 356 ArchOnly');
+  insert into core.factory (name, code, status) values ('ZZ 356 Existing', 'ZZ356EX', 'active') returning id into v_f_existing;
+  insert into core.factory (name, code, status) values ('ZZ 356 Stale', 'ZZ356ST', 'active') returning id into v_f_stale;
+  insert into core.factory (name, code, status) values ('ZZ 356 ArchOnly', 'ZZ356AO', 'active') returning id into v_f_arch;
+  insert into core.factory_source_ref (factory_id, source_system, source_table, source_id, confidence) values
+    (v_f_existing, 'designflow_plm', 'Factory', v_base::text, 'verified'),
+    (v_f_existing, 'coldlion', 'vendors', 'TEST356-EXISTING', 'verified'),
+    (v_f_stale, 'designflow_plm', 'Factory', (v_base + 1)::text, 'verified'),
+    (v_f_stale, 'coldlion', 'vendors', 'TEST356-STALE', 'verified'),
+    (v_f_arch, 'designflow_plm', 'Factory', (v_base + 2)::text, 'verified'),
+    (v_f_arch, 'coldlion', 'vendors', 'TEST356-ARCHONLY', 'verified');
 
   perform set_config('TimeZone', 'America/New_York', true);
 
@@ -147,10 +174,28 @@ begin
     select count(*) = 1 and bool_and(active = 'N')
     from dflow_prod."externalVendor"
     where "vendorCode" = 'TEST356-STALE'
-  ), 'Stale ColdLion vendor missing from latest snapshot must have active = ''N'' (#8528)';
+  ), 'Vendor missing from latest succeeded snapshot (even 10 minutes later) must have active = ''N'' (#8534)';
 
-  -- Explicit removal test (#8528): removing a vendor from ColdLion must NOT
-  -- restore its archived active = 'Y' status.
+  assert (
+    select count(*) = 1 and bool_and(is_active)
+    from dflow_prod.factory_vendor_code
+    where factory_id = v_base
+  ), 'Fresh active vendor in latest succeeded snapshot (despite newer failed run) must be active in factory_vendor_code (#8534)';
+
+  assert (
+    select count(*) = 1 and bool_and(not is_active)
+    from dflow_prod.factory_vendor_code
+    where factory_id = v_base + 1
+  ), 'Vendor from prior snapshot 10 minutes earlier must be inactive in factory_vendor_code (#8534)';
+
+  assert (
+    select count(*) = 1 and bool_and(not is_active)
+    from dflow_prod.factory_vendor_code
+    where factory_id = v_base + 2
+  ), 'Archive-only vendor must be inactive in factory_vendor_code (#8534)';
+
+  -- Explicit removal test (#8528 / #8534): removing a vendor from ColdLion must NOT
+  -- restore its archived active = 'Y' status in either view.
   delete from coldlion.vendor
   where company_code = 'EDGEHOME' and vendor_code = 'TEST356-EXISTING';
 
@@ -159,6 +204,24 @@ begin
     from dflow_prod."externalVendor"
     where "vendorCode" = 'TEST356-EXISTING'
   ), 'Vendor removed from ColdLion must stay inactive (''N'') rather than restoring archived ''Y'' (#8528)';
+
+  assert (
+    select count(*) = 1 and bool_and(not is_active)
+    from dflow_prod.factory_vendor_code
+    where factory_id = v_base
+  ), 'Vendor removed from ColdLion must become inactive in factory_vendor_code (#8534)';
+
+  -- Empty succeeded snapshot test (#8537): an empty succeeded /vendors run
+  -- must still be selected as the latest snapshot, leaving no vendor active.
+  insert into coldlion.sync_run (id, endpoint, company_code, status, requested_by, started_at, finished_at)
+  values ('35600000-0000-4000-8000-000000000004', '/vendors', 'EDGEHOME', 'succeeded', '356-contract',
+          now() + interval '2 minutes', now() + interval '3 minutes');
+
+  assert (
+    select count(*) = 0
+    from dflow_prod."externalVendor"
+    where "vendorCode" like 'TEST356-%' and active = 'Y'
+  ), 'Empty succeeded snapshot must leave no TEST356 vendor active (#8537)';
 end;
 $test$;
 

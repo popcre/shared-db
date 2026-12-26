@@ -6,6 +6,9 @@ set local search_path=pg_catalog,public,dam,extensions;
 do $test$
 declare
   g_product uuid; g_form uuid; g_note uuid; g_tag uuid; g_plain uuid; g uuid;
+  picture extensions.vector := (array[1]::real[] || array_fill(0::real, array[767]))::extensions.vector;
+  description extensions.halfvec := (array[1]::real[] || array_fill(0::real, array[1023]))::extensions.halfvec;
+  picture_score real; description_score real;
   ids uuid[]; ids2 uuid[]; n bigint; note_rank real; product_rank real; form_rank real; i int;
 begin
   if has_table_privilege('authenticated','dam.search_group_product_words','SELECT')
@@ -79,6 +82,39 @@ begin
   from public.search_dam_documents('zqprop 65','{}',50,0,array['style_group'],null,0,null) s;
   if n is distinct from 3 or not (ids @> array[g_product,g_form,g_note]) then
     raise exception 'popdam3#2492: zqprop 65 returned % %', n, ids;
+  end if;
+
+  -- Perfect picture and description matches must not promote packaging
+  -- above the weakest product, either within a page or across its boundary.
+  update public.dam_search_documents set embedding=picture, embedding_model='google/siglip2-base-patch16-naflex'
+    where document_type='style_group' and entity_id=g_note;
+  insert into dam.search_text_vectors (document_type, entity_id, model, input_sha256, embedding)
+    values ('style_group', g_note, dam.search_text_embedding_model(), repeat('e',64), description)
+    on conflict (document_type,entity_id) do update set model=excluded.model, embedding=excluded.embedding;
+  select array_agg(s.entity_id order by s.ordinality),
+         max(s.semantic_rank) filter (where s.entity_id=g_note),
+         max(s.text_rank) filter (where s.entity_id=g_note)
+    into ids, picture_score, description_score
+  from public.search_dam_documents('zqsticker','{}',50,0,array['style_group'],picture,0,0.99,description,0.99) with ordinality s;
+  if coalesce(picture_score,0) < 0.99 or coalesce(description_score,0) < 0.99
+     or (ids[1:3] @> array[g_product,g_form,g_plain]) is not true or ids[4] is distinct from g_note then
+    raise exception '#8435: picture or description changed the product tier %', ids;
+  end if;
+  select s.entity_id into g
+  from public.search_dam_documents('zqsticker','{}',1,2,array['style_group'],picture,0,0.99) s;
+  if g is distinct from g_form then raise exception '#8435: picture displaced product on page three'; end if;
+
+  -- Only the tag evidence changes. A document refresh may be a no-op.
+  update public.style_group_tags set evidence='[]' where style_group_id=g_tag;
+  perform public.refresh_dam_search_style_group_document(g_tag);
+  if exists (select 1 from dam.search_group_product_words where entity_id=g_tag) then
+    raise exception '#8435: former packaging tag still demoted';
+  end if;
+  update public.style_group_tags set evidence='["sheet packaging"]' where style_group_id=g_tag;
+  perform public.refresh_dam_search_style_group_document(g_tag);
+  if not exists (select 1 from dam.search_group_product_words where entity_id=g_tag
+                 and not words @@ to_tsquery('english','zqsticker')) then
+    raise exception '#8435: packaging tag still treated as product text';
   end if;
 
   -- the list follows a change of the product text and a delete

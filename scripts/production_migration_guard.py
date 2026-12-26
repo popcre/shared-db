@@ -782,6 +782,12 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261226200401": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#4253",
+        "note": "Sandbox fix-forward for review finding #8525 on #8524 (popcre/designflow-data-syncing#356 step 3A-2): marks archive-only and stale ColdLion vendors inactive ('N') in core.\"externalVendor\" and applies the snapshot freshness check in dflow.factory_vendor_code. Standalone self-check refuses to run where dflow_prod exists. Shared preview and production are excluded.",
+    },
     "20261226200200": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

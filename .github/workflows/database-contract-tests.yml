@@ -841,8 +841,9 @@ jobs:
           QUALIFIER=supabase/tests/rls_public_admin_actual_table_performance.sql
           ORDERED=()
           for contract_file in "${FILES[@]}"; do
-            # The duplicate-index contract has its own advisory step below (#8162).
+            # These two contracts have their own advisory steps below (#8162, #8171).
             [ "$contract_file" = "$QUALIFIER" ] || [ "$contract_file" = supabase/tests/no_exact_duplicate_indexes_contracts.sql ] || \
+              [ "$contract_file" = supabase/tests/no_inert_policies_contracts.sql ] || \
               ORDERED+=("$contract_file")
           done
           if [ -f "$QUALIFIER" ]; then ORDERED+=("$QUALIFIER"); fi
@@ -1042,6 +1043,33 @@ jobs:
           if [ "$ok" -eq 0 ]; then
             echo "::warning title=Duplicate index check failed (advisory)::$(grep -A20 -m1 'ERROR:' "$log" | tr '\n' ' ')"
           fi
+
+      # An access rule on a table whose row security is off is ignored by Postgres (#8171).
+      # It damages nothing, so it warns and never blocks a merge. The replay builds the
+      # DesignFlow tables after the migrations that skip a missing table, so the migrations
+      # this change adds run again first; one that cannot run twice is ignored here.
+      - name: Look for access rules with no effect (advisory)
+        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/results/no_inert_policies_contracts.sql.log"
+          : > "$log"
+          touch "$RUNNER_TEMP/added-migrations.txt"
+          while read -r base; do
+            psql -v ON_ERROR_STOP=1 --no-psqlrc --single-transaction -f "supabase/migrations/$base" >> "$log" 2>&1 \
+              || echo "NOTE: $base did not run a second time; its rules were checked as the replay left them" >> "$log"
+          done < "$RUNNER_TEMP/added-migrations.txt"
+          result="$RUNNER_TEMP/results/no_inert_policies.result.log"
+          if ! psql -v ON_ERROR_STOP=1 --no-psqlrc -f supabase/tests/no_inert_policies_contracts.sql > "$result" 2>&1; then
+            echo "::warning title=Access rule with no effect (advisory)::$(grep -A20 -m1 'ERROR:' "$result" | tr '\n' ' ')"
+          fi
+          cat "$log" "$result"
 
       - name: Upload every test's output
         if: always() && (needs.classify.outputs.database_contract_tests == 'applicable')

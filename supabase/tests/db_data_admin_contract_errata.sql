@@ -103,6 +103,11 @@ begin
   if app.db_data_admin_latest_plm_customer_status(v_customer) is distinct from 'ACTIVE' then
     raise exception 'an offered customer must read ACTIVE';
   end if;
+  select api.db_data_admin_customer_list(p_search => 'Errata Latest ' || v_suffix) into v_result;
+  if v_result -> 'rows' -> 0 ->> 'plm_linked' is distinct from 'true'
+     or app.db_data_admin_customer_row(v_customer) ->> 'plm_linked' is distinct from 'true' then
+    raise exception 'newly numbered customer must be linked in both list and single row';
+  end if;
   update core.customer set customer_status = 'OTHER' where id = v_customer;
 
   select api.db_data_admin_customer_list(

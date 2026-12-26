@@ -39,10 +39,6 @@ select
       where sr.endpoint = '/vendors'
         and sr.status = 'succeeded'
         and (sr.company_code is null or sr.company_code = 'EDGEHOME')
-        and exists (
-          select 1 from coldlion.vendor m
-          where m.company_code = 'EDGEHOME' and m.run_id = sr.id
-        )
       order by coalesce(sr.finished_at, sr.started_at) desc, sr.id desc
       limit 1
     )
@@ -118,10 +114,6 @@ select f.id as factory_id,
              where sr.endpoint = '/vendors'
                and sr.status = 'succeeded'
                and (sr.company_code is null or sr.company_code = 'EDGEHOME')
-               and exists (
-                 select 1 from coldlion.vendor m
-                 where m.company_code = 'EDGEHOME' and m.run_id = sr.id
-               )
              order by coalesce(sr.finished_at, sr.started_at) desc, sr.id desc
              limit 1
            )
@@ -157,10 +149,6 @@ begin
   where sr.endpoint = '/vendors'
     and sr.status = 'succeeded'
     and (sr.company_code is null or sr.company_code = 'EDGEHOME')
-    and exists (
-      select 1 from coldlion.vendor m
-      where m.company_code = 'EDGEHOME' and m.run_id = sr.id
-    )
   order by coalesce(sr.finished_at, sr.started_at) desc, sr.id desc
   limit 1;
 

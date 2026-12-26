@@ -80,14 +80,14 @@ begin
      '2024-01-01 00:00:00.000', '2024-01-01 00:00:00.000', 'legacy-user');
 
   -- Two succeeded /vendors runs only 10 minutes apart plus a newer failed run (#8534).
-  insert into coldlion.sync_run (id, endpoint, company_code, status, requested_by, started_at, finished_at)
+  insert into coldlion.sync_run (id, endpoint, company_code, status, requested_by, started_at, finished_at, error_message)
   values
     ('35600000-0000-4000-8000-000000000001', '/vendors', 'EDGEHOME', 'succeeded', '356-contract',
-     now() - interval '11 minutes', now() - interval '10 minutes'),
+     now() - interval '11 minutes', now() - interval '10 minutes', null),
     ('35600000-0000-4000-8000-000000000002', '/vendors', 'EDGEHOME', 'succeeded', '356-contract',
-     now() - interval '1 minute', now()),
+     now() - interval '1 minute', now(), null),
     ('35600000-0000-4000-8000-000000000003', '/vendors', 'EDGEHOME', 'failed', '356-contract',
-     now() + interval '30 seconds', now() + interval '1 minute');
+     now() + interval '30 seconds', now() + interval '1 minute', 'synthetic failed run');
 
   insert into coldlion.vendor (
     company_code, vendor_code, vendor_desc, city, country_code, active, email, phone_no,
@@ -179,19 +179,19 @@ begin
   assert (
     select count(*) = 1 and bool_and(is_active)
     from dflow_prod.factory_vendor_code
-    where factory_id = v_f_existing
+    where factory_id = v_base
   ), 'Fresh active vendor in latest succeeded snapshot (despite newer failed run) must be active in factory_vendor_code (#8534)';
 
   assert (
     select count(*) = 1 and bool_and(not is_active)
     from dflow_prod.factory_vendor_code
-    where factory_id = v_f_stale
+    where factory_id = v_base + 1
   ), 'Vendor from prior snapshot 10 minutes earlier must be inactive in factory_vendor_code (#8534)';
 
   assert (
     select count(*) = 1 and bool_and(not is_active)
     from dflow_prod.factory_vendor_code
-    where factory_id = v_f_arch
+    where factory_id = v_base + 2
   ), 'Archive-only vendor must be inactive in factory_vendor_code (#8534)';
 
   -- Explicit removal test (#8528 / #8534): removing a vendor from ColdLion must NOT
@@ -208,8 +208,20 @@ begin
   assert (
     select count(*) = 1 and bool_and(not is_active)
     from dflow_prod.factory_vendor_code
-    where factory_id = v_f_existing
+    where factory_id = v_base
   ), 'Vendor removed from ColdLion must become inactive in factory_vendor_code (#8534)';
+
+  -- Empty succeeded snapshot test (#8537): an empty succeeded /vendors run
+  -- must still be selected as the latest snapshot, leaving no vendor active.
+  insert into coldlion.sync_run (id, endpoint, company_code, status, requested_by, started_at, finished_at)
+  values ('35600000-0000-4000-8000-000000000004', '/vendors', 'EDGEHOME', 'succeeded', '356-contract',
+          now() + interval '2 minutes', now() + interval '3 minutes');
+
+  assert (
+    select count(*) = 0
+    from dflow_prod."externalVendor"
+    where "vendorCode" like 'TEST356-%' and active = 'Y'
+  ), 'Empty succeeded snapshot must leave no TEST356 vendor active (#8537)';
 end;
 $test$;
 

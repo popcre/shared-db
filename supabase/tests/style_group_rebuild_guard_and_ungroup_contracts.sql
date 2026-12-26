@@ -98,7 +98,8 @@ begin
     end if;
   end loop;
 
-  v_def := pg_get_functiondef(v_oid);
+  -- Since #8411 the two-argument version calls the three-argument one, which holds the body.
+  v_def := pg_get_functiondef('public.rebuild_style_groups_batch(uuid, integer, timestamptz)'::regprocedure);
 
   -- Source-level assertions for the three changes. The behavioural block below is the
   -- one that proves they work; these catch a body that was replaced wholesale.

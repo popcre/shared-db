@@ -48,6 +48,9 @@ begin
   delete from app.app_access where profile_id in (v_allowed_profile, v_denied_profile) and app = 'crm';
   delete from app.user_role where profile_id in (v_allowed_profile, v_denied_profile);
   insert into app.app_access (profile_id, app) values (v_allowed_profile, 'crm');
+  insert into app.user_role (profile_id, role_id)
+  select v_allowed_profile, r.id from app.role r where r.slug = 'sales'
+  on conflict (profile_id, role_id) do update set revoked_at = null;
 
   -- Fixtures waiting for the new customer: an unattached contact and an ingested domain.
   insert into core.contact (email) values ('buyer@' || v_root) returning id into v_contact;

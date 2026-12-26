@@ -3,7 +3,7 @@
 do $$
 declare
   write_policy record;
-  expected text := '(app.has_role(''administrator''::app.app_role) OR app.has_any_role(ARRAY[''sales''::app.app_role]))';
+  expected text := '(( SELECT app.has_app_access(''crm''::app.app_name) AS has_app_access) AND ( SELECT app.has_any_role(ARRAY[''administrator''::app.app_role, ''sales''::app.app_role]) AS has_any_role))';
 begin
   select * into strict write_policy from pg_policies
   where schemaname = 'crm' and tablename = 'contact_ext' and policyname = 'crm_write';

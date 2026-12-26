@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226220101",
+  "migration_sha256": "95b3ced51f21bc2e1b3ab75215ef7629b69e9b10b8eaed580b5994c89e48cd7a",
+  "checks": [
+    {
+      "id": "role_checks_once_app_8160",
+      "kind": "catalog_contract",
+      "contract": "role_checks_once_app_8160_v1",
+      "expected_count": 1
+    }
+  ]
+}

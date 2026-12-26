@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226165810",
+  "migration_sha256": "36783ed1a077ac42b6674d8f39feabbe7c52d71d1177dbe93a25e67393b690bc",
+  "checks": [
+    {
+      "id": "data_rules_verified_8165",
+      "kind": "catalog_contract",
+      "contract": "data_rules_verified_8165_v1",
+      "expected_count": 1
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+name: DesignFlow database release readiness
+# scripts/run-alarms.mjs tells the schedules apart by this title (#8189).
+run-name: ${{ github.event_name == 'schedule' && format('Schedule {0}', github.event.schedule) || '' }}
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/designflow-db-release*'
+      - 'scripts/designflow-contract-sync*'
+      - 'scripts/lib/designflow-db-*'
+      - 'scripts/lib/designflow-release-*'
+      - 'config/designflow-db-releases.json'
+      - '.github/workflows/designflow-db-release.yml'
+      - '.github/workflows/shared-supabase-migrations.yml'
+  schedule:
+    - cron: '*/5 * * * *'
+    # Full recheck: also looks at applications already proven ready.
+    - cron: '17 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Every checker change arrives by a pull request that runs this. A
+    # notification changes an application, not the checker, so it goes straight
+    # to observe.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Test release validation, orchestration, and real synthetic catalog queries
+        shell: bash
+        run: |
+          set -euo pipefail
+          container="dflow-release-gate-ci-${GITHUB_RUN_ID}"
+          docker run -d --rm --name "$container" --memory 512m -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+          trap 'docker stop "$container" >/dev/null' EXIT
+          ready=false
+          for attempt in {1..60}; do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then ready=true; break; fi
+            sleep 1
+          done
+          test "$ready" = true
+          DFLOW_RELEASE_CATALOG_TEST_CONTAINER="$container" node --test scripts/lib/designflow-db-query-fetch.test.mjs scripts/lib/designflow-db-release.test.mjs scripts/lib/designflow-db-catalog.test.mjs scripts/designflow-db-release.test.mjs scripts/designflow-db-release-outcome.test.mjs scripts/designflow-db-release-answered.test.mjs scripts/designflow-contract-sync.test.mjs
+
+  observe:
+    needs: test
+    if: >-
+      always() && github.repository == 'popcre/shared-db' && github.ref == 'refs/heads/main' &&
+      contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && needs.test.result == 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    outputs:
+      answered: ${{ steps.answered.outputs.answered }}
+    concurrency:
+      group: designflow-database-release-observer-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+      # Without this a waiting run is cancelled by the next one (#8183).
+      queue: max
+    permissions:
+      contents: write
+      actions: write
+      issues: write
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      # Requests wait in line, so by its turn a run may have nothing left to do (#8183).
+      - name: Step aside when a later check already answered this request
+        id: answered
+        if: github.event.schedule != '17 * * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/designflow-db-release-answered.mjs "$GITHUB_RUN_ID"
+      - name: Mint the existing designated App status publisher for six applications
+        id: publisher
+        if: steps.answered.outputs.answered != 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.POP_AI_WATCHERS_APP_ID }}
+          private-key: ${{ secrets.POP_AI_WATCHERS_PRIVATE_KEY }}
+          owner: popcre
+          repositories: |
+            designflow-backend
+            designflow-bff
+            designflow-frontend
+            designflow-item-master
+            designflow-tracking
+            designflow-data-syncing
+          permission-contents: read
+          permission-statuses: write
+      - name: Mint a read-only App token for the observer's GitHub reads
+        id: reader
+        if: steps.answered.outputs.answered != 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.POP_AI_WATCHERS_APP_ID }}
+          private-key: ${{ secrets.POP_AI_WATCHERS_PRIVATE_KEY }}
+          owner: popcre
+          repositories: |
+            shared-db
+            designflow-backend
+            designflow-bff
+            designflow-frontend
+            designflow-item-master
+            designflow-tracking
+            designflow-data-syncing
+          permission-contents: read
+          permission-actions: read
+          permission-issues: read
+          permission-pull-requests: read
+          permission-statuses: read
+      - name: Observe exact releases and reuse qualified canonical promotion
+        if: steps.answered.outputs.answered != 'true'
+        env:
+          # Existing central operator credential. Never copied to applications.
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          # Reads use this App token when minted (own allowance, shared-db#6772);
+          # writes and refused reads stay on the operator credential.
+          DFLOW_GITHUB_READ_TOKEN: ${{ steps.reader.outputs.token }}
+          DFLOW_READINESS_STATUS_TOKEN: ${{ steps.publisher.outputs.token }}
+          DFLOW_READINESS_APP_SLUG: ${{ steps.publisher.outputs.app-slug }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SHARED_DB_SESSION_ID: github-actions-${{ github.run_id }}
+          SHARED_DB_AUTHOR_ENGINE: codex
+          DFLOW_FULL_RECHECK: ${{ github.event.schedule == '17 * * * *' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/designflow-db-release.mjs --observe | tee "$RUNNER_TEMP/designflow-database-readiness.json"
+      - name: Record which allowance the observer spent (counts only, shared-db#6772)
+        if: always() && steps.answered.outputs.answered != 'true'
+        continue-on-error: true
+        env:
+          OPERATOR_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          READ_TOKEN: ${{ steps.reader.outputs.token }}
+        shell: bash
+        run: node scripts/report-observer-allowance.mjs
+      - name: Preserve exact-source readiness results, including refusals
+        if: always() && steps.answered.outputs.answered != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: designflow-database-readiness
+          path: ${{ runner.temp }}/designflow-database-readiness.json
+          if-no-files-found: error
+          retention-days: 30
+
+  contract-sync:
+    needs: observe
+    # A blocked application leaves observe green; red means the checker itself
+    # failed. The sync decides from its own reads, so it runs after either.
+    # Only a skipped observe (a pull request event) keeps it off.
+    if: >-
+      always() && github.repository == 'popcre/shared-db' && github.ref == 'refs/heads/main' &&
+      (needs.observe.result == 'success' || needs.observe.result == 'failure') &&
+      needs.observe.outputs.answered != 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    concurrency:
+      group: designflow-contract-sync-${{ vars.LANE_EPOCH || '0' }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Auto-sync app contracts to central policy
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          MIMO_SESSION_ID: github-actions-${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/designflow-contract-sync.mjs

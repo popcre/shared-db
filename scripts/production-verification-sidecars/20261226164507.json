@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226164507",
+  "migration_sha256": "e1d443c018b20d1094770b344618d5e86ca48186823916e1f452a5055fb295a2",
+  "marker_schema_version": 1,
+  "marker_reviews": [
+    {
+      "line_start": 96,
+      "line_end": 96,
+      "disposition": "no_durable_target",
+      "reason": "Line 96 is inside the body of public.popdam_inspector_query and runs only when the function is called, in a transaction already set read-only, so the migration itself executes no dynamic SQL here and no durable object can come from it. The functions, their owner and grants are ordinary statements in the same file and are checked by the derived catalog assertions."
+    },
+    {
+      "line_start": 151,
+      "line_end": 151,
+      "disposition": "no_durable_target",
+      "reason": "Line 151 is inside the body of public.execute_readonly_query and runs only when the function is called, in a transaction already set read-only, so the migration itself executes no dynamic SQL here and no durable object can come from it. The functions, their owner and grants are ordinary statements in the same file and are checked by the derived catalog assertions."
+    }
+  ],
+  "checks": []
+}

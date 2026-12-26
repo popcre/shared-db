@@ -1,0 +1,30 @@
+{
+  "purpose": "Every schedule in .github/workflows is watched by scripts/run-alarms.mjs or exempt with a reason (popcre/shared-db#8189). GitHub starts frequent schedules only every few hours, so the limits follow what it really does.",
+  "since": "2026-12-25T06:00:00Z",
+  "schedules": [
+    {"workflow": "author-lane-abandonment-audit.yml", "cron": "17 * * * *", "max_gap_hours": 24, "failures_before_alarm": 2},
+    {"workflow": "automatic-production-trigger.yml", "cron": "23 * * * *", "max_gap_hours": 24, "failures_before_alarm": 2},
+    {"workflow": "coldlion-licensor-property-alert-monitor.yml", "cron": "*/10 * * * *", "max_gap_hours": 24, "failures_before_alarm": 2},
+    {"workflow": "coldlion-order-intake.yml", "cron": "7 * * * *", "max_gap_hours": 24, "failures_before_alarm": 2},
+    {"workflow": "lane-watchdog.yml", "cron": "4-54/10 * * * *", "max_gap_hours": 24, "failures_before_alarm": 2},
+    {"workflow": "review-fixer.yml", "cron": "17 */2 * * *", "max_gap_hours": 24, "failures_before_alarm": 2},
+    {"workflow": "coldlion-item-sweep.yml", "cron": "0 13,18,0 * * *", "max_gap_hours": 40, "failures_before_alarm": 1},
+    {"workflow": "coldlion-landing-sync.yml", "cron": "20 5 * * *", "max_gap_hours": 40, "failures_before_alarm": 1},
+    {"workflow": "coldlion-landing-sync-sandbox.yml", "cron": "30 5 * * *", "max_gap_hours": 40, "failures_before_alarm": 1},
+    {"workflow": "google-sheet-refresh.yml", "cron": "40 8,11 * * *", "max_gap_hours": 26, "failures_before_alarm": 2},
+    {"workflow": "queue-hygiene-report.yml", "cron": "23 4 * * *", "max_gap_hours": 40, "failures_before_alarm": 1},
+    {"workflow": "sync.yml", "cron": "41 6 * * *", "max_gap_hours": 40, "failures_before_alarm": 1},
+    {"workflow": "doc-health.yml", "cron": "0 11 * * 1", "max_gap_hours": 240, "failures_before_alarm": 1},
+    {"workflow": "designflow-db-release.yml", "cron": "*/5 * * * *", "job": "quick look", "max_gap_hours": 24, "failures_before_alarm": 2},
+    {"workflow": "designflow-db-release.yml", "cron": "17 * * * *", "job": "full recheck", "max_gap_hours": 24, "failures_before_alarm": 2},
+    {"workflow": "repo-automation.yml", "cron": "0 13 * * 1", "job": "handoff-stale-report", "max_gap_hours": 240, "failures_before_alarm": 1},
+    {"workflow": "repo-automation.yml", "cron": "0 11 * * 1", "job": "db-bloat-weekly", "max_gap_hours": 240, "failures_before_alarm": 1},
+    {"workflow": "repo-automation.yml", "cron": "17 12 * * 1", "job": "sandbox-prod-drift-check", "max_gap_hours": 240, "failures_before_alarm": 1},
+    {"workflow": "repo-automation.yml", "cron": "7,37 * * * *", "job": "no-progress-alarm", "max_gap_hours": 24, "failures_before_alarm": 2},
+    {"workflow": "repo-automation.yml", "cron": "*/5 * * * *", "job": "coldlion-item-heartbeat", "max_gap_hours": 24, "failures_before_alarm": 2},
+    {"workflow": "repo-automation.yml", "cron": "15 8 * * *", "job": "coldlion-property-scrape-name-check", "max_gap_hours": 40, "failures_before_alarm": 1},
+    {"workflow": "repo-automation.yml", "cron": "40 10 * * *", "job": "backup-freshness", "max_gap_hours": 40, "failures_before_alarm": 1},
+    {"workflow": "repo-automation.yml", "cron": "50 */4 * * *", "job": "schedule-watch", "max_gap_hours": 24, "failures_before_alarm": 2}
+  ],
+  "exempt": []
+}

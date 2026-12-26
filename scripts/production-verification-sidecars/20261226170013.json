@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226170013",
+  "migration_sha256": "252cecfc321715e4c0a04688ce21300ed681819ea13484f20fa0eaa15535f8e1",
+  "checks": [
+    {
+      "id": "covered_index_8162_gone_01",
+      "kind": "catalog_absence",
+      "object": "plm.idx_nbcu_asset_capture",
+      "expected_count": 1
+    },
+    {
+      "id": "covered_index_8162_gone_02",
+      "kind": "catalog_absence",
+      "object": "plm.idx_pmt_amv_element",
+      "expected_count": 1
+    },
+    {
+      "id": "covered_index_8162_gone_03",
+      "kind": "catalog_absence",
+      "object": "plm.idx_dcp_asset_property_obs_run",
+      "expected_count": 1
+    },
+    {
+      "id": "covered_index_8162_gone_04",
+      "kind": "catalog_absence",
+      "object": "plm.idx_dcp_asset_property_obs_property",
+      "expected_count": 1
+    },
+    {
+      "id": "covered_index_8162_gone_05",
+      "kind": "catalog_absence",
+      "object": "plm.idx_dcp_asset_term_obs_run",
+      "expected_count": 1
+    },
+    {
+      "id": "covered_index_8162_gone_06",
+      "kind": "catalog_absence",
+      "object": "public.idx_asset_tags_asset_id",
+      "expected_count": 1
+    }
+  ]
+}

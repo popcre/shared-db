@@ -1,0 +1,174 @@
+name: Sandbox Ledger Orphan Reconciliation
+
+# ============================================================================
+# Issue #2986. The sandbox analogue of preview-ledger-orphan-reconciliation.yml,
+# for DesignFlow sandbox ledger rows whose migration file never existed on any
+# branch (no-replacement orphans). `supabase migration repair` cannot process
+# those versions (it requires a local file), and the bare CLI DELETE carries no
+# lock, no pinned-content re-verification and no row-count assertion. This lane
+# runs scripts/preview_ledger_orphan_reconcile.py --reconciliation sandbox,
+# whose DELETE is exclusive-locked, statements-pinned and row-count-asserted,
+# against a case pinned in the reviewed manifest
+# config/preview-ledger-orphan-reconciliations.json (expected live row content
+# plus the full expected remainder of the ledger).
+#
+# This workflow NEVER targets shared production or the shared preview branch,
+# and it performs no DDL: the only write is the one-row metadata DELETE inside
+# the reconciler's verified transaction, with the full before/after rows and an
+# executable restore statement uploaded as immutable evidence.
+#
+# It shares the `designflow-sandbox-migrations` concurrency group with the
+# sandbox migration workflow, so the sandbox keeps exactly one writer at a time.
+#
+# Only workflow_dispatch. No pull_request / merge_group trigger, so this file
+# emits no required status context and cannot hold up any merge.
+# ============================================================================
+
+on:
+  workflow_dispatch:
+    inputs:
+      main_sha: {description: "Exact current main SHA", required: true, type: string}
+      orphan_version: {description: "Exact pinned sandbox orphan version (no file ever existed)", required: true, type: string}
+      issue: {description: "Owning work issue pinned by the reviewed manifest", required: true, type: string}
+      confirmation: {description: "Type RECONCILE SANDBOX ORPHAN <version>", required: true, type: string}
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: designflow-sandbox-migrations-${{ vars.LANE_EPOCH || '0' }}
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    name: Reconcile one pinned sandbox ledger orphan
+    runs-on: ubuntu-latest
+    environment: designflow-sandbox
+    timeout-minutes: 15
+    env:
+      SANDBOX_PROJECT_REF: xupnyeifmpsacrqahwwm
+      PRODUCTION_PROJECT_REF_NEVER_WRITE_HERE: qsllyeztdwjgirsysgai
+      PREVIEW_PROJECT_REF: ${{ vars.PREVIEW_PROJECT_REF }}
+      GH_TOKEN: ${{ github.token }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_DESIGNFLOW_SANDBOX }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {ref: "${{ inputs.main_sha }}", fetch-depth: 0}
+      - name: Refuse a commit that is not on main
+        # Inline, and before any file of that commit runs (#8181).
+        # Main goes on disk first, so a step that runs after a refusal is main's own.
+        run: |
+          set -euo pipefail
+          asked="$(git rev-parse HEAD)"
+          git checkout -qf --detach refs/remotes/origin/main
+          git fetch --no-tags origin refs/heads/main
+          git merge-base --is-ancestor "$asked" FETCH_HEAD || { echo "::error::The requested commit is not on main. Nothing from it was run." >&2; exit 1; }
+          git checkout -qf --detach "$asked"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12"}
+      - name: Install the verified Supabase CLI
+        run: python3 scripts/install_database_tools.py supabase
+      - name: Install the verified PostgreSQL client (psql)
+        run: python3 scripts/install_database_tools.py psql
+      - name: Prove exact current main and sandbox-only intent
+        env:
+          MAIN_SHA: ${{ inputs.main_sha }}
+          ORPHAN: ${{ inputs.orphan_version }}
+          ISSUE: ${{ inputs.issue }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse HEAD)" = "$MAIN_SHA"
+          MAIN_SHA="$MAIN_SHA" node scripts/check-main-tip-freshness.mjs
+          printf '%s' "$SANDBOX_PROJECT_REF" | grep -Eq '^[a-z]{20}$'
+          test "$SANDBOX_PROJECT_REF" != "$PRODUCTION_PROJECT_REF_NEVER_WRITE_HERE"
+          if [ -z "${PREVIEW_PROJECT_REF// /}" ]; then
+            echo "REFUSED: repository variable PREVIEW_PROJECT_REF is not set, so the sandbox cannot be proven distinct from preview." >&2
+            exit 2
+          fi
+          printf '%s' "$PREVIEW_PROJECT_REF" | grep -Eq '^[a-z]{20}$'
+          test "$SANDBOX_PROJECT_REF" != "$PREVIEW_PROJECT_REF"
+          [[ "$ORPHAN" =~ ^[0-9]{14}$ ]]
+          test "$CONFIRMATION" = "RECONCILE SANDBOX ORPHAN $ORPHAN"
+          python - "$ISSUE" "$ORPHAN" <<'PY'
+          import json,sys
+          data=json.load(open('config/preview-ledger-orphan-reconciliations.json',encoding='utf-8'))
+          issue,orphan=int(sys.argv[1]),sys.argv[2]
+          matches=[row for row in data.get('cases',[]) if row.get('issue')==issue and row.get('mode')=='sandbox_orphan_no_replacement' and row.get('orphan_version')==orphan]
+          if data.get('schema')!='shared-db-preview-ledger-orphan-reconciliations/v1' or len(matches)!=1:
+              raise SystemExit('REFUSED: sandbox orphan tuple is not uniquely allowlisted by the reviewed manifest')
+          if matches[0].get('project_ref')!='xupnyeifmpsacrqahwwm':
+              raise SystemExit('REFUSED: sandbox reconciliation case pins a different target ref')
+          PY
+          if [ -n "$(find supabase/migrations -maxdepth 1 -name "${ORPHAN}_*.sql" -print -quit)" ]; then
+            echo "REFUSED: a sandbox no-replacement orphan must have no local migration file." >&2
+            exit 2
+          fi
+      - name: Link only to the sandbox
+        run: |
+          set -euo pipefail
+          supabase login
+          supabase link --project-ref "$SANDBOX_PROJECT_REF"
+          grep -F "$SANDBOX_PROJECT_REF" supabase/.temp/pooler-url
+          ! grep -F "$PRODUCTION_PROJECT_REF_NEVER_WRITE_HERE" supabase/.temp/pooler-url
+          ! grep -F "$PREVIEW_PROJECT_REF" supabase/.temp/pooler-url
+      - name: Capture sandbox migration record (before)
+        run: |
+          set -euo pipefail
+          supabase migration list --linked | tee "$RUNNER_TEMP/sandbox-ledger-before.txt"
+      - name: Fetch the pinned work issue
+        env:
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          set -euo pipefail
+          node "$GITHUB_WORKSPACE/scripts/gh-read.mjs" --out "$RUNNER_TEMP/issue.json" api "repos/${GITHUB_REPOSITORY}/issues/$ISSUE"
+      - name: Exact proof with no write
+        env:
+          MAIN_SHA: ${{ inputs.main_sha }}
+          ORPHAN: ${{ inputs.orphan_version }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          EXPECTED_PROJECT_REF="$SANDBOX_PROJECT_REF" python scripts/preview_ledger_orphan_reconcile.py --mode check \
+            --reconciliation sandbox \
+            --repo "$GITHUB_WORKSPACE" --linked-dir "$GITHUB_WORKSPACE" \
+            --expected-project-ref "$SANDBOX_PROJECT_REF" \
+            --main-sha "$MAIN_SHA" --orphan-version "$ORPHAN" --issue "$ISSUE" \
+            --issue-json "$RUNNER_TEMP/issue.json" --remote-ledger "$RUNNER_TEMP/sandbox-ledger-before.txt" \
+            --evidence-out "$RUNNER_TEMP/reconciliation-check.json"
+      - name: Transactional one-row sandbox reconciliation
+        env:
+          MAIN_SHA: ${{ inputs.main_sha }}
+          ORPHAN: ${{ inputs.orphan_version }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse HEAD)" = "$MAIN_SHA"
+          MAIN_SHA="$MAIN_SHA" node scripts/check-main-tip-freshness.mjs
+          EXPECTED_PROJECT_REF="$SANDBOX_PROJECT_REF" python scripts/preview_ledger_orphan_reconcile.py --mode apply \
+            --reconciliation sandbox \
+            --repo "$GITHUB_WORKSPACE" --linked-dir "$GITHUB_WORKSPACE" \
+            --expected-project-ref "$SANDBOX_PROJECT_REF" \
+            --main-sha "$MAIN_SHA" --orphan-version "$ORPHAN" --issue "$ISSUE" \
+            --issue-json "$RUNNER_TEMP/issue.json" --remote-ledger "$RUNNER_TEMP/sandbox-ledger-before.txt" \
+            --evidence-out "$RUNNER_TEMP/reconciliation-apply.json"
+      - name: Capture sandbox migration record (after)
+        if: always()
+        run: |
+          set -euo pipefail
+          supabase migration list --linked | tee "$RUNNER_TEMP/sandbox-ledger-after.txt"
+      - name: Upload immutable before and after evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sandbox-ledger-orphan-reconciliation-${{ inputs.orphan_version }}
+          path: |
+            ${{ runner.temp }}/reconciliation-check.json
+            ${{ runner.temp }}/reconciliation-apply.json
+            ${{ runner.temp }}/sandbox-ledger-before.txt
+            ${{ runner.temp }}/sandbox-ledger-after.txt
+          if-no-files-found: warn
+          retention-days: 90

@@ -1,6 +1,7 @@
 -- Contract tests for #4253 / popcre/designflow-data-syncing#356 step 2.3:
 -- public.has_app_access, style_guide_* RLS policies, style_guide views, and
--- public.handle_new_user evaluate app.app_access (never public.app_access).
+-- public.handle_new_user evaluate app.app_access, and public.app_access is
+-- archived to archive.app_access_356 and dropped.
 begin;
 
 do $contracts$
@@ -20,15 +21,36 @@ declare
   v_tag_id uuid := '23000000-0000-4000-8000-000000000099';
   v_file_id uuid := '23000000-0000-4000-8000-000000000098';
   v_count bigint;
+  v_role text;
+  v_priv text;
 begin
-  -- Zero remaining DB reader references to public.app_access outside the table's own policies.
-  -- public.handle_new_user retains a temporary Stage 1 dual-write until Stage 3 retires public.app_access.
+  -- Retired table must be gone, frozen archive retained and locked down.
+  if to_regclass('public.app_access') is not null then
+    raise exception '2.3 contract: public.app_access still exists';
+  end if;
+  if to_regclass('archive.app_access_356') is null then
+    raise exception '2.3 contract: archive.app_access_356 is missing';
+  end if;
+  if to_regtype('public.app_name') is null then
+    raise exception '2.3 contract: public.app_name enum is missing';
+  end if;
+  foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
+    foreach v_priv in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE'] loop
+      if has_table_privilege(v_role, 'archive.app_access_356', v_priv) then
+        raise exception '2.3 contract: % still holds % on archive.app_access_356', v_role, v_priv;
+      end if;
+    end loop;
+  end loop;
+  if not has_table_privilege('ai_readonly_reader', 'archive.app_access_356', 'SELECT') then
+    raise exception '2.3 contract: ai_readonly_reader lacks SELECT on archive.app_access_356';
+  end if;
+
+  -- Zero remaining DB references to public.app_access (including handle_new_user).
   select n.nspname || '.' || p.proname into v_offender
   from pg_catalog.pg_proc p
   join pg_catalog.pg_namespace n on n.oid = p.pronamespace
   where n.nspname not in ('pg_catalog', 'information_schema', 'extensions')
     and p.prokind in ('f', 'p')
-    and not (n.nspname = 'public' and p.proname = 'handle_new_user')
     and (
       pg_get_functiondef(p.oid) ~* 'public[.]app_access'
       or (

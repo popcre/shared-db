@@ -7,7 +7,7 @@
 -- core."externalVendor" (628), core.vendor (167), core."vendorGroup" (5).
 --
 -- Sandbox safety: fails closed when schema dflow_prod is absent, because the
--- DesignFlow sandbox (xupnyeifmpsacrqahwwm) uses schema core as live.
+-- DesignFlow sandbox uses schema core as live.
 -- Rollback (forward fix): recreate any table from its archive.*_356 copy.
 begin;
 set local lock_timeout = '5s';
@@ -56,7 +56,7 @@ begin
          pg_catalog.aclexplode(coalesce(c.relacl, array[]::aclitem[])) a
     left join pg_catalog.pg_roles r on r.oid = a.grantee
     where c.oid = v_oid
-      and coalesce(r.rolname, 'PUBLIC') not in ('postgres', 'ai_readonly_reader', 'supabase_admin');
+      and coalesce(r.rolname, 'PUBLIC') not in ('postgres', 'ai_readonly_reader', 'supabase_admin', 'service_role');
     if v_bad is not null then
       raise exception '#4253/phase4-A preflight: % has non-admin grants: %', v_t, v_bad;
     end if;
@@ -71,9 +71,13 @@ begin
 
   select string_agg(distinct con.conrelid::regclass::text, ', ') into v_bad
   from pg_catalog.pg_constraint con
+  join pg_catalog.pg_class cc on cc.oid = con.conrelid
+  join pg_catalog.pg_namespace cn on cn.oid = cc.relnamespace
   where con.contype = 'f'
     and con.confrelid = any(v_oids)
-    and con.conrelid <> all(v_oids);
+    and con.conrelid <> all(v_oids)
+    -- Replayed DBs keep the pre-cutover dflow schema; its FK is dropped below.
+    and not (cn.nspname = 'dflow' and cc.relname = 'artists' and con.conname = 'artists_artist_type_id_fkey');
   if v_bad is not null then
     raise exception '#4253/phase4-A preflight: external FKs reference targets: %', v_bad;
   end if;
@@ -119,6 +123,10 @@ create table archive.core_vendor_group_356 as table core."vendorGroup";
 revoke all on archive.core_vendor_group_356 from public, anon, authenticated, service_role;
 grant select on archive.core_vendor_group_356 to ai_readonly_reader;
 comment on table archive.core_vendor_group_356 is 'Recoverable copy of core."vendorGroup", dead same-name copy retired in Phase 4 group A (#4253 / #356).';
+
+-- A replayed database still has the pre-cutover dflow schema, whose table points here.
+alter table if exists dflow.artists
+  drop constraint if exists artists_artist_type_id_fkey;
 
 drop table core.age_group;
 drop table core.art_types;

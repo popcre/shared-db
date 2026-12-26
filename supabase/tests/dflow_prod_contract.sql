@@ -42,6 +42,19 @@ begin
   end if;
   v_tables := v_tables + 1;
 
+  -- #4253 / designflow-data-syncing#356 step 3B keeps the frozen vendor baseline
+  -- recoverable in the private archive. Count it as part of that original inventory.
+  if not exists (
+    select 1 from pg_class
+    where oid = 'dflow_prod."externalVendor"'::regclass and relkind = 'v'
+  ) or not exists (
+    select 1 from pg_class
+    where oid = 'archive.external_vendor_dflow_prod_356'::regclass and relkind = 'r'
+  ) then
+    raise exception 'production vendor view or its recovery table is missing';
+  end if;
+  v_tables := v_tables + 1;
+
   -- #4253 retired the old character and licensor lists into the private archive.
   if to_regclass('dflow_prod.item_character_associations') is not null
      or to_regclass('dflow_prod.property_character_associations') is not null
@@ -150,6 +163,13 @@ begin
     where oid = 'archive.external_customer_prod_6998_id_seq'::regclass and relkind = 'S'
   ) then
     raise exception 'production customer recovery sequence is missing';
+  end if;
+  v_sequences := v_sequences + 1;
+  if not exists (
+    select 1 from pg_class
+    where oid = 'archive.external_vendor_dflow_prod_356_id_seq'::regclass and relkind = 'S'
+  ) then
+    raise exception 'production vendor recovery sequence is missing';
   end if;
   v_sequences := v_sequences + 1;
   -- #4253: item_character_associations and "licenseList" took their own sequences with them.

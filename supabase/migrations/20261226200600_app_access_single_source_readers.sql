@@ -123,6 +123,10 @@ begin
   from pg_catalog.pg_proc p
   where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)');
   perform set_config('shared_db.pre_has_app_access_acl', coalesce(v_acl, ''), true);
+  if exists (select 1 from pg_catalog.pg_roles where rolname = 'ai_readonly_reader') then
+    perform set_config('shared_db.pre_ro_style_guide_file_groups', has_table_privilege('ai_readonly_reader', 'public.style_guide_file_groups', 'select')::text, true);
+    perform set_config('shared_db.pre_ro_style_guide_folders', has_table_privilege('ai_readonly_reader', 'public.style_guide_folders', 'select')::text, true);
+  end if;
 end $pre_acl$;
 
 -- 2. Rewrite public.has_app_access(_user_id, _app) over app.app_access / app.user_role.
@@ -434,6 +438,7 @@ begin
       raise exception '#4253: view public.% lost SELECT grants', v_view;
     end if;
     if exists (select 1 from pg_catalog.pg_roles where rolname = 'ai_readonly_reader')
+       and current_setting('shared_db.pre_ro_' || v_view, true) = 'true'
        and not has_table_privilege('ai_readonly_reader', format('public.%I', v_view), 'select') then
       raise exception '#4253: view public.% lost ai_readonly_reader SELECT grant', v_view;
     end if;

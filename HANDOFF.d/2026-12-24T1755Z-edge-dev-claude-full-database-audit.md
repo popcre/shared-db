@@ -45,8 +45,8 @@ Read on December 24, 2026 at 4:13 PM EST; `main` was [4b05dae2c](https://github.
 
 **Coordinator update, December 25, 2026, 12:05 PM EST** (chat edac47be). This replaces the lines above where they differ.
 
-- **Finished:** findings 1, 4, 14, 16 and 21. Left from 16, on [popcre/shared-db#8412](https://github.com/popcre/shared-db/issues/8412): a permanent status history before the temporary watch schema can go, and removing the eight archived backups from February 22, 2027.
-- **Released, waiting only for the live proof.** The exact re-check is on each issue: finding 6 ([popcre/shared-db#8157](https://github.com/popcre/shared-db/issues/8157), December 28, 6:45 PM; on the December 25 holiday four of five tables passed), finding 2 ([popcre/shared-db#8153](https://github.com/popcre/shared-db/issues/8153), December 25, 8:00 PM), finding 5 ([popcre/shared-db#8156](https://github.com/popcre/shared-db/issues/8156), December 28, 6:25 PM, because nothing was prepared over the holiday), finding 13 ([popcre/shared-db#8164](https://github.com/popcre/shared-db/issues/8164), January 1, 2027, 3:15 AM).
+- **Finished:** findings 1, 2, 4, 14, 16 and 21. Left from 16, on [popcre/shared-db#8412](https://github.com/popcre/shared-db/issues/8412): only removing the eight archived backups, from February 22, 2027. The permanent status history is live and the temporary watch schema was removed December 25, 8:02 PM.
+- **Released, waiting only for the live proof.** The exact re-check is on each issue: finding 6 ([popcre/shared-db#8157](https://github.com/popcre/shared-db/issues/8157), December 28, 6:45 PM; on the December 25 holiday four of five tables passed), finding 5 ([popcre/shared-db#8156](https://github.com/popcre/shared-db/issues/8156), December 28, 6:25 PM, because nothing was prepared over the holiday), finding 13 ([popcre/shared-db#8164](https://github.com/popcre/shared-db/issues/8164), January 1, 2027, 3:15 AM).
 - **Released, one step left:** finding 15 ([popcre/shared-db#8166](https://github.com/popcre/shared-db/issues/8166)). The old copy is archived and locked. It may be dropped from January 24, 2027, after the three checks in the last comment there; until then its 407 MB is not returned.
 - **Released, proof running:** finding 7 ([popcre/shared-db#8158](https://github.com/popcre/shared-db/issues/8158)), due December 28, 9:30 AM, after three nightly loads and the three-day look-back; the first night passed. Then the same change is still to be built for the other three ColdLion tables; the design is in the release comment there.
 - **In progress since December 25, 8:12 AM:** finding 9 without its `crm` batch ([popcre/shared-db#8160](https://github.com/popcre/shared-db/issues/8160)) and finding 11 ([popcre/shared-db#8162](https://github.com/popcre/shared-db/issues/8162)).
@@ -84,7 +84,7 @@ One nested session per issue. Run lanes side by side. Inside a lane, run the iss
 
 ### Lane B: Oracle
 
-- [ ] **2.** Oracle AI health reports open unlimited database connections; about 20,000 a day are refused (High; [popcre/shared-db#8153](https://github.com/popcre/shared-db/issues/8153)).
+- [x] **2.** Oracle AI health reports open unlimited database connections; about 20,000 a day are refused (High; [popcre/shared-db#8153](https://github.com/popcre/shared-db/issues/8153)). Proven live December 25, 2026: 0 refusals in 24 hours (19,782 the day before); every report since the last start was saved.
 
 ### Lane C: DesignFlow code
 

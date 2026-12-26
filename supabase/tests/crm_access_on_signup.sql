@@ -34,8 +34,9 @@ begin
   if not exists (select 1 from app.profile where auth_user_id = v_id) then
     raise exception 'outside invitee: no app.profile row was created for the new user';
   end if;
-  if not exists (select 1 from public.app_access where user_id = v_id and app = 'popdam') then
-    raise exception 'outside invitee: popdam access was not granted from the invitation';
+  if not exists (select 1 from app.app_access a join app.profile p on p.id = a.profile_id
+                 where p.auth_user_id = v_id and a.app = 'dam'::app.app_name and a.revoked_at is null) then
+    raise exception 'outside invitee: dam access was not granted from the invitation';
   end if;
   if not exists (select 1 from public.invitations where lower(email) = v_email and accepted_at is not null) then
     raise exception 'outside invitee: the invitation was not marked accepted';

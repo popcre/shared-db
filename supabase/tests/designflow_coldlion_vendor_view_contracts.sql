@@ -1,0 +1,143 @@
+-- #4253 / popcre/designflow-data-syncing#356 step 3B: contract for the
+-- read-only dflow_prod."externalVendor" compatibility view over coldlion.vendor
+-- plus archive-only historical rows from archive.external_vendor_dflow_prod_356.
+-- All test rows are synthetic (zero real factory contact values).
+begin;
+
+do $test$
+declare
+  columns_sql constant text := '
+    select array_agg(
+      format(''%s %s'', attname, format_type(atttypid, atttypmod)) order by attnum
+    )
+    from pg_attribute
+    where attrelid = $1 and attnum > 0 and not attisdropped';
+  view_columns text[];
+  archive_columns text[];
+  v_view oid := 'dflow_prod."externalVendor"'::regclass;
+  v_arch oid := 'archive.external_vendor_dflow_prod_356'::regclass;
+  v_seq oid := 'archive.external_vendor_dflow_prod_356_id_seq'::regclass;
+begin
+  execute columns_sql into view_columns using v_view;
+  execute columns_sql into archive_columns using v_arch;
+  assert view_columns = archive_columns, 'dflow_prod."externalVendor" columns or types changed';
+  assert array_length(view_columns, 1) = 30, 'dflow_prod."externalVendor" must keep 30 columns';
+  assert pg_relation_is_updatable(v_view, false) = 0, 'dflow_prod."externalVendor" view permits writes';
+
+  -- Exact reader table grants; no writes; no direct coldlion.vendor reads for apps or Oracle.
+  assert has_table_privilege('designflow_prod_tracking_grants', v_view, 'SELECT');
+  assert has_table_privilege('designflow_prod_item_master_grants', v_view, 'SELECT');
+  assert has_table_privilege('designflow_prod_data_sync_grants', v_view, 'SELECT');
+  assert has_table_privilege('tracking_query_reader', v_view, 'SELECT');
+  assert has_table_privilege('ai_readonly_reader', v_view, 'SELECT');
+
+  assert not has_table_privilege('designflow_prod_data_sync_grants', v_view, 'INSERT,UPDATE,DELETE,TRUNCATE');
+  assert not has_table_privilege('designflow_prod_tracking_grants', v_view, 'INSERT,UPDATE,DELETE,TRUNCATE');
+  assert not has_table_privilege('designflow_prod_item_master_grants', v_view, 'INSERT,UPDATE,DELETE,TRUNCATE');
+  assert not has_table_privilege('tracking_query_reader', v_view, 'INSERT,UPDATE,DELETE,TRUNCATE');
+  assert not has_table_privilege('ai_readonly_reader', v_view, 'INSERT,UPDATE,DELETE,TRUNCATE');
+
+  assert has_column_privilege('designflow_prod_backend_grants', v_view, 'email', 'SELECT');
+  assert has_column_privilege('designflow_prod_backend_grants', v_view, 'vendorCode', 'SELECT');
+  assert not has_table_privilege('designflow_prod_backend_grants', v_view, 'SELECT');
+  assert has_column_privilege('oracle_directory_reader', v_view, 'companyCode', 'SELECT');
+  assert has_column_privilege('oracle_directory_reader', v_view, 'vendorCode', 'SELECT');
+  assert has_column_privilege('oracle_directory_reader', v_view, 'vendorDesc', 'SELECT');
+  assert not has_table_privilege('oracle_directory_reader', v_view, 'SELECT');
+
+  assert not has_table_privilege('designflow_prod_tracking_grants', 'coldlion.vendor', 'SELECT');
+  assert not has_table_privilege('designflow_prod_item_master_grants', 'coldlion.vendor', 'SELECT');
+  assert not has_table_privilege('designflow_prod_data_sync_grants', 'coldlion.vendor', 'SELECT');
+  assert not has_table_privilege('designflow_prod_backend_grants', 'coldlion.vendor', 'SELECT');
+  assert not has_table_privilege('oracle_directory_reader', 'coldlion.vendor', 'SELECT');
+
+  assert not has_table_privilege('designflow_prod_tracking_grants', v_arch, 'SELECT');
+  assert not has_table_privilege('designflow_prod_item_master_grants', v_arch, 'SELECT');
+  assert not has_table_privilege('designflow_prod_data_sync_grants', v_arch, 'SELECT');
+  assert not has_table_privilege('designflow_prod_backend_grants', v_arch, 'SELECT');
+  assert not has_table_privilege('oracle_directory_reader', v_arch, 'SELECT');
+  assert not has_table_privilege('tracking_query_reader', v_arch, 'SELECT');
+  assert has_table_privilege('ai_readonly_reader', v_arch, 'SELECT');
+  assert not has_table_privilege('ai_readonly_reader', v_arch, 'INSERT,UPDATE,DELETE,TRUNCATE');
+
+  assert not has_sequence_privilege('designflow_prod_data_sync_grants', v_seq, 'USAGE,SELECT,UPDATE');
+
+  -- Synthetic data contract (zero real contact values).
+  insert into archive.external_vendor_dflow_prod_356 (
+    id, "companyCode", "vendorCode", "vendorDesc", address1, city, "phoneNo", email,
+    "countryCode", active, "femaExpDate", "nbcExpDate", "modTime", "createdTime", "modUser"
+  )
+  overriding system value values
+    (35601, 'EDGEHOME', 'TEST356-EXISTING', 'Old Desc', 'Old Addr', 'Old City', '999-999-9999',
+     'old@example.invalid', 'ZZ', 'Y', '2025-01-01', '2025-02-02', '2025-01-01 00:00:00.000',
+     '2025-01-01 00:00:00.000', 'old-user'),
+    (35602, 'EDGEHOME', 'TEST356-ARCHONLY', 'Archive Only Factory', 'Legacy Addr', 'Legacy City',
+     '111-111-1111', 'arch@example.invalid', 'CN', 'N', '1900-01-01', '1900-01-01',
+     '2024-01-01 00:00:00.000', '2024-01-01 00:00:00.000', 'legacy-user');
+
+  insert into coldlion.sync_run (id, endpoint, requested_by)
+  values ('35600000-0000-4000-8000-000000000001', '/vendors', '356-contract');
+
+  insert into coldlion.vendor (
+    company_code, vendor_code, vendor_desc, city, country_code, active, email, phone_no,
+    fema_exp_date, nbc_exp_date, mod_time, created_time,
+    run_id, fetched_at, source_hash, first_seen_at, last_seen_at
+  )
+  values
+    ('EDGEHOME', 'TEST356-EXISTING', 'New ColdLion Desc', 'Test City', 'CN', 'Y',
+     'new@example.invalid', '000-000-0000', date '2027-06-30', null,
+     timestamptz '2026-10-30 12:34:56.789+00', timestamptz '2026-10-01 01:02:03.456+00',
+     '35600000-0000-4000-8000-000000000001', now(), repeat('1', 64), now(), now()),
+    ('EDGEHOME', 'TEST356-NEW', 'New Inactive Vendor', null, 'IN', 'N',
+     null, null, null, null,
+     null, null,
+     '35600000-0000-4000-8000-000000000001', now(), repeat('2', 64), now(), now()),
+    ('OTHER', 'TEST356-NEW', 'Wrong Company', 'X', 'US', 'Y',
+     'other@example.invalid', '222-222-2222', null, null,
+     null, null,
+     '35600000-0000-4000-8000-000000000001', now(), repeat('3', 64), now(), now());
+
+  perform set_config('TimeZone', 'America/New_York', true);
+
+  assert (
+    select id = 35601
+       and "companyCode" = 'EDGEHOME'
+       and "vendorDesc" = 'New ColdLion Desc'
+       and city = 'Test City'
+       and "countryCode" = 'CN'
+       and active = 'Y'
+       and email = 'new@example.invalid'
+       and "phoneNo" = '000-000-0000'
+       and "femaExpDate" = '2027-06-30'
+       and "nbcExpDate" = '1900-01-01'
+       and "modTime" = '2026-10-30 12:34:56.789'
+       and "createdTime" = '2026-10-01 01:02:03.456'
+       and address1 is null and address2 is null and state is null and "zipCode" is null
+       and "faxNo" is null and udf01 is null and udf02 is null and udf03 is null and udf04 is null
+       and "udfDate01" is null and "udfDate02" is null and address3 is null
+       and "payTermCode" is null and "glCode" is null and "separateCheck" is null
+       and "modUser" is null and "createdUser" is null
+    from dflow_prod."externalVendor"
+    where "vendorCode" = 'TEST356-EXISTING'
+  ), 'Existing vendor did not preserve positive ID, UTC timestamps, contact fields, or null declined fields';
+
+  assert (
+    select count(*) = 1
+       and bool_and(id < 0 and active = 'N' and city = '' and email = '' and "phoneNo" = ''
+                    and "femaExpDate" = '1900-01-01' and "nbcExpDate" = '1900-01-01'
+                    and "modTime" = '' and "createdTime" = '')
+    from dflow_prod."externalVendor"
+    where "vendorCode" = 'TEST356-NEW'
+  ), 'New vendor must get negative ID, stay visible when inactive, and exclude non-EDGEHOME company';
+
+  assert (
+    select count(*) = 1
+       and bool_and(id = 35602 and "vendorDesc" = 'Archive Only Factory'
+                    and address1 = 'Legacy Addr' and "modUser" = 'legacy-user')
+    from dflow_prod."externalVendor"
+    where "vendorCode" = 'TEST356-ARCHONLY'
+  ), 'Archive-only vendor row must remain readable with its archived columns intact';
+end;
+$test$;
+
+rollback;

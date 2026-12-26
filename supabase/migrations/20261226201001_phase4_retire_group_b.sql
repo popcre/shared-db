@@ -33,10 +33,6 @@ declare
     'plm."StandardizedProductElementValue"',
     'plm."itemType"'
   ];
-  v_zero text[] := array[
-    'plm."StandardizedProductElementValue"',
-    'plm."itemType"'
-  ];
   v_archives text[] := array[
     'archive.plm_standardized_detail_356',
     'archive.plm_standardized_group_356',
@@ -53,7 +49,6 @@ declare
   v_oid oid;
   v_kind char;
   v_bad text;
-  v_cnt bigint;
 begin
   if to_regnamespace('dflow_prod') is null then
     raise exception '#4253/phase4-B: refusing outside dflow_prod shape (sandbox protection)';
@@ -81,12 +76,12 @@ begin
     v_oids := array_append(v_oids, v_oid);
   end loop;
 
-  foreach v_t in array v_zero loop
-    execute format('select count(*) from %s', v_t) into v_cnt;
-    if v_cnt <> 0 then
-      raise exception '#4253/phase4-B preflight: expected 0 rows in %, found %', v_t, v_cnt;
-    end if;
-  end loop;
+  if exists (select 1 from plm."StandardizedProductElementValue") then
+    raise exception '#4253/phase4-B preflight: expected 0 rows in plm."StandardizedProductElementValue"';
+  end if;
+  if exists (select 1 from plm."itemType") then
+    raise exception '#4253/phase4-B preflight: expected 0 rows in plm."itemType"';
+  end if;
 
   foreach v_t in array v_archives loop
     if to_regclass(v_t) is not null then

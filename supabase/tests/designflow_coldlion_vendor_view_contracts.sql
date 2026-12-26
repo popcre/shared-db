@@ -72,7 +72,7 @@ begin
      'old@example.invalid', 'ZZ', 'Y', '2025-01-01', '2025-02-02', '2025-01-01 00:00:00.000',
      '2025-01-01 00:00:00.000', 'old-user'),
     (35602, 'EDGEHOME', 'TEST356-ARCHONLY', 'Archive Only Factory', 'Legacy Addr', 'Legacy City',
-     '111-111-1111', 'arch@example.invalid', 'CN', 'N', '1900-01-01', '1900-01-01',
+     '111-111-1111', 'arch@example.invalid', 'CN', 'Y', '1900-01-01', '1900-01-01',
      '2024-01-01 00:00:00.000', '2024-01-01 00:00:00.000', 'legacy-user');
 
   insert into coldlion.sync_run (id, endpoint, requested_by)
@@ -95,7 +95,12 @@ begin
     ('OTHER', 'TEST356-NEW', 'Wrong Company', 'X', 'US', 'Y',
      'other@example.invalid', '222-222-2222', null, null,
      null, null,
-     '35600000-0000-4000-8000-000000000001', now(), repeat('3', 64), now(), now());
+     '35600000-0000-4000-8000-000000000001', now(), repeat('3', 64), now(), now()),
+    ('EDGEHOME', 'TEST356-STALE', 'Stale ColdLion Vendor', 'Old', 'CN', 'Y',
+     'stale@example.invalid', '333-333-3333', null, null,
+     null, null,
+     '35600000-0000-4000-8000-000000000001', now() - interval '2 days', repeat('4', 64),
+     now() - interval '3 days', now() - interval '2 days');
 
   perform set_config('TimeZone', 'America/New_York', true);
 
@@ -132,11 +137,28 @@ begin
 
   assert (
     select count(*) = 1
-       and bool_and(id = 35602 and "vendorDesc" = 'Archive Only Factory'
+       and bool_and(id = 35602 and active = 'N' and "vendorDesc" = 'Archive Only Factory'
                     and address1 = 'Legacy Addr' and "modUser" = 'legacy-user')
     from dflow_prod."externalVendor"
     where "vendorCode" = 'TEST356-ARCHONLY'
-  ), 'Archive-only vendor row must remain readable with its archived columns intact';
+  ), 'Archive-only vendor row must remain readable with active = ''N'' even if archived as ''Y'' (#8528)';
+
+  assert (
+    select count(*) = 1 and bool_and(active = 'N')
+    from dflow_prod."externalVendor"
+    where "vendorCode" = 'TEST356-STALE'
+  ), 'Stale ColdLion vendor missing from latest snapshot must have active = ''N'' (#8528)';
+
+  -- Explicit removal test (#8528): removing a vendor from ColdLion must NOT
+  -- restore its archived active = 'Y' status.
+  delete from coldlion.vendor
+  where company_code = 'EDGEHOME' and vendor_code = 'TEST356-EXISTING';
+
+  assert (
+    select count(*) = 1 and bool_and(id = 35601 and active = 'N')
+    from dflow_prod."externalVendor"
+    where "vendorCode" = 'TEST356-EXISTING'
+  ), 'Vendor removed from ColdLion must stay inactive (''N'') rather than restoring archived ''Y'' (#8528)';
 end;
 $test$;
 

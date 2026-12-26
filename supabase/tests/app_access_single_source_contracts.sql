@@ -21,12 +21,14 @@ declare
   v_file_id uuid := '23000000-0000-4000-8000-000000000098';
   v_count bigint;
 begin
-  -- Zero remaining DB references to public.app_access outside the table's own policies.
+  -- Zero remaining DB reader references to public.app_access outside the table's own policies.
+  -- public.handle_new_user retains a temporary Stage 1 dual-write until Stage 3 retires public.app_access.
   select n.nspname || '.' || p.proname into v_offender
   from pg_catalog.pg_proc p
   join pg_catalog.pg_namespace n on n.oid = p.pronamespace
   where n.nspname not in ('pg_catalog', 'information_schema', 'extensions')
     and p.prokind in ('f', 'p')
+    and not (n.nspname = 'public' and p.proname = 'handle_new_user')
     and (
       pg_get_functiondef(p.oid) ~* 'public[.]app_access'
       or (
@@ -111,14 +113,14 @@ begin
   end if;
 
   -- Verify public.style_guide_file_tags RLS reads app.has_app_access('sg').
-  insert into public.style_guide_tags (id, tag, display_name, facet)
-  values (v_tag_id, 'zz-23-contract-tag', 'ZZ 23 Contract Tag', 'other');
+  insert into public.style_guide_tags (id, tag, normalized_tag, display_name, facet)
+  values (v_tag_id, 'zz-23-contract-tag', 'zz-23-contract-tag', 'ZZ 23 Contract Tag', 'other');
 
-  insert into public.style_guide_files (id, root_label, relative_path, directory_path, filename, file_extension, is_active)
-  values (v_file_id, 'styleguides', 'zz-23/contract.pdf', 'zz-23', 'contract.pdf', 'pdf', true);
+  insert into public.style_guide_files (id, root_label, relative_path, directory_path, filename, basename_no_ext, normalized_name, file_extension, is_active)
+  values (v_file_id, 'styleguides', 'zz-23/contract.pdf', 'zz-23', 'contract.pdf', 'contract', 'contract', 'pdf', true);
 
   insert into public.style_guide_file_tags (style_guide_file_id, tag_id, source, status)
-  values (v_file_id, v_tag_id, 'manual', 'confirmed');
+  values (v_file_id, v_tag_id, 'manual', 'accepted');
 
   set local role authenticated;
   perform set_config('request.jwt.claims', json_build_object('sub', v_sg::text, 'role', 'authenticated')::text, true);

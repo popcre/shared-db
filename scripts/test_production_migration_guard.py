@@ -368,6 +368,21 @@ class GuardTests(unittest.TestCase):
             with self.subTest(target=target), self.assertRaises(GuardError):
                 parse_allowlist(version, target=target)
 
+    def test_8557_group_c_locks_every_target_before_empty_checks(self):
+        with self.assertRaises(GuardError):
+            parse_allowlist("20261226201002")
+        self.assertEqual(parse_allowlist("20261226201457"), ["20261226201457"])
+        sql = (REPO / "supabase/migrations/20261226201457_phase4_retire_group_c_locked.sql").read_text()
+        before, after = sql.split("in access exclusive mode;")
+        locked = before.split("lock table ")[1].replace(" ", "").replace("\n", "").split(",")
+        checked = re.findall(r"if exists \(select 1 from (plm\.\w+)\)", after)
+        dropped = re.findall(r"drop table (plm\.\w+);", after)
+        self.assertEqual(len(set(locked)), 7)
+        self.assertEqual(locked, checked)
+        self.assertEqual(locked, dropped)
+        self.assertLess(after.rindex("if exists (select 1 from"), after.index("drop table"))
+        self.assertLess(after.rindex("drop table"), after.index("commit;"))
+
     def test_the_block_list_matches_the_governed_retirements(self) -> None:
         # Three kinds, deliberately together. 20260726190000/20260726200000 are the
         # already-applied Master Data pair. 20260729120000 is the third kind:
@@ -393,6 +408,7 @@ class GuardTests(unittest.TestCase):
                 "20261225152203",
                 "20261225152505",
                 "20261225152606",
+                "20261226201002",
                 "20261225152808",
                 "20261225153110",
                 "20261225160610",

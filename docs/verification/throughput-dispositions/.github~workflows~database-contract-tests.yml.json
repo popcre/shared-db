@@ -41,6 +41,14 @@
       "disposition": "excluded",
       "reason": "This existing call site keeps its established refusal behavior and is outside this no-behavior-change implementation.",
       "legacy_semantic_key": ".github/workflows/database-contract-tests.yml:bb5aed84ab4f5bd487ba52b2937a453c0449276949e5e0a49386b1aa24560c3b:1"
+    },
+    {
+      "site": ".github/workflows/database-contract-tests.yml:1049",
+      "semantic_key": ".github/workflows/database-contract-tests.yml:900a9a8740aed4dc5ffa35c17b2d1706e659d26e4867fc7ad9749ccabc840f44:context-a7e6bc35371f946c03987053f9b50de5afccc44c66c60df29cdf6d911bd380d6",
+      "line_sha256": "900a9a8740aed4dc5ffa35c17b2d1706e659d26e4867fc7ad9749ccabc840f44",
+      "disposition": "excluded",
+      "reason": "Explanatory comment on the advisory step that looks for access rules with no effect (issue #8171). It describes earlier migrations that skip a table the ephemeral replay has not built yet. It makes no finding about a live catalog, and the step only warns and never blocks a merge.",
+      "legacy_semantic_key": ".github/workflows/database-contract-tests.yml:900a9a8740aed4dc5ffa35c17b2d1706e659d26e4867fc7ad9749ccabc840f44:1"
     }
   ]
 }

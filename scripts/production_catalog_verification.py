@@ -7206,5 +7206,37 @@ CATALOG_CONTRACTS["crm_write_policies_8477_v1"] = " and ".join(
 )
 
 
+# Issue #8171: row security is off on these tables, so the Oracle reader's rule had no
+# effect and is gone. Its read permissions, the only thing that ever gave it access, stay.
+_ORACLE_READS_8171 = {
+    'dflow_prod."ProdOrderDetail"': "itemNo prodOrderNo",
+    'dflow_prod."ProdOrderHeader"': "prodOrderNo vendorCode",
+    'dflow_prod."RFQItem"': "",
+    'dflow_prod."RFQVendor"': "",
+    'dflow_prod."itemHeader"': """
+        item_id_pk item_num_id created_time_date ref_num lic_licensorcode item_descr_name
+        udf_merchgroup01_id udf_merchgroup02_id lic_vendor_sent_date
+    """,
+    'dflow_prod."licensingFeedbackReply"': "id licensing_status_id_fk",
+    'dflow_prod."licensingMilestone"': "id itemheader_id_fk stage milestone_date",
+    'dflow_prod."licensingStatus"': "id status date from package itemheader_id_fk",
+    'dflow_prod."merchGroup"': "mg_id mg_desc mgCategory",
+    "dflow_prod.prod_order_milestone_schedule": "",
+    'plm."RFQItem"': "",
+    'plm."RFQVendor"': "",
+}
+CATALOG_CONTRACTS["inert_oracle_reader_rules_removed_8171_v1"] = " and ".join(
+    ["(select count(*) from pg_class c where c.relkind='r' and not c.relrowsecurity"
+     " and not exists (select 1 from pg_policy p where p.polrelid=c.oid)"
+     " and c.oid in (" + ",".join("to_regclass('%s')" % name for name in _ORACLE_READS_8171)
+     + ")) = " + str(len(_ORACLE_READS_8171))]
+    + ["has_%s_privilege('oracle_directory_reader', to_regclass('%s'), %s'SELECT')"
+       % ("column" if column else "table", name, "'%s', " % column if column else "")
+       for name, columns in _ORACLE_READS_8171.items() for column in (columns.split() or [""])]
+    + ["not has_any_column_privilege('oracle_directory_reader', to_regclass('%s'), 'INSERT,UPDATE')" % name
+       for name in _ORACLE_READS_8171]
+)
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

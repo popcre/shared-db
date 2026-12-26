@@ -12,7 +12,7 @@ begin
     ('public','style_guide_tagging_state','style_guide_tagging_state_read'),
     ('public','style_guide_tags','style_guide_tags_read')
   )
-  and not (coalesce(qual, '') like '%( SELECT has_app_access(%');
+  and not (coalesce(qual, '') like '%( SELECT app.has_app_access(%');
   if v_unwrapped <> 0 then
     raise exception 'rls4429: % target policies lack the wrapped has_app_access form', v_unwrapped;
   end if;

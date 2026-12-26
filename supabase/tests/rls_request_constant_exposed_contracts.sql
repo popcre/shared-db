@@ -10,7 +10,7 @@ set local statement_timeout = '180s';
 
 -- Batches whose migration is part of this repository.
 create temp table rls8160_released (schema_name text primary key) on commit drop;
-insert into rls8160_released values ('core');
+insert into rls8160_released values ('core'), ('pim');
 
 create temp table rls8160_rules (schema_name text, table_name text, policy_name text,
   old_using text, old_check text, new_using text, new_check text) on commit drop;

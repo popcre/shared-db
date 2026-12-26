@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226183100",
+  "migration_sha256": "e1a529f15fab2df2111c25d8e6a2269ae7a25dc029ab016a118bd3d8ccb720a2",
+  "checks": [
+    {
+      "id": "status_index_8159_gone_01",
+      "kind": "catalog_absence",
+      "object": "public.idx_sg_file_crawl_seen_root_run",
+      "expected_count": 1
+    },
+    {
+      "id": "status_index_8159_gone_02",
+      "kind": "catalog_absence",
+      "object": "public.idx_agent_registrations_last_heartbeat",
+      "expected_count": 1
+    }
+  ]
+}

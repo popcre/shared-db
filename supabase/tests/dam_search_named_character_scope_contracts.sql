@@ -136,20 +136,10 @@ begin
   insert into public.assets (filename, relative_path, file_type, quick_hash, modified_at, file_created_at, thumbnail_url, licensor_id)
     values ('zq1037h.ai','zq1037/h.ai','ai','zq1037h', now(), now(), 'https://example.invalid/h.png', lic) returning id into a8;
 
-  insert into public.asset_licensor_characters (asset_id, character_id) values
+  insert into public.asset_characters (asset_id, character_id) values
     (a1, ch1), (a3b, ch1), (a4, ch2), (a6, ch1), (a8, ch1);
   insert into core.character (id, name) values (image_character, 'ZQ1037 Image Character');
-  if exists (
-    select 1 from pg_constraint
-    where conrelid = 'public.asset_characters'::regclass
-      and conname = 'asset_characters_character_id_fkey'
-      and confrelid = 'core.character'::regclass
-  ) then
-    insert into public.asset_characters (asset_id, character_id) values (a7, image_character);
-  else
-    -- A disposable replay that retains the legacy FK can use the other core-id tag table.
-    insert into public.asset_licensor_characters (asset_id, character_id) values (a7, image_character);
-  end if;
+  insert into public.asset_characters (asset_id, character_id) values (a7, image_character);
   update public.assets set is_deleted = true where id = a6;
 
   -- g1: keyword + picture, tagged ch1.          g2: keyword + picture, no character.

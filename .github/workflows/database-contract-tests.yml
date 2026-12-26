@@ -841,7 +841,9 @@ jobs:
           QUALIFIER=supabase/tests/rls_public_admin_actual_table_performance.sql
           ORDERED=()
           for contract_file in "${FILES[@]}"; do
-            [ "$contract_file" = "$QUALIFIER" ] || ORDERED+=("$contract_file")
+            # The duplicate-index contract has its own advisory step below (#8162).
+            [ "$contract_file" = "$QUALIFIER" ] || [ "$contract_file" = supabase/tests/no_exact_duplicate_indexes_contracts.sql ] || \
+              ORDERED+=("$contract_file")
           done
           if [ -f "$QUALIFIER" ]; then ORDERED+=("$QUALIFIER"); fi
           FILES=("${ORDERED[@]}")
@@ -984,6 +986,26 @@ jobs:
           PGDATABASE: postgres
         run: bash supabase/tests/source_resolution_first_writer_race.sh
 
+      - name: Prove two agents never get the same request
+        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: bash supabase/tests/agent_requests_two_claimers.sh
+
+      - name: Prove a department is never deleted while a record is being linked to it
+        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: bash supabase/tests/crm_delete_department_race.sh
+
       - name: Prove Flow 4 concurrent replay serialization
         if: needs.classify.outputs.database_contract_tests == 'applicable'
         env:
@@ -993,6 +1015,33 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: postgres
         run: bash supabase/tests/sample_tracking_flow4_remote_requests_concurrency.sh
+
+      # A duplicate index wastes write work and damages nothing, so it warns and never
+      # blocks a merge (lean required checks, owner ruling 2026-10-30; issue #8162).
+      # The two-pass replay rebuilds old tables after the migrations that dropped their
+      # duplicates, so those run again first. They are safe to rerun. Last, because it
+      # changes the database the other tests use.
+      - name: Look for exact-duplicate indexes (advisory)
+        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/results/no_exact_duplicate_indexes_contracts.sql.log"
+          : > "$log"
+          ok=1
+          for f in supabase/migrations/{20261204000000,20261204000100,20261204000200,20261226170012}_*.sql \
+              supabase/tests/no_exact_duplicate_indexes_contracts.sql; do
+            psql -v ON_ERROR_STOP=1 --no-psqlrc -f "$f" >> "$log" 2>&1 || ok=0
+          done
+          cat "$log"
+          if [ "$ok" -eq 0 ]; then
+            echo "::warning title=Duplicate index check failed (advisory)::$(grep -A20 -m1 'ERROR:' "$log" | tr '\n' ' ')"
+          fi
 
       - name: Upload every test's output
         if: always() && (needs.classify.outputs.database_contract_tests == 'applicable')

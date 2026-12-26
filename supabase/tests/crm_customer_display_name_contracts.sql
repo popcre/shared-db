@@ -75,6 +75,9 @@ begin
   delete from app.user_role
   where profile_id in (v_allowed_profile, v_denied_profile);
   insert into app.app_access (profile_id, app) values (v_allowed_profile, 'crm');
+  insert into app.user_role (profile_id, role_id)
+  select v_allowed_profile, r.id from app.role r where r.slug = 'sales'
+  on conflict (profile_id, role_id) do update set revoked_at = null;
 
   select c.id, c.name, c.display_name
     into v_customer_id, v_original_name, v_original_display_name

@@ -160,6 +160,10 @@ as $function$
   end;
 $function$;
 
+-- lock_down_new_public_function_execute_trg revokes PUBLIC and anon on CREATE FUNCTION.
+-- Restore them explicitly so public.has_app_access keeps its pre-existing ACL (RLS helper).
+grant execute on function public.has_app_access(uuid, public.app_name) to public, anon, authenticated, service_role;
+
 -- 3. Alter the 4 RLS policies on public.style_guide_*.
 alter policy "style_guide_file_tags_read" on public.style_guide_file_tags
   using ((select app.has_app_access('sg'::app.app_name)));
@@ -399,15 +403,17 @@ begin
 
   if (select p.provolatile from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)')) <> 's'
      or not (select p.prosecdef from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)'))
-     or coalesce((select p.proacl::text from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)')), '')
-        is distinct from current_setting('shared_db.pre_has_app_access_acl')
+     or (select array_agg(a::text order by a::text) from pg_catalog.pg_proc p, unnest(coalesce(p.proacl, array[]::aclitem[])) a where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)'))
+        is distinct from (select array_agg(a::text order by a::text) from unnest(current_setting('shared_db.pre_has_app_access_acl')::aclitem[]) a)
+     or not has_function_privilege('anon', 'public.has_app_access(uuid,public.app_name)', 'execute')
      or not has_function_privilege('authenticated', 'public.has_app_access(uuid,public.app_name)', 'execute')
      or not has_function_privilege('service_role', 'public.has_app_access(uuid,public.app_name)', 'execute') then
-    raise exception '#4253: public.has_app_access volatility/security/grants changed (vol=%, secdef=%, pre_acl=%, post_acl=%, auth=%, srv=%)',
+    raise exception '#4253: public.has_app_access volatility/security/grants changed (vol=%, secdef=%, pre_acl=%, post_acl=%, anon=%, auth=%, srv=%)',
       (select p.provolatile from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)')),
       (select p.prosecdef from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)')),
       current_setting('shared_db.pre_has_app_access_acl'),
       coalesce((select p.proacl::text from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)')), ''),
+      has_function_privilege('anon', 'public.has_app_access(uuid,public.app_name)', 'execute'),
       has_function_privilege('authenticated', 'public.has_app_access(uuid,public.app_name)', 'execute'),
       has_function_privilege('service_role', 'public.has_app_access(uuid,public.app_name)', 'execute');
   end if;

@@ -1,7 +1,9 @@
 -- derived-from: none
 -- #4253, popcre/designflow-data-syncing#356 Phase 4 Group A: archive and drop
 -- 6 verified zero-reader, zero-app-grant dead same-name copies in schema core
--- (806 total rows archived to archive.*_356 with ai_readonly_reader SELECT only).
+-- (806 total rows archived to archive.*_356; ai_readonly_reader holds SELECT
+-- on the 5 non-secret archives and is denied on archive.core_vendor_356 because
+-- it carries vendor_passw).
 --
 -- Targets: core.age_group (2), core.art_types (2), core.artist_types (2),
 -- core."externalVendor" (628), core.vendor (167), core."vendorGroup" (5).
@@ -115,8 +117,7 @@ grant select on archive.core_external_vendor_356 to ai_readonly_reader;
 comment on table archive.core_external_vendor_356 is 'Recoverable copy of core."externalVendor", dead same-name copy retired in Phase 4 group A (#4253 / #356).';
 
 create table archive.core_vendor_356 as table core.vendor;
-revoke all on archive.core_vendor_356 from public, anon, authenticated, service_role;
-grant select on archive.core_vendor_356 to ai_readonly_reader;
+revoke all on archive.core_vendor_356 from public, anon, authenticated, service_role, ai_readonly_reader;
 comment on table archive.core_vendor_356 is 'Recoverable copy of core.vendor, dead same-name copy retired in Phase 4 group A (#4253 / #356).';
 
 create table archive.core_vendor_group_356 as table core."vendorGroup";
@@ -179,8 +180,15 @@ begin
     ) then
       raise exception '#4253/phase4-A post: PUBLIC still holds privileges on %', v_t;
     end if;
-    if not has_table_privilege('ai_readonly_reader', v_t, 'SELECT') then
-      raise exception '#4253/phase4-A post: ai_readonly_reader lacks SELECT on %', v_t;
+    if v_t = 'archive.core_vendor_356' then
+      if has_table_privilege('ai_readonly_reader', v_t, 'SELECT')
+         or has_any_column_privilege('ai_readonly_reader', v_t, 'SELECT') then
+        raise exception '#4253/phase4-A post: ai_readonly_reader can read %', v_t;
+      end if;
+    else
+      if not has_table_privilege('ai_readonly_reader', v_t, 'SELECT') then
+        raise exception '#4253/phase4-A post: ai_readonly_reader lacks SELECT on %', v_t;
+      end if;
     end if;
   end loop;
 end $post$;

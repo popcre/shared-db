@@ -1,6 +1,7 @@
 -- Contract test for #4253 / popcre/designflow-data-syncing#356 Phase 4 Group A:
 -- 6 dead same-name core tables are archived to archive.*_356 (ai_readonly_reader
--- SELECT only) and dropped from core.
+-- SELECT only on the 5 non-secret archives; denied on archive.core_vendor_356
+-- because it carries vendor_passw) and dropped from core.
 begin;
 
 do $p4a$
@@ -41,8 +42,15 @@ begin
         end if;
       end loop;
     end loop;
-    if not has_table_privilege('ai_readonly_reader', v_t, 'SELECT') then
-      raise exception 'phase4-A contract: ai_readonly_reader lacks SELECT on %', v_t;
+    if v_t = 'archive.core_vendor_356' then
+      if has_table_privilege('ai_readonly_reader', v_t, 'SELECT')
+         or has_any_column_privilege('ai_readonly_reader', v_t, 'SELECT') then
+        raise exception 'phase4-A contract: ai_readonly_reader can read %', v_t;
+      end if;
+    else
+      if not has_table_privilege('ai_readonly_reader', v_t, 'SELECT') then
+        raise exception 'phase4-A contract: ai_readonly_reader lacks SELECT on %', v_t;
+      end if;
     end if;
   end loop;
 end $p4a$;

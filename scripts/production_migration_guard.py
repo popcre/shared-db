@@ -782,6 +782,24 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261226200401": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#4253",
+        "note": "Sandbox fix-forward for review finding #8525 on #8524 (popcre/designflow-data-syncing#356 step 3A-2): marks archive-only and stale ColdLion vendors inactive ('N') in core.\"externalVendor\" and applies the snapshot freshness check in dflow.factory_vendor_code. Standalone self-check refuses to run where dflow_prod exists. Shared preview and production are excluded.",
+    },
+    "20261226200200": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#4253",
+        "note": "Sandbox half of the old factory list retirement (#4253, popcre/designflow-data-syncing#356 step 3A-2): repoints dflow.factory_vendor_code.is_active to coldlion.vendor, archives core.\"externalVendor\" to archive.external_vendor_core_356, and replaces core.\"externalVendor\" with a 30-column read-only security_barrier view over coldlion.vendor plus archive-only rows. Its own standalone self-check refuses to run where dflow_prod exists. Shared preview and production are excluded; the paired production swap runs in step 3B.",
+    },
+    "20261226170300": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8428",
+        "note": "Sandbox half of the DesignFlow Customs Product Types (popcre/designflow-item-master#564): the name list, its links and their history in schema dflow on the DesignFlow non-production project. Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261226170301, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
+    },
     "20261226163803": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

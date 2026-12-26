@@ -1404,6 +1404,17 @@ select (select count(*) from actor_characters)=98
 """
 
 CATALOG_CONTRACTS = {
+    "merch_group_master_retired_v1": r"""
+(select count(*) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where c.relkind = 'r' and n.nspname in ('core', 'dflow_prod')
+       and c.relname in ('merchGroupMaster_retired_20261224', 'merchGroupRelations_retired_20261224')) = 4
+and (select count(*) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where n.nspname in ('core', 'dflow_prod') and c.relname in ('merchGroupMaster', 'merchGroupRelations')) = 0
+and (select array_agg(p.proname::text order by p.proname::text collate "C") from pg_catalog.pg_proc p
+     where p.pronamespace = to_regnamespace('dflow_prod') and p.proname ~ '^get_(child|parent)_id') =
+    array['get_child_id_retired_20261224', 'get_parent_id_retired_20261224']
+and to_regclass('dflow_prod."merchGroup"') is not null
+""",
     "oracle_sample_factory_read_v1": r"""
 (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."itemHeader"') and attnum > 0 and not attisdropped
@@ -7068,6 +7079,13 @@ CATALOG_CONTRACTS["data_rules_verified_8165_v1"] = _shape_contract(
     ),
 )
 
+# Issue #8170: one item holds one file once, from the first row after the last old repeat.
+CATALOG_CONTRACTS["attachment_once_8170_v1"] = _shape_contract(
+    relations=('dflow_prod."itemAttachment"',),
+) + ''' and exists (select 1 from pg_index i where i.indexrelid=to_regclass('dflow_prod."itemAttachment_one_file_once_uidx"')
+    and i.indrelid=to_regclass('dflow_prod."itemAttachment"') and i.indisunique and i.indisvalid and i.indisready and i.indnullsnotdistinct
+    and pg_get_expr(i.indpred,i.indrelid)='(item_attachment_id > 17012)')'''
+
 
 # Issue #8167: the hand-made backups are out of public and their own schema, and the
 # archived copies are closed to application roles and readable by the checking login.
@@ -7092,6 +7110,100 @@ CATALOG_CONTRACTS["leftover_backups_archived_8167_v1"] = """
                'ep001_merch_group_20261124', 'ep001_merch_group_headers_20261124', 'ep001_season_code_20261124',
                'product_category_before_ruling_20261203', 'product_category_before_ruling_20261204')))
 """
+
+
+# Issue #8160: every rule named here runs its role check once per query. Removing the
+# "( SELECT app.helper(constants) AS helper)" form must leave no helper call behind.
+# The migration itself aborts unless wrapping is the only change to any rule.
+ROLE_CHECKS_ONCE_8160 = {
+    "core": """
+        company_source_ref/admin_only
+        contact/admin_write
+        contact_company/admin_write
+        contact_source_ref/admin_only
+        customer/admin_write
+        customer_alias/admin_write
+        factory/admin_write
+        factory_alias/admin_write
+        factory_approval/approval_manage
+        factory_approval/approval_read
+        factory_approval_form/form_read
+        factory_approval_form/form_upload
+        factory_approval_site/approval_site_manage
+        factory_approval_site/approval_site_read
+        factory_product_category/admin_write
+        factory_rep/admin_write
+        factory_representation/admin_write
+        factory_source_ref/admin_only
+        factory_vendor_login/admin_write
+        licensor/admin_write
+        merch_group/admin_write
+        product_category/admin_write
+        product_material/admin_write
+        product_subtype/admin_write
+        product_type/admin_write
+        property/admin_write
+        sku_ref/admin_write
+        style_guide/admin_write
+        style_guide_character/admin_write
+        taxonomy_source_ref/admin_only
+        vendor_contact/admin_write
+    """,
+    "pim": """
+        ai_activity_triage/pm_ai_activity_triage_admin_audit
+        ai_activity_triage/pm_ai_activity_triage_select_own
+        ai_activity_triage_eligibility/pm_ai_activity_triage_eligibility_admin_audit
+        ai_activity_triage_eligibility/pm_ai_activity_triage_eligibility_select_own
+        customer_ext/pm_read
+        customer_ext/pm_write
+        factory_ext/pm_read
+        factory_ext/pm_write
+    """,
+    "app": """
+        app_access/admin_only
+        notification/notification_insert_own
+        notification/notification_select_own
+        notification/notification_update_own_read_state
+        profile/profile_admin_write
+        profile/profile_select_self_or_admin
+        profile/profile_select_staff
+        user_role/admin_only
+    """,
+}
+_HELPERS_8160 = "has_role|has_any_role|has_app_access|has_explicit_app_access|current_profile_id"
+for _schema, _rules in ROLE_CHECKS_ONCE_8160.items():
+    _names = _rules.split()
+    CATALOG_CONTRACTS["role_checks_once_%s_8160_v1" % _schema] = (
+        "(select count(*) from pg_policies p"
+        " cross join lateral (select concat_ws(' ', p.qual, p.with_check) as body) t"
+        " where p.schemaname='" + _schema + "'"
+        " and p.tablename || '/' || p.policyname = any (array[" + ",".join("'%s'" % name for name in _names) + "])"
+        " and t.body ~ '\\( SELECT app\\.(" + _HELPERS_8160 + ")\\('"
+        " and regexp_replace(t.body, '\\( SELECT app\\.(" + _HELPERS_8160 + ")\\([^()]*\\) AS \\1\\)', '', 'g')"
+        " !~ 'app\\.(" + _HELPERS_8160 + ")\\(') = " + str(len(_names))
+    )
+
+
+# Issue #8477: the crm_write policy on each listed table holds the CRM access check and
+# that table's role list, both once per query, in USING and WITH CHECK alike.
+_CRM_WRITE_8477 = {
+    "ARRAY['administrator'::app.app_role, 'sales'::app.app_role]": "contact_ext",
+    "ARRAY['administrator'::app.app_role, 'sales'::app.app_role, 'licensing'::app.app_role]": """
+        ai_model_config customer_ext department email_message factory_ext ignore_rule
+        ingested_domain licensor_approval_thread meeting_note note opportunity
+        opportunity_product task
+    """,
+}
+CATALOG_CONTRACTS["crm_write_policies_8477_v1"] = " and ".join(
+    "(select count(*) from pg_policies p where p.schemaname='crm' and p.policyname='crm_write'"
+    " and p.cmd='ALL' and p.permissive='PERMISSIVE' and p.roles=array['authenticated']::name[]"
+    " and p.tablename = any (array[" + ",".join("'%s'" % name for name in _names.split()) + "])"
+    " and p.with_check=p.qual and p.qual='" + (
+        "(( SELECT app.has_app_access('crm'::app.app_name) AS has_app_access)"
+        " AND ( SELECT app.has_any_role(" + _roles + ") AS has_any_role))"
+    ).replace("'", "''") + "') = " + str(len(_names.split()))
+    for _roles, _names in _CRM_WRITE_8477.items()
+)
 
 
 if __name__ == "__main__":

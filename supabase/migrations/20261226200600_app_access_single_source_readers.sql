@@ -46,16 +46,53 @@ begin
 end $guard$;
 
 -- 1. Backfill app.app_access('sg') from public.app_access('styleguides').
+--    DO NOTHING preserves legitimate admin revocations; only the verified
+--    2026-11-30 admin_portal 5-second smoke-test revocation is restored below.
 insert into app.app_access (profile_id, app, granted_at, revoked_at)
 select p.id, 'sg'::app.app_name, aa.granted_at, null
 from public.app_access aa
 join app.profile p on p.auth_user_id = aa.user_id
 where aa.app = 'styleguides'::public.app_name
   and p.status = 'active'
-on conflict (profile_id, app) do update
-  set revoked_at = null,
-      granted_at = least(app.app_access.granted_at, excluded.granted_at)
-  where app.app_access.revoked_at is not null;
+on conflict (profile_id, app) do nothing;
+
+update app.app_access aa
+set revoked_at = null,
+    granted_at = least(aa.granted_at, leg.granted_at)
+from public.app_access leg
+join app.profile p on p.auth_user_id = leg.user_id
+where aa.profile_id = p.id
+  and aa.app = 'sg'::app.app_name
+  and aa.revoked_at is not null
+  and leg.app = 'styleguides'::public.app_name
+  and p.status = 'active'
+  and exists (
+    select 1
+    from app.activity g
+    join app.activity r
+      on r.target_id = g.target_id
+     and r.source_system = 'admin_portal'
+     and r.target_table = 'app_access'
+     and r.action = 'admin_revoke_app_access'
+     and r.payload->>'app' = 'sg'
+     and r.created_at >= g.created_at
+     and r.created_at <= g.created_at + interval '5 seconds'
+    where g.target_id = aa.profile_id
+      and g.source_system = 'admin_portal'
+      and g.target_table = 'app_access'
+      and g.action = 'admin_grant_app_access'
+      and g.payload->>'app' = 'sg'
+      and g.created_at >= '2026-11-30T00:00:00-05:00'::timestamptz
+      and g.created_at < '2026-12-01T00:00:00-05:00'::timestamptz
+      and not exists (
+        select 1 from app.activity r2
+        where r2.target_id = aa.profile_id
+          and r2.target_table = 'app_access'
+          and r2.action = 'admin_revoke_app_access'
+          and r2.payload->>'app' = 'sg'
+          and r2.created_at > r.created_at
+      )
+  );
 
 do $backfill_check$
 declare
@@ -71,12 +108,22 @@ begin
       from app.app_access s
       where s.profile_id = p.id
         and s.app = 'sg'::app.app_name
-        and s.revoked_at is null
     );
   if v_missing > 0 then
-    raise exception '#4253: % active profile(s) with styleguides access still lack active sg access', v_missing;
+    raise exception '#4253: % active profile(s) with styleguides access still lack an app.app_access sg row', v_missing;
   end if;
 end $backfill_check$;
+
+-- Snapshot exact pre-existing proacl on public.has_app_access before replacing it.
+do $pre_acl$
+declare
+  v_acl text;
+begin
+  select coalesce(p.proacl::text, '') into v_acl
+  from pg_catalog.pg_proc p
+  where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)');
+  perform set_config('shared_db.pre_has_app_access_acl', coalesce(v_acl, ''), true);
+end $pre_acl$;
 
 -- 2. Rewrite public.has_app_access(_user_id, _app) over app.app_access / app.user_role.
 create or replace function public.has_app_access(_user_id uuid, _app public.app_name)
@@ -186,7 +233,10 @@ comment on view api.dam_factory_list is
 
 grant select on api.dam_factory_list to authenticated;
 
--- 6. Rewrite public.handle_new_user() to write only app.app_access (not public).
+-- 6. Rewrite public.handle_new_user() so invitations also write app.app_access.
+--    Temporary Stage 1 dual-write: keeps inserting public.app_access alongside
+--    app.app_access so signups before u2giants/popdam3#2606 deploys are not denied.
+--    Stage 3 removes the public.app_access dual-writes and retires public.app_access.
 create or replace function public.handle_new_user()
  returns trigger
  language plpgsql
@@ -225,6 +275,11 @@ begin
     insert into public.user_roles (user_id, role)
     values (NEW.id, 'user')
     on conflict (user_id, role) do nothing;
+
+    -- Temporary Stage 1 dual-write until u2giants/popdam3#2606 deploys; removed in Stage 3.
+    insert into public.app_access (user_id, app)
+    values (NEW.id, 'popdam'::public.app_name)
+    on conflict (user_id, app) do nothing;
 
     -- The person has joined, so their invitation is no longer pending
     -- (u2giants/popdam3#2033). Its role and apps are deliberately not applied.
@@ -278,6 +333,11 @@ begin
     insert into app.app_access (profile_id, app, granted_by_profile_id)
     values (_profile_id, _shared_app, _granted_by_profile_id)
     on conflict (profile_id, app) do nothing;
+
+    -- Temporary Stage 1 dual-write until u2giants/popdam3#2606 deploys; removed in Stage 3.
+    insert into public.app_access (user_id, app, granted_by)
+    values (NEW.id, _app, _invitation.invited_by)
+    on conflict (user_id, app) do nothing;
   end loop;
 
   if NEW.invited_at is null or NEW.email_confirmed_at is not null then
@@ -302,6 +362,8 @@ begin
   join pg_catalog.pg_namespace n on n.oid = p.pronamespace
   where n.nspname not in ('pg_catalog', 'information_schema', 'extensions')
     and p.prokind in ('f', 'p')
+    -- Temporary Stage 1 dual-writer; removed in Stage 3.
+    and not (n.nspname = 'public' and p.proname = 'handle_new_user')
     and (
       pg_get_functiondef(p.oid) ~* 'public[.]app_access'
       or (
@@ -337,10 +399,17 @@ begin
 
   if (select p.provolatile from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)')) <> 's'
      or not (select p.prosecdef from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)'))
-     or not has_function_privilege('anon', 'public.has_app_access(uuid,public.app_name)', 'execute')
+     or coalesce((select p.proacl::text from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)')), '')
+        is distinct from current_setting('shared_db.pre_has_app_access_acl')
      or not has_function_privilege('authenticated', 'public.has_app_access(uuid,public.app_name)', 'execute')
      or not has_function_privilege('service_role', 'public.has_app_access(uuid,public.app_name)', 'execute') then
-    raise exception '#4253: public.has_app_access volatility/security/grants changed';
+    raise exception '#4253: public.has_app_access volatility/security/grants changed (vol=%, secdef=%, pre_acl=%, post_acl=%, auth=%, srv=%)',
+      (select p.provolatile from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)')),
+      (select p.prosecdef from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)')),
+      current_setting('shared_db.pre_has_app_access_acl'),
+      coalesce((select p.proacl::text from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.has_app_access(uuid,public.app_name)')), ''),
+      has_function_privilege('authenticated', 'public.has_app_access(uuid,public.app_name)', 'execute'),
+      has_function_privilege('service_role', 'public.has_app_access(uuid,public.app_name)', 'execute');
   end if;
 
   foreach v_view in array array['style_guide_file_groups', 'style_guide_folders'] loop

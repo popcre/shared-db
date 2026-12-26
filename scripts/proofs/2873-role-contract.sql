@@ -201,7 +201,7 @@ insert into t2873_expected values
   ('designflow_prod_item_master_grants','table','dflow_prod.AuditLog','INSERT'),
   ('designflow_prod_item_master_grants','table','dflow_prod.AuditLog','SELECT'),
   ('designflow_prod_item_master_grants','table','dflow_prod.app_settings','SELECT'),
-  ('designflow_prod_item_master_grants','table','dflow_prod.externalVendor','SELECT'),
+  ('designflow_prod_item_master_grants','view','dflow_prod.externalVendor','SELECT'),
   ('designflow_prod_item_master_grants','table','dflow_prod.GridAccessLevel','SELECT'),
   ('designflow_prod_item_master_grants','table','dflow_prod.GridLayout','SELECT'),
   ('designflow_prod_item_master_grants','table','dflow_prod.LicenseFeedBacks','SELECT'),
@@ -279,7 +279,7 @@ insert into t2873_expected values
   ('designflow_prod_tracking_grants','table','dflow_prod.email_logs','SELECT'),
   ('designflow_prod_tracking_grants','table','dflow_prod.email_logs','INSERT'),
   ('designflow_prod_tracking_grants','view','dflow_prod.externalCustomer','SELECT'),
-  ('designflow_prod_tracking_grants','table','dflow_prod.externalVendor','SELECT'),
+  ('designflow_prod_tracking_grants','view','dflow_prod.externalVendor','SELECT'),
   ('designflow_prod_tracking_grants','table','dflow_prod.grid_cell_notes','SELECT'),
   ('designflow_prod_tracking_grants','table','dflow_prod.groups','SELECT'),
   ('designflow_prod_tracking_grants','table','dflow_prod.groups','INSERT'),
@@ -524,11 +524,10 @@ insert into t2873_expected values
   ('designflow_prod_data_sync_grants','table','dflow_prod.externalApi','SELECT'),
 
   ('designflow_prod_data_sync_grants','view','dflow_prod.externalCustomer','SELECT'),
-  ('designflow_prod_data_sync_grants','table','dflow_prod.externalVendor','SELECT'),
+  ('designflow_prod_data_sync_grants','view','dflow_prod.externalVendor','SELECT'),
   ('designflow_prod_data_sync_grants','table','dflow_prod.SeasonCode','SELECT'),
   ('designflow_prod_data_sync_grants','table','dflow_prod.SeasonCode','INSERT'),
   ('designflow_prod_data_sync_grants','table','dflow_prod.SeasonCode','UPDATE'),
-  ('designflow_prod_data_sync_grants','table','dflow_prod.externalVendor','INSERT'),
   ('designflow_prod_data_sync_grants','table','dflow_prod.itemAttachment','SELECT'),
   ('designflow_prod_data_sync_grants','table','dflow_prod.itemDetail','INSERT'),
   ('designflow_prod_data_sync_grants','table','dflow_prod.itemHeader','SELECT'),
@@ -539,7 +538,6 @@ insert into t2873_expected values
   ('designflow_prod_data_sync_grants','table','dflow_prod.merchGroupHeaders','SELECT'),
   ('designflow_prod_data_sync_grants','sequence','dflow_prod.ProdOrderDetail_id_seq','USAGE'),
   ('designflow_prod_data_sync_grants','sequence','dflow_prod.ProdOrderHeader_id_seq','USAGE'),
-  ('designflow_prod_data_sync_grants','sequence','dflow_prod.externalVendor_id_seq','USAGE'),
   ('designflow_prod_data_sync_grants','sequence','dflow_prod.itemDetail_item_pk_seq','USAGE'),
   ('designflow_prod_data_sync_grants','sequence','dflow_prod.item_prod_order_detail_associations_id_seq','USAGE');
 

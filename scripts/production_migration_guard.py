@@ -782,6 +782,12 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261226200200": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#4253",
+        "note": "Sandbox half of the old factory list retirement (#4253, popcre/designflow-data-syncing#356 step 3A-2): repoints dflow.factory_vendor_code.is_active to coldlion.vendor, archives core.\"externalVendor\" to archive.external_vendor_core_356, and replaces core.\"externalVendor\" with a 30-column read-only security_barrier view over coldlion.vendor plus archive-only rows. Its own standalone self-check refuses to run where dflow_prod exists. Shared preview and production are excluded; the paired production swap runs in step 3B.",
+    },
     "20261226170300": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

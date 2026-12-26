@@ -11,6 +11,7 @@
     {"workflow": "coldlion-item-sweep.yml", "cron": "0 13,18,0 * * *", "max_gap_hours": 40, "failures_before_alarm": 1},
     {"workflow": "coldlion-landing-sync.yml", "cron": "20 5 * * *", "max_gap_hours": 40, "failures_before_alarm": 1},
     {"workflow": "coldlion-landing-sync-sandbox.yml", "cron": "30 5 * * *", "max_gap_hours": 40, "failures_before_alarm": 1},
+    {"workflow": "google-sheet-refresh.yml", "cron": "40 8,11 * * *", "max_gap_hours": 26, "failures_before_alarm": 2},
     {"workflow": "queue-hygiene-report.yml", "cron": "23 4 * * *", "max_gap_hours": 40, "failures_before_alarm": 1},
     {"workflow": "sync.yml", "cron": "41 6 * * *", "max_gap_hours": 40, "failures_before_alarm": 1},
     {"workflow": "doc-health.yml", "cron": "0 11 * * 1", "max_gap_hours": 240, "failures_before_alarm": 1},

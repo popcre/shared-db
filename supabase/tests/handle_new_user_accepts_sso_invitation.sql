@@ -35,11 +35,27 @@ begin
        is distinct from array['user'] then
       raise exception '% sign-up roles changed', v_provider;
     end if;
-    if (select array_agg(app::text order by app::text) from public.app_access where user_id = v_id)
-       is distinct from array['popdam'] then
-      raise exception '% sign-up app access changed', v_provider;
+    if exists (select 1 from app.app_access a join app.profile p on p.id = a.profile_id
+               where p.auth_user_id = v_id and a.app = 'sg'::app.app_name and a.revoked_at is null) then
+      raise exception '% sign-up applied ignored invitation styleguides app access', v_provider;
     end if;
   end loop;
+
+  -- @popcre.com SSO gets shared dam access from app.handle_new_auth_user, not pending sg invite.
+  v_id := gen_random_uuid();
+  v_email := 'zz-8227-' || v_id || '@' || 'popcre.com';
+  insert into public.invitations (email, role, apps)
+  values (v_email, 'admin', array['styleguides']::public.app_name[]);
+  insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data)
+  values (v_id, v_email, '{}', '{"provider":"azure"}');
+  if not exists (select 1 from app.app_access a join app.profile p on p.id = a.profile_id
+                 where p.auth_user_id = v_id and a.app = 'dam'::app.app_name and a.revoked_at is null) then
+    raise exception 'employee azure sign-up did not receive shared dam access';
+  end if;
+  if exists (select 1 from app.app_access a join app.profile p on p.id = a.profile_id
+             where p.auth_user_id = v_id and a.app = 'sg'::app.app_name) then
+    raise exception 'employee azure sign-up applied ignored pending styleguides invite';
+  end if;
 
   -- An invitation that was already accepted keeps its original time.
   v_id := gen_random_uuid();
@@ -90,7 +106,10 @@ begin
   insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data)
   values (v_id, v_email, '{}', '{"provider":"email"}');
   if (select accepted_at from public.invitations where email = v_email) is null
-     or not exists (select 1 from public.app_access where user_id = v_id and app = 'styleguides') then
+     or not exists (select 1 from app.app_access a join app.profile p on p.id = a.profile_id
+                    where p.auth_user_id = v_id and a.app = 'sg'::app.app_name and a.revoked_at is null)
+     or exists (select 1 from app.app_access a join app.profile p on p.id = a.profile_id
+                where p.auth_user_id = v_id and a.app = 'crm'::app.app_name) then
     raise exception 'invited email sign-up regressed';
   end if;
 end $$;

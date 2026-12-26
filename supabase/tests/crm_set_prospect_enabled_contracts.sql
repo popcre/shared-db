@@ -1,6 +1,6 @@
 -- Contract tests for api.crm_set_prospect_enabled (migrations 20261226014403, 20261226014504).
--- Pins the owner ruling of 2026-12-20: CRM users can switch a potential
--- customer on or off. All fixture changes are rolled back.
+-- Pins the owner ruling of 2026-12-20: salespeople and sales assistants can switch
+-- a potential customer on or off. All fixture changes are rolled back.
 
 begin;
 
@@ -64,8 +64,11 @@ begin
     raise exception 'refused call changed the customer';
   end if;
 
-  -- CRM access without any role is enough (sales assistants hold no shared role).
+  -- A sales assistant with CRM access can switch it.
   insert into app.app_access (profile_id, app) values (v_profile, 'crm');
+  insert into app.user_role (profile_id, role_id)
+  select v_profile, r.id from app.role r where r.slug = 'sales_assistant'
+  on conflict (profile_id, role_id) do update set revoked_at = null;
   perform set_config('role', 'authenticated', true);
 
   v_row := api.crm_set_prospect_enabled(v_off, true);

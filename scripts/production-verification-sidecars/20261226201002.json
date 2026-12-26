@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226201002",
+  "migration_sha256": "5a50da5529ddb1b85a5f3e75def90ad8d0f6c631a4fa1c57fe1c87643662122f",
+  "checks": [
+    {
+      "id": "phase4_c_sample_attachment_absent",
+      "kind": "catalog_absence",
+      "object": "plm.sample_attachment",
+      "expected_count": 1
+    },
+    {
+      "id": "phase4_c_sample_comments_absent",
+      "kind": "catalog_absence",
+      "object": "plm.sample_comments",
+      "expected_count": 1
+    },
+    {
+      "id": "phase4_c_sample_event_absent",
+      "kind": "catalog_absence",
+      "object": "plm.sample_event",
+      "expected_count": 1
+    },
+    {
+      "id": "phase4_c_sample_shipment_item_absent",
+      "kind": "catalog_absence",
+      "object": "plm.sample_shipment_item",
+      "expected_count": 1
+    },
+    {
+      "id": "phase4_c_sample_absent",
+      "kind": "catalog_absence",
+      "object": "plm.sample",
+      "expected_count": 1
+    },
+    {
+      "id": "phase4_c_sample_box_absent",
+      "kind": "catalog_absence",
+      "object": "plm.sample_box",
+      "expected_count": 1
+    },
+    {
+      "id": "phase4_c_sample_factory_group_absent",
+      "kind": "catalog_absence",
+      "object": "plm.sample_factory_group",
+      "expected_count": 1
+    }
+  ]
+}

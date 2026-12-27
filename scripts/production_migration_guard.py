@@ -784,6 +784,12 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261227190228": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8597",
+        "note": "Sandbox follow-up for DesignFlow session revocation cutoff (popcre/designflow-backend#1198): adds nullable sessions_valid_from timestamptz to core.vendor on the DesignFlow non-production project (where MULTI_SCHEMA=true maps vendor to core.vendor). Its own self-check refuses to run where dflow_prod exists; production already has dflow_prod.vendor.sessions_valid_from via 20261227175355 (#8603) and retired core.vendor in 20261226200900.",
+    },
     "20261227172635": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

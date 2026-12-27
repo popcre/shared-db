@@ -331,6 +331,11 @@ jobs:
           MONITOR_CREDENTIAL_MIGRATION_FILE="$RUNNER_TEMP/migrations/20261225162112_monitor_provider_reporting_signins.sql" \
             python scripts/test_atomic_migration_apply_postgres.py
           python scripts/test_lock_guarded_push.py
+          for round in $(seq 1 20); do
+            echo "Lock guard regression $round/20"
+            python scripts/test_lock_guarded_push.py PostgresTests.test_the_same_statement_in_two_sessions_cancels_neither || exit 1
+          done
+          echo "Lock guard regression: 20/20 passed"
 
       - name: Prove private HTS evaluator initial issuance and read-only boundaries
         if: needs.classify.outputs.database_contract_tests == 'applicable'

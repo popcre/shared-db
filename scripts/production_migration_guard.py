@@ -784,6 +784,12 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261227172635": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8597",
+        "note": "Sandbox half of DesignFlow session revocation cutoff (popcre/designflow-backend#1198): adds nullable sessions_valid_from timestamptz to dflow.users and dflow.vendor on the DesignFlow non-production project. Its own self-check refuses to run where dflow_prod exists; the paired production half promotes normally through shared preview and production. This is target scope, not retirement.",
+    },
     "20261226200401": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

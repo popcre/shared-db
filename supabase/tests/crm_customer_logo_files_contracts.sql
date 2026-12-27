@@ -84,7 +84,7 @@ begin
     exception when others then
       get stacked diagnostics v_state = returned_sqlstate;
     end;
-    if v_state is distinct from case when v_case.allowed then null else '42501' end then
+    if v_state is distinct from (case when v_case.allowed then null else '42501' end) then
       raise exception '% adding a logo: got %', v_case.who, coalesce(v_state, 'SUCCESS');
     end if;
 

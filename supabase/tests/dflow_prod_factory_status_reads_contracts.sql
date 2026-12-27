@@ -6,8 +6,8 @@ declare
   a record;
 begin
   for x in select * from (values
-      ('designflow_prod_tracking_grants', 'dflow_prod.vendor', array['vendor_id', 'vendor_status', 'factory_id_fk']),
-      ('designflow_prod_item_master_grants', 'dflow_prod.vendor', array['vendor_id', 'vendor_status', 'factory_id_fk']),
+      ('designflow_prod_tracking_grants', 'dflow_prod.vendor', array['vendor_id', 'vendor_status', 'factory_id_fk', 'sessions_valid_from']),
+      ('designflow_prod_item_master_grants', 'dflow_prod.vendor', array['vendor_id', 'vendor_status', 'factory_id_fk', 'sessions_valid_from']),
       ('designflow_prod_item_master_grants', 'dflow_prod."Factory"', array['id', 'factory_status'])
     ) v(g, t, cols) loop
     for a in select attname from pg_attribute

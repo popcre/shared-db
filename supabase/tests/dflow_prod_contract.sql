@@ -218,6 +218,18 @@ begin
     raise exception 'current production user fields are missing';
   end if;
 
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'dflow_prod' and table_name = 'users'
+      and column_name = 'sessions_valid_from'
+  ) or not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'dflow_prod' and table_name = 'vendor'
+      and column_name = 'sessions_valid_from'
+  ) then
+    raise exception 'sessions_valid_from column is missing on dflow_prod.users or dflow_prod.vendor (#8597)';
+  end if;
+
   select pg_get_viewdef('public.style_tracker_rows_with_bridge'::regclass, true)
     into v_view;
   if v_view not like '%dflow."RFQItem"%'

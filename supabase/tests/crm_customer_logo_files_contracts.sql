@@ -33,7 +33,7 @@ begin
   end if;
 
   -- The same text the production check compares
-  -- (scripts/production-verification-sidecars/20261227005421.json).
+  -- (scripts/production-verification-sidecars/20261227014800.json).
   if (select count(*) from pg_policies p
       where p.schemaname = 'storage' and p.tablename = 'objects'
         and p.policyname in ('crm_customer_logos_insert', 'crm_customer_logos_update', 'crm_customer_logos_delete')

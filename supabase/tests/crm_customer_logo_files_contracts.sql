@@ -16,6 +16,7 @@ declare
   v_case record;
   v_state text;
   v_changed int;
+  v_check constant text := '((bucket_id = ''crm-customer-logos''::text) AND ( SELECT app.has_app_access(''crm''::app.app_name) AS has_app_access) AND ( SELECT app.has_any_role(ARRAY[''administrator''::app.app_role, ''sales''::app.app_role, ''sales_assistant''::app.app_role]) AS has_any_role))';
 begin
   if not exists (
     select 1 from storage.buckets b
@@ -29,6 +30,15 @@ begin
       where p.schemaname = 'storage' and p.tablename = 'objects'
         and concat(p.qual, p.with_check) like '%crm-customer-logos%') <> 4 then
     raise exception 'the logo bucket must have exactly one read, add, replace and delete policy';
+  end if;
+
+  -- The same text the production check compares
+  -- (scripts/production-verification-sidecars/20261227005421.json).
+  if (select count(*) from pg_policies p
+      where p.schemaname = 'storage' and p.tablename = 'objects'
+        and p.policyname in ('crm_customer_logos_insert', 'crm_customer_logos_update', 'crm_customer_logos_delete')
+        and coalesce(p.qual, v_check) = v_check and coalesce(p.with_check, v_check) = v_check) <> 3 then
+    raise exception 'the logo write policies do not read as expected';
   end if;
 
   select p.id, p.auth_user_id into v_profile, v_auth

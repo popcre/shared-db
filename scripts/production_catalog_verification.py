@@ -7184,6 +7184,17 @@ for _schema, _rules in ROLE_CHECKS_ONCE_8160.items():
     )
 
 
+# POP CRM #207 (shared-db #8160): only the email read rule is part of this batch.
+CATALOG_CONTRACTS["crm_email_read_checks_once_v1"] = (
+    "exists (select 1 from pg_policies p"
+    " where p.schemaname='crm' and p.tablename='email_message' and p.policyname='crm_read'"
+    " and p.cmd='SELECT' and p.permissive='PERMISSIVE' and p.roles=array['authenticated']::name[]"
+    " and p.with_check is null"
+    " and p.qual='(( SELECT app.has_app_access(''crm''::app.app_name) AS has_app_access)"
+    " OR ( SELECT app.has_role(''administrator''::app.app_role) AS has_role))')"
+)
+
+
 # Issue #8477: the crm_write policy on each listed table holds the CRM access check and
 # that table's role list, both once per query, in USING and WITH CHECK alike.
 _CRM_WRITE_8477 = {

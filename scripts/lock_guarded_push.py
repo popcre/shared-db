@@ -47,11 +47,13 @@ def fingerprint(statement: str) -> str:
 
 
 # Nothing names the push's own connection, so its statement text is the evidence. When a
-# second session runs that same text the evidence is worthless, and neither is cancelled. What remains: an administrator who
-# runs the same text alone, moments before the push reaches it, may have to run it again.
+# second session runs matching text the evidence is worthless, even after one session
+# finishes. Remember each ambiguous statement by backend and start time for this attempt.
+# An administrator running matching text alone before the push reaches it can still be
+# mistaken for the push.
 WATCH_SQL = r"""
 with own as (
-  select a.pid, known.limit_ms
+  select a.pid, known.limit_ms, (extract(epoch from a.query_start) * 1000000)::bigint as started
   from pg_catalog.pg_stat_activity a
   join (values %s) as known(mark, limit_ms) on known.mark
     = pg_catalog.md5(left(rtrim(regexp_replace(a.query, E'[ \\t\\r\\n\\f\\v]+', '', 'g'), ';'), 200))
@@ -59,23 +61,36 @@ with own as (
     and a.backend_type = 'client backend' and a.query_start >= '%s'::timestamptz
     and a.query !~* '\mconcurrently\M'
 ), waiting as (
-  select own.pid, max(l.relation::pg_catalog.regclass::text) as relation,
+  select own.pid, own.started, max(l.relation::pg_catalog.regclass::text) as relation,
          max(extract(epoch from pg_catalog.clock_timestamp() - l.waitstart) * 1000)::bigint as ms
   from own join pg_catalog.pg_locks l on l.pid = own.pid and not l.granted
-  group by own.pid, own.limit_ms
+  group by own.pid, own.started, own.limit_ms
   having max(extract(epoch from pg_catalog.clock_timestamp() - l.waitstart) * 1000) > own.limit_ms
 )
-select coalesce(jsonb_agg(jsonb_build_object('table', relation, 'ms', ms, 'cancelled',
-         case when (select count(*) from own) = 1 then pg_catalog.pg_cancel_backend(pid) else false end)), '[]'::jsonb)::text
-from waiting;
+select jsonb_build_object(
+  'ambiguous', case when (select count(*) from own) > 1
+    then (select jsonb_agg(jsonb_build_array(pid, started)) from own) else '[]'::jsonb end,
+  'waiting', (select coalesce(jsonb_agg(jsonb_build_object('table', relation, 'ms', ms, 'cancelled',
+    case when (select count(*) from own) = 1 and (pid, started) not in (values %s)
+      then pg_catalog.pg_cancel_backend(pid) else false end)), '[]'::jsonb) from waiting)
+)::text;
 """
 
 
-def watch_sql(limits: dict[str, int], since: str) -> str:
+def watch_sql(limits: dict[str, int], since: str, ambiguous: set[tuple[int, int]] | None = None) -> str:
     # The server's own clock, hex digests and integers: nothing from a migration reaches this text.
     if not re.fullmatch(r"infinity|[0-9][0-9 :.+-]+", since):
         raise Refusal("the database clock is unreadable")
-    return WATCH_SQL % (", ".join(f"('{mark}', {int(limit)})" for mark, limit in sorted(limits.items())), since)
+    known = ", ".join(f"('{mark}', {int(limit)})" for mark, limit in sorted(limits.items()))
+    protected = ", ".join(f"({int(pid)}, {int(started)})" for pid, started in sorted(ambiguous or {(0, 0)}))
+    return WATCH_SQL % (known, since, protected)
+
+
+def observe_lock_waits(url: str, env: dict[str, str], limits: dict[str, int],
+                       since: str, ambiguous: set[tuple[int, int]]) -> list[dict]:
+    observation = json.loads(psql(url, env, watch_sql(limits, since, ambiguous)))
+    ambiguous.update(tuple(statement) for statement in observation["ambiguous"])
+    return observation["waiting"]
 
 
 def applied(url: str, env: dict[str, str], versions: list[str]) -> set[str]:
@@ -124,17 +139,18 @@ def guarded_push(directory: Path, versions: list[str], url: str, env: dict[str, 
         print(f"LOCK GUARD: a change that waits over its limit ({max(limits.values()) / 1000:g}s at most) for a busy table gives way and is retried.", flush=True)
     for attempt, delay in enumerate((*LOCK_RETRY_DELAYS, None), start=1):
         # A statement that began before this attempt belongs to another session.
-        query = watch_sql(limits, psql(url, env, "select pg_catalog.clock_timestamp()::text;").strip()) if statements else None
+        since = psql(url, env, "select pg_catalog.clock_timestamp()::text;").strip() if statements else None
+        ambiguous: set[tuple[int, int]] = set()
         process, lines, reader = run_push(command, directory)
         gave_way = False
         while process.poll() is None:
             sleep(POLL_SECONDS)
-            if query is None or process.poll() is not None:
+            if since is None or process.poll() is not None:
                 continue
             try:
-                for row in json.loads(psql(url, env, query)):
+                for row in observe_lock_waits(url, env, limits, since, ambiguous):
                     gave_way = gave_way or row["cancelled"]
-                    did = "gave way" if row["cancelled"] else "::warning::another session runs the same statement, so nothing was cancelled"
+                    did = "gave way" if row["cancelled"] else "::warning::matching sessions made ownership unclear, so nothing was cancelled"
                     print(f"LOCK GUARD: {did} after {row['ms']} ms waiting for {row['table'] or 'a row'}.", flush=True)
             except (Refusal, ValueError) as problem:
                 print(f"::warning::LOCK GUARD: one look failed and will be repeated: {str(problem)[:300]}", flush=True)

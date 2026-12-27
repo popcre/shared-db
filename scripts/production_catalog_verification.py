@@ -7189,10 +7189,11 @@ for _schema, _rules in ROLE_CHECKS_ONCE_8160.items():
 _CRM_WRITE_8477 = {
     "ARRAY['administrator'::app.app_role, 'sales'::app.app_role]": "contact_ext",
     "ARRAY['administrator'::app.app_role, 'sales'::app.app_role, 'licensing'::app.app_role]": """
-        ai_model_config customer_ext department email_message factory_ext ignore_rule
-        ingested_domain licensor_approval_thread meeting_note note opportunity
-        opportunity_product task
+        customer_ext department email_message factory_ext ingested_domain
+        licensor_approval_thread meeting_note note opportunity opportunity_product task
     """,
+    # Final state after #8579.
+    "ARRAY['administrator'::app.app_role]": "ai_model_config ignore_rule",
 }
 CATALOG_CONTRACTS["crm_write_policies_8477_v1"] = " and ".join(
     "(select count(*) from pg_policies p where p.schemaname='crm' and p.policyname='crm_write'"
@@ -7203,6 +7204,21 @@ CATALOG_CONTRACTS["crm_write_policies_8477_v1"] = " and ".join(
         " AND ( SELECT app.has_any_role(" + _roles + ") AS has_any_role))"
     ).replace("'", "''") + "') = " + str(len(_names.split()))
     for _roles, _names in _CRM_WRITE_8477.items()
+)
+
+
+# Issue #8579: Data Admin and the admin settings are for administrators. The crm_write policies
+# hold their final role lists, deleting a department has its own rule, and both commands match.
+CATALOG_CONTRACTS["crm_data_admin_8579_v1"] = (
+    CATALOG_CONTRACTS["crm_write_policies_8477_v1"]
+    + " and exists (select 1 from pg_policies p where p.schemaname='crm' and p.tablename='department'"
+    " and p.policyname='crm_admin_delete' and p.cmd='DELETE' and p.permissive='RESTRICTIVE'"
+    " and p.roles=array['authenticated']::name[] and p.with_check is null"
+    " and p.qual='( SELECT app.has_any_role(ARRAY[''administrator''::app.app_role]) AS has_any_role)')"
+    " and exists (select 1 from pg_proc p where p.oid=to_regprocedure('api.crm_rename_division(text, text)')"
+    " and md5(p.prosrc)='27e7cd25f06ef88a5f6901dda7994840')"
+    " and exists (select 1 from pg_proc p where p.oid=to_regprocedure('api.crm_delete_department(uuid)')"
+    " and md5(p.prosrc)='d8630e530cb57acf4a166bb24f223082')"
 )
 
 

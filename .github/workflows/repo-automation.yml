@@ -430,7 +430,10 @@ jobs:
       - name: Prove ALL Supabase link files agree on production
         run: node tools/check-supabase-link-state.mjs --expect-ref="$PRODUCTION_PROJECT_REF"
 
+      # The pinned CLI reads through the database login, so each read needs the password (#8441).
       - name: Compare names (read-only)
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PRODUCTION }}
         run: node tools/check-coldlion-property-scrape-names.mjs --linked --summary "$GITHUB_STEP_SUMMARY"
       # #6194: the property sync never guesses a licensor; each skipped active MG06 value is an
       # unacknowledged warning in plm.taxonomy_sync_alert. Read it (one SELECT) and file ONE issue
@@ -438,6 +441,7 @@ jobs:
       - name: Deliver the skipped-licensor alert (one deduplicated issue)
         if: always()
         env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PRODUCTION }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

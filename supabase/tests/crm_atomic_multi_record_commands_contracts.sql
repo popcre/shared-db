@@ -128,11 +128,27 @@ begin
     end loop;
   end loop;
 
-  -- everything below runs as one person with the sales role and CRM access
-  delete from app.user_role where profile_id = v_profile;
+  -- renaming a division and deleting a department are for administrators (#8579)
   delete from app.app_access where profile_id = v_profile and app = 'crm';
   insert into app.app_access (profile_id, app) values (v_profile, 'crm');
-  insert into app.user_role (profile_id, role_id) select v_profile, id from app.role where slug = 'sales';
+  foreach v_ref in array array['licensing', 'sales'] loop
+    delete from app.user_role where profile_id = v_profile;
+    insert into app.user_role (profile_id, role_id) select v_profile, id from app.role where slug::text = v_ref;
+    foreach v_call in array array[
+      'select api.crm_rename_division(''8445 Old'', ''8445 New'')',
+      format('select api.crm_delete_department(%L)', v_foreign_dept)]
+    loop
+      v_state := null;
+      perform set_config('role', 'authenticated', true);
+      begin execute v_call; exception when others then v_state := sqlstate; end;
+      perform set_config('role', v_runner, true);
+      if v_state is distinct from '42501' then
+        raise exception 'for administrators: %, % gave %', v_ref, v_call, coalesce(v_state, 'SUCCESS');
+      end if;
+    end loop;
+  end loop;
+
+  -- the routing command below runs as one person with the sales role and CRM access
 
   -- refuses a foreign department, a missing one, and a missing message
   select string_agg(e::text, '|' order by e.id) into v_before from crm.email_message e where e.subject like '8445 %';
@@ -205,6 +221,11 @@ begin
   if v_result is distinct from '{"message": 1, "others": 0}'::jsonb then
     raise exception 'a blank sender must not sweep, got %', v_result;
   end if;
+
+  -- the two commands below run as an administrator
+  delete from app.user_role where profile_id = v_profile;
+  insert into app.user_role (profile_id, role_id) select v_profile, id from app.role where slug = 'administrator';
+  if not found then raise exception 'fixture requires the administrator role'; end if;
 
   -- refuses a blank or equal rename
   foreach v_call in array array[

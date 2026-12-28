@@ -174,18 +174,72 @@ class PostgresTests(unittest.TestCase):
         other.communicate()
 
     def test_the_same_statement_in_two_sessions_cancels_neither(self):
-        self.hold(5)
+        def session(name):
+            process = subprocess.Popen(
+                ["psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1"],
+                env={**os.environ, "PGAPPNAME": name},
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+
+            def cleanup():
+                if process.poll() is None:
+                    process.kill()
+                process.communicate(timeout=20)
+
+            self.addCleanup(cleanup)
+            return process
+
+        def send(process, sql):
+            process.stdin.write(sql + "\n")
+            process.stdin.flush()
+
+        def await_lock(name, granted, min_wait_ms=0):
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                if self.sql(
+                    "select count(*) from pg_locks l join pg_stat_activity a using (pid) "
+                    f"where a.application_name = '{name}' and l.relation = 'lock_test.busy'::regclass "
+                    f"and l.granted is {str(granted).lower()} "
+                    f"and coalesce(extract(epoch from clock_timestamp() - l.waitstart) * 1000, 0) >= {min_wait_ms}"
+                ) == "1":
+                    return
+                time.sleep(0.05)
+            self.fail(f"{name} did not reach the expected lock state")
+
         same = "alter table lock_test.busy add column if not exists extra int"
-        found = []
-        other = threading.Timer(1, lambda: found.append(subprocess.run(
-            ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-c", same], capture_output=True, text=True, timeout=30)))
-        other.start()
-        code, out = self.push(f"{same};", limit=2500)
-        other.join()
-        self.assertEqual(code, 0, out)
-        self.assertIn("nothing was cancelled", out)
-        self.assertNotIn("gave way", out)
-        self.assertEqual(found[0].returncode, 0, found[0].stderr)
+        holder = session("guard_test_holder")
+        push = session("guard_test_push")
+        reader = session("guard_test_reader")
+        other = session("guard_test_other")
+
+        hold = "begin; lock table lock_test.busy in access share mode;"
+        send(holder, hold)
+        await_lock("guard_test_holder", granted=True)
+        since = self.sql("select clock_timestamp()::text")
+        send(push, same + ";")
+        await_lock("guard_test_push", granted=False)
+        # This reader stands between the two changes. After the first change
+        # commits, the reader keeps the second change waiting across another poll.
+        send(reader, hold)
+        await_lock("guard_test_reader", granted=False)
+        send(other, same + ";")
+        await_lock("guard_test_other", granted=False, min_wait_ms=2501)
+
+        limits = {guard.fingerprint(same): 2500}
+        ambiguous = set()
+        first = guard.observe_lock_waits("x", os.environ.copy(), limits, since, ambiguous)
+        self.assertEqual([row["cancelled"] for row in first], [False, False])
+
+        send(holder, "rollback;")
+        await_lock("guard_test_reader", granted=True)
+        _, push_error = push.communicate(timeout=20)
+        self.assertEqual(push.returncode, 0, push_error)
+        second = guard.observe_lock_waits("x", os.environ.copy(), limits, since, ambiguous)
+
+        send(reader, "rollback;")
+        _, other_error = other.communicate(timeout=20)
+        self.assertEqual(other.returncode, 0, other_error)
+        self.assertEqual([row["cancelled"] for row in second], [False])
 
     def test_an_ordinary_failure_is_returned_at_once(self):
         code, out = self.push("select 1/0;")

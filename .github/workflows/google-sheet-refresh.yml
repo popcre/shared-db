@@ -7,14 +7,16 @@ name: Google Sheet Refresh
 # cells fall by more than 5%.
 #
 # The second start is a retry for a failed or late first one; on an unchanged
-# sheet it writes nothing. Both are clear of the hourly order intake (:07) and
+# sheet it writes nothing. GitHub starts this repository's schedules up to 7 hours
+# late (3:40 and 6:40 AM EST became one run at 10:13 AM on December 26), so they are
+# set the evening before. Both are clear of the hourly order intake (:07) and
 # the 05:20 UTC landing run. config/scheduled-workflows.json raises an issue when
 # no run finished for 26 hours or two in a row failed.
 #
 # This log is public: no step may print a cell, a name or an order number.
 on:
   schedule:
-    - cron: '40 8,11 * * *'  # 3:40 and 6:40 AM EST
+    - cron: '40 1,4 * * *'  # 8:40 and 11:40 PM EST
   workflow_dispatch:
     inputs:
       apply:

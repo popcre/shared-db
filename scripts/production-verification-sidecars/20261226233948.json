@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226233948",
+  "migration_sha256": "5c348e4f767fe4013b3e2e2fb034a424ca324cf3cd9c9ae19ba67ae7e2e4a978",
+  "checks": [
+    {
+      "id": "inert_oracle_reader_rules_removed_8171",
+      "kind": "catalog_contract",
+      "contract": "inert_oracle_reader_rules_removed_8171_v1",
+      "expected_count": 1
+    }
+  ]
+}

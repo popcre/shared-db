@@ -4,12 +4,13 @@
 begin;
 
 -- The 14 crm tables that carry a crm_write policy. writable = direct write grants for authenticated.
+-- Deleting a department is for administrators; adding and editing one follows writer_roles (#8579).
 create temp table crm_write_tables (table_name text primary key, writable boolean not null, writer_roles text[] not null);
 insert into crm_write_tables values
-  ('ai_model_config', true, array['administrator','sales','licensing']),
+  ('ai_model_config', true, array['administrator']),
   ('department', true, array['administrator','sales','licensing']),
   ('email_message', true, array['administrator','sales','licensing']),
-  ('ignore_rule', true, array['administrator','sales','licensing']),
+  ('ignore_rule', true, array['administrator']),
   ('licensor_approval_thread', true, array['administrator','sales','licensing']),
   ('meeting_note', true, array['administrator','sales','licensing']),
   ('note', true, array['administrator','sales','licensing']),
@@ -200,7 +201,8 @@ begin
             then format('update crm.%I set %I = %I where %I::text = %L', t.table_name, f.pk_col, f.pk_col, f.pk_col, f.pk_value)
             else format('delete from crm.%I where %I::text = %L', t.table_name, f.pk_col, f.pk_value) end;
           v_got := pg_temp.attempt(p.sub, v_sql, false);
-          v_want := case when v_can_write then 'ok:1' else 'ok:0' end;
+          v_want := case when v_can_write and (p.role_slug = 'administrator'
+              or (t.table_name, v_action) <> ('department', 'delete')) then 'ok:1' else 'ok:0' end;
         end if;
         insert into crm_write_results values (p.persona, t.table_name, v_action, v_got);
         if v_got is distinct from v_want then

@@ -7,6 +7,8 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 const SAFE_TABULAR = new Set([
   'docs/coldlion-field-decisions-20260819.csv',
+  // Index names, use counts and sizes only; #8161 reads it by this name.
+  'docs/verification/database-efficiency/20261224T200848Z/final-before-restart-indexes.csv',
   'docs/verification/popsg-property-reconciliation-20260726/normalization-fixtures-v1.csv',
 ])
 

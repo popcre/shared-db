@@ -546,36 +546,9 @@ jobs:
             echo "::error::$BOOT is missing. Without it this lane silently reverts to proving only the subset of the contract provable from the repository alone." >&2
             exit 1
           fi
-          # NOT --single-transaction: this file is a snapshot, and one object that a future
-          # migration starts creating itself must not discard the other 500. Failures are
-          # counted and reported below.
+          # Keep applying independent statements after an error. The advisory
+          # check below compares each error with the exact expected statements.
           psql --no-psqlrc -f "$BOOT" > "$RUNNER_TEMP/baseline.log" 2>&1 || true
-          BASE_ERR=$(grep -c '^psql:.*ERROR' "$RUNNER_TEMP/baseline.log" || true)
-          echo "Baseline applied with $BASE_ERR statement error(s)."
-          {
-            echo "## Captured pre-adoption baseline"
-            echo ""
-            echo "\`$BOOT\` -- schema only, no rows. Statement errors: **$BASE_ERR**."
-            echo ""
-            if [ "$BASE_ERR" -gt 0 ]; then
-              echo "TWO errors are EXPECTED and harmless: the baseline emits its functions twice"
-              echo "because pg_proc returns them in name order, not dependency order, and"
-              echo "claim_pdf_backfill_batch / count_pdf_backfill_remaining call"
-              echo "is_style_guide_source_pdf. They fail on the first pass and land on the second."
-              echo ""
-              echo "MORE than two usually means a migration has started creating an object the"
-              echo "baseline also creates. Delete it from the baseline rather than leaving both."
-              echo ""
-              echo "<details><summary>Baseline errors</summary>"
-              echo ""
-              echo '```'
-              grep '^psql:.*ERROR' "$RUNNER_TEMP/baseline.log" | head -50 || true
-              echo '```'
-              echo ""
-              echo "</details>"
-              echo ""
-            fi
-          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # PASS 2. Re-run ONLY the migrations that failed in pass 1, in filename order, now
       # that the objects they depend on exist. What still fails after this is the honest
@@ -722,6 +695,53 @@ jobs:
               echo ""
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove retired tables needed by pass 2
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && steps.copy.outputs.kind != 'B'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          psql --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction \
+            -f supabase/tests/fixtures/ci-post-replay-cleanup.sql
+
+      - name: Check for baseline overrides and unexpected baseline errors
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && steps.copy.outputs.kind != 'B'
+        continue-on-error: true
+        run: |
+          python scripts/check_ci_baseline_overrides.py \
+            --baseline supabase/ci-bootstrap/010_pre_adoption_baseline.sql \
+            --applied "$RUNNER_TEMP/applied-migrations.txt" \
+            --failed-pass1 "$RUNNER_TEMP/failed-migrations.txt" \
+            --cleanup supabase/tests/fixtures/ci-post-replay-cleanup.sql \
+            --log "$RUNNER_TEMP/baseline.log" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Capture finished CI database structure on main
+        id: catalog
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.copy.outputs.kind != 'B'
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          python scripts/sandbox_prod_drift_check.py --capture-ci "$RUNNER_TEMP/ci-contract-structure.json" >> "$GITHUB_OUTPUT"
+
+      - name: Store finished CI database structure
+        if: steps.catalog.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.catalog.outputs.artifact_name }}
+          path: ${{ runner.temp }}/ci-contract-structure.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Save the finished copy
         if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveA.outcome == 'success'

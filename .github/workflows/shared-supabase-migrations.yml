@@ -2454,6 +2454,7 @@ jobs:
     env:
       AUTOMATIC_PRODUCTION_PROMOTION_RESULT: ${{ needs.automatic-production-promotion.result }}
       PRODUCTION_APPLY_RESULT: ${{ needs.production-apply.result }}
+      RUN_RESULT: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || 'success' }}
     steps:
       - name: Emit the production-queue nudge (reaction to this run's outcome)
         continue-on-error: true
@@ -2469,6 +2470,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSIONS: ${{ inputs.production_allowlist }}
         run: gh api --method POST "repos/${GITHUB_REPOSITORY}/dispatches" -f event_type=production-applied -f "client_payload[versions]=$VERSIONS"
+      # #8189: the alarm for a change that did not reach production. Asked for
+      # whatever failed, also a job before the apply. Index maintenance is not a
+      # merged change and has its own receipts.
+      - name: Report how this production run ended
+        if: always() && inputs.target == 'production' && inputs.mode == 'apply' && !startsWith(inputs.migration_train_ref, 'refs/db-index-maintenance-operations/')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/${GITHUB_REPOSITORY}/dispatches" -f event_type=production-run-finished -f "client_payload[run_id]=$GITHUB_RUN_ID" -f "client_payload[conclusion]=$RUN_RESULT"
       # ISSUE #6340, second exit path: production-apply releases the promotion
       # merge freeze under always(), but that job is SKIPPED when a job it
       # needs fails -- and a skipped job runs no steps at all, so the freeze

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "source": "scripts/check_ci_baseline_overrides.py",
+  "sites": [
+    {
+      "site": "scripts/check_ci_baseline_overrides.py:65",
+      "semantic_key": "scripts/check_ci_baseline_overrides.py:7b7ccd55d10f4674f4d3e9444f574c181d7404a7c747542cb031045604e735a8:context-f112e9a7d54f351781995bc57fbb606beb217cd8ca7b6f9112969212b7b4c8f9",
+      "line_sha256": "7b7ccd55d10f4674f4d3e9444f574c181d7404a7c747542cb031045604e735a8",
+      "disposition": "excluded",
+      "reason": "A source statement failed routine signature parsing. This refuses to interpret that statement and never claims a live routine is absent."
+    },
+    {
+      "site": "scripts/check_ci_baseline_overrides.py:223",
+      "semantic_key": "scripts/check_ci_baseline_overrides.py:3df9ce4637533a7d436ff86acbe7a1fd181d075c05e1ff64a141c5483994d51f:context-c089afaf84801c9e6e834cac3443ad0344a7b3440cd11e4ac6ec7895cbad6672",
+      "line_sha256": "3df9ce4637533a7d436ff86acbe7a1fd181d075c05e1ff64a141c5483994d51f",
+      "disposition": "excluded",
+      "reason": "Subtracts the observed PostgreSQL errors from the two expected statement-and-message pairs in the disposable CI replay."
+    },
+    {
+      "site": "scripts/check_ci_baseline_overrides.py:225",
+      "semantic_key": "scripts/check_ci_baseline_overrides.py:165d27c1aa0a75afa6d51dd5ea9b6958b519b89598046daeafc11bfd01cc9bb1:context-798ab1b21c7bd822b61ef8adf7b66f6ade56ea7de8ce1a99d25e6c5d6dc319d4",
+      "line_sha256": "165d27c1aa0a75afa6d51dd5ea9b6958b519b89598046daeafc11bfd01cc9bb1",
+      "disposition": "excluded",
+      "reason": "Tests for differences in observed versus expected CI error records and emits an advisory, without inferring database state."
+    },
+    {
+      "site": "scripts/check_ci_baseline_overrides.py:227",
+      "semantic_key": "scripts/check_ci_baseline_overrides.py:afb193e6c59a779907fbb74bf31259d80f3b044d7f0beb12d084a0f0628251a6:context-7b4a1454e4dc3e9e840116b4fd2bf3368b050f611d949bc5b274584a81ff0eed",
+      "line_sha256": "afb193e6c59a779907fbb74bf31259d80f3b044d7f0beb12d084a0f0628251a6",
+      "disposition": "excluded",
+      "reason": "Reports specific expected errors absent from this run's log as advisory differences, rather than making a database or delivery claim."
+    }
+  ]
+}

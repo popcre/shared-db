@@ -174,7 +174,33 @@ test('another workflow watches the watcher, and the four-name listener is unchan
   assert.match(sync, /run-alarms\.mjs schedules repo-automation\.yml/)
   assert.match(text('repo-automation.yml'), /run-alarms\.mjs schedules\n/)
   assert.match(sync, /workflows: \[Tools Offline Tests, PR Guards, Shared Supabase Migrations, Merge Queue Gate\]/)
-  assert.match(sync, /startsWith\(github\.event\.workflow_run\.display_title, 'DB production apply '\)/)
+})
+
+test('every production run reports its own end, because GitHub announces no run its own token started', () => {
+  const lf = (name) => text(name).replace(/\r\n/g, '\n')
+  const notify = lf('shared-supabase-migrations.yml').split('\n  notify-production-queue:\n')[1]
+  const step = notify.split('- name: Report how this production run ended')[1].split('\n      - name:')[0]
+  const reports = (target, mode, ref = '') => Function('always', 'startsWith', 'inputs', `return ${step.match(/if: (.*)/)[1]}`)(() => true, (a, b) => a.startsWith(b), { target, mode, migration_train_ref: ref })
+  assert.equal(reports('production', 'apply'), true)
+  assert.equal(reports('preview', 'apply'), false)
+  assert.equal(reports('production', 'dry-run'), false)
+  assert.equal(reports('production', 'apply', 'refs/db-index-maintenance-operations/x'), false)
+  assert.match(step, /continue-on-error: true/)
+  assert.match(step, /event_type=production-run-finished .*run_id\]=\$GITHUB_RUN_ID" .*conclusion\]=\$RUN_RESULT"/)
+  // A job before the apply can fail and leave the apply skipped; that must not read as success.
+  const result = notify.match(/RUN_RESULT: \$\{\{ (.*) \}\}/)[1].replaceAll('needs.*.result', 'results')
+  const ended = (...results) => Function('contains', 'results', `return ${result}`)((list, item) => list.includes(item), results)
+  assert.equal(ended('success', 'failure', 'skipped'), 'failure')
+  assert.equal(ended('success', 'cancelled'), 'cancelled')
+  assert.equal(ended('success', 'skipped'), 'success')
+
+  const sync = lf('sync.yml')
+  assert.match(sync, /repository_dispatch:\n {4}types: \[production-run-finished\]/)
+  const alarm = sync.split('\n  production-apply-alarm:\n')[1].split(/\n  [a-z][\w-]*:\n/)[0]
+  assert.match(alarm, /if: github\.event_name == 'repository_dispatch'/)
+  assert.match(alarm, /actions: read/)
+  assert.doesNotMatch(alarm, /workflow_run\./)
+  assert.match(alarm, /run-alarms\.mjs production "\$title" "\$CONCLUSION" "\$RUN_ID"/)
 })
 
 test('the daily drift run reads both databases, each in its own group', () => {

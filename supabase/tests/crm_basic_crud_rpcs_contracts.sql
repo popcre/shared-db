@@ -328,6 +328,65 @@ begin
   exception when insufficient_privilege then null;
   end;
 
+  -- Issue #8624 (owner ruling 2026-12-28, Q14): sales_assistant with CRM access
+  -- may merge duplicate contacts, but may not archive contacts; licensing and
+  -- revoked sales_assistant cannot merge contacts.
+  perform set_config('role', 'postgres', true);
+  declare
+    v_sa_keep uuid;
+    v_sa_drop uuid;
+    v_sa_role uuid;
+    v_lic_role uuid;
+  begin
+    select id into strict v_sa_role from app.role where slug = 'sales_assistant';
+    select id into strict v_lic_role from app.role where slug = 'licensing';
+
+    insert into core.contact (full_name) values ('Issue 8624 Keep') returning id into v_sa_keep;
+    insert into core.contact (full_name, phone) values ('Issue 8624 Drop', '555-0288') returning id into v_sa_drop;
+
+    -- Licensing with CRM access cannot merge contacts.
+    delete from app.user_role where profile_id = v_view_profile;
+    insert into app.user_role (profile_id, role_id) values (v_view_profile, v_lic_role);
+    perform set_config('request.jwt.claim.sub', v_view_auth::text, true);
+    perform set_config('role', 'authenticated', true);
+    begin
+      perform api.crm_merge_contacts(v_sa_keep, v_sa_drop);
+      raise exception 'licensing merged contacts';
+    exception when insufficient_privilege then null;
+    end;
+
+    -- Sales Assistant without CRM access cannot merge contacts.
+    perform set_config('role', 'postgres', true);
+    delete from app.user_role where profile_id = v_view_profile;
+    insert into app.user_role (profile_id, role_id) values (v_view_profile, v_sa_role);
+    update app.app_access set revoked_at = now() where profile_id = v_view_profile and app = 'crm';
+    perform set_config('role', 'authenticated', true);
+    begin
+      perform api.crm_merge_contacts(v_sa_keep, v_sa_drop);
+      raise exception 'revoked sales_assistant merged contacts';
+    exception when insufficient_privilege then null;
+    end;
+
+    -- Sales Assistant with CRM access cannot archive a contact, but CAN merge contacts.
+    perform set_config('role', 'postgres', true);
+    update app.app_access set revoked_at = null where profile_id = v_view_profile and app = 'crm';
+    perform set_config('role', 'authenticated', true);
+    begin
+      perform api.crm_archive_contact(v_sa_keep);
+      raise exception 'sales_assistant archived a contact';
+    exception when insufficient_privilege then null;
+    end;
+
+    perform api.crm_merge_contacts(v_sa_keep, v_sa_drop);
+    perform set_config('role', 'postgres', true);
+    if not exists (select 1 from core.contact ct where ct.id = v_sa_keep and ct.phone = '555-0288') then
+      raise exception 'sales_assistant merge did not fill blank fields on kept contact';
+    end if;
+    if not exists (select 1 from crm.contact_ext xe where xe.contact_id = v_sa_drop and xe.archived_at is not null) then
+      raise exception 'sales_assistant merge did not archive dropped contact';
+    end if;
+  end;
+
   perform set_config('role', 'postgres', true);
 end;
 $$;

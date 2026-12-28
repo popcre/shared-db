@@ -402,9 +402,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CONCLUSION: ${{ github.event.client_payload.conclusion }}
           RUN_ID: ${{ github.event.client_payload.run_id }}
-        run: |
-          title="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .display_title)"
-          node scripts/run-alarms.mjs production "$title" "$CONCLUSION" "$RUN_ID"
+        run: node scripts/run-alarms.mjs production "$CONCLUSION" "$RUN_ID"
 
   # From ci-red-owner.yml (job `report`).
   ci-red-owner:

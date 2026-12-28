@@ -200,7 +200,22 @@ test('every production run reports its own end, because GitHub announces no run 
   assert.match(alarm, /if: github\.event_name == 'repository_dispatch'/)
   assert.match(alarm, /actions: read/)
   assert.doesNotMatch(alarm, /workflow_run\./)
-  assert.match(alarm, /run-alarms\.mjs production "\$title" "\$CONCLUSION" "\$RUN_ID"/)
+  assert.match(alarm, /run-alarms\.mjs production "\$CONCLUSION" "\$RUN_ID"/)
+})
+
+test('the alarm reads which change it was from the run itself', () => {
+  const calls = []
+  const gh = (args) => {
+    calls.push(args)
+    if (args[0] === 'run') return JSON.stringify({ displayTitle: apply('20261226200600', '8540') })
+    return args[1] === 'list' ? '[]' : ''
+  }
+  main(['production', 'failure', '5'], { ...quiet, gh })
+  assert.deepEqual(calls[1].slice(0, 3), ['run', 'view', '5'])
+  assert.equal(calls.at(-1)[1], 'create')
+  assert.match(calls.at(-1).at(-1), /20261226200600 from pull request 8540: failure/)
+  assert.throws(() => main(['production', 'failure', '../x'], { ...quiet, gh }), /usage/)
+  assert.throws(() => main(['production', '', '5'], { ...quiet, gh }), /usage/)
 })
 
 test('the daily drift run reads both databases, each in its own group', () => {

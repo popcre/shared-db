@@ -123,8 +123,27 @@ export function apply(change, gh) {
 
 const USAGE = 'usage: run-alarms.mjs schedules [workflow.yml ...] | production <title> <conclusion> <run id> | landed <run id> | mirror <run id>'
 
+function productionRun([title, reported, run], gh) {
+  if (!title || !reported || !/^\d+$/.test(run ?? '')) throw new Error(USAGE)
+  // The dispatch comes from the closing job, before GitHub finalizes the run.
+  for (let attempt = 0; attempt <= 24; attempt++) {
+    const result = JSON.parse(gh(['api', `repos/${REPOSITORY}/actions/runs/${run}`]))
+    if (String(result.id) !== run || result.path !== '.github/workflows/shared-supabase-migrations.yml' ||
+        result.head_branch !== 'main' || result.event !== 'workflow_dispatch' ||
+        result.display_title !== title || !title.startsWith('DB production apply ')) {
+      throw new Error(`Run ${run} is not the expected production apply on main`)
+    }
+    if (result.status === 'completed' && result.conclusion) {
+      return { title, conclusion: result.conclusion, run: result.id }
+    }
+    if (attempt < 24) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000)
+  }
+  throw new Error(`Run ${run} has no final result`)
+}
+
 export function main([mode, ...rest], { gh = (args) => runGitHubCommand(args), now = Date.now(), log = console.log, config } = {}) {
   if (!['schedules', 'production', 'landed', 'mirror'].includes(mode)) throw new Error(USAGE)
+  const production = mode === 'production' && productionRun(rest, gh)
   // A plain list, not a search: a search can answer from before the last alarm.
   const open = JSON.parse(gh(['issue', 'list', '--repo', REPOSITORY, '--state', 'open', '--limit', '2000', '--json', 'number,title,body,author']))
   // Anyone may open an issue with the same title; only our own is ours to change.
@@ -143,9 +162,7 @@ export function main([mode, ...rest], { gh = (args) => runGitHubCommand(args), n
     return 0
   }
   if (mode === 'production') {
-    const [title, conclusion, run] = rest
-    if (!title || !conclusion || !/^\d+$/.test(run ?? '')) throw new Error(USAGE)
-    log(`Production alarm: ${apply(planProduction({ title, conclusion, run: Number(run), issue: mine(PRODUCTION_TITLE) }), gh)}`)
+    log(`Production alarm: ${apply(planProduction({ ...production, issue: mine(PRODUCTION_TITLE) }), gh)}`)
     return 0
   }
   const { since, schedules } = config ?? JSON.parse(readFileSync(new URL('../config/scheduled-workflows.json', import.meta.url), 'utf8'))

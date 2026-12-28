@@ -3,13 +3,11 @@ name: review-fixer
 # Automatic fixer for `review-finding` issues (popcre/ai-devops
 # plan_skinny-review.md, stage G, #2075). The trusted fixer code comes from
 # popcre/ai-devops main; it fixes real findings on review-fix/<issue> or closes
-# the issue as not planned with evidenced invalid disposition. PR events run
-# lifecycle cleanup only; they never start another fixer model run (#2171).
-# Push and delete triggers were removed (step 1.5, popcre/ai-devops#2402).
+# the issue as not planned with evidenced invalid disposition. PR Guards'
+# stale-fixes job retires moved-source fixes on PR and merge-queue runs.
+# The two-hourly sweep handles merged sources and backstops that job (#3384).
 
 on:
-  pull_request_target:
-    types: [synchronize, closed]
   issues:
     types: [labeled, closed]
   schedule:
@@ -37,7 +35,7 @@ permissions:
 jobs:
   fix:
     if: github.event_name != 'issues' || github.event.label.name == 'review-finding'
-    uses: popcre/ai-devops/.github/workflows/review-fixer.yml@59fea7d5fcf556652c9511bc87360a0815c390c6 # main
+    uses: popcre/ai-devops/.github/workflows/review-fixer.yml@1809f006d4d0916796f62d9714f023f9f3ced90a # main
     with:
       issue: ${{ github.event.issue.number || inputs.issue }}
       runner_labels: '["self-hosted", "shared-db-linux"]'

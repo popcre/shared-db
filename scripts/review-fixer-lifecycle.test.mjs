@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { readFileSync } from 'node:fs'
 import { checkObjects, proposedObjects, retirementAudit } from './review-fixer-lifecycle.mjs'
 import { claimBody, assertLaneAvailable } from './lib/lanes/claims.mjs'
+import { jobBlocks, stepBlock } from './lib/workflow-jobs.mjs'
 
 const repo = 'popcre/shared-db'
 const objects = ['table core.fixture']
@@ -77,15 +78,41 @@ test('proposed SQL reuses dispatch object parser; hostile paths and symlinks fai
     } catch (error) { if (!['EPERM', 'ENOSYS'].includes(error.code)) throw error }
   } finally { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
-test('caller triggers mirror ai-devops step 1.5: push and delete are gone, PR cleanup stays', () => {
-  const text = readFileSync(new URL('../.github/workflows/review-fixer.yml', import.meta.url), 'utf8')
-  assert.doesNotMatch(text, /^  push:/m)
-  assert.doesNotMatch(text, /^  delete:/m)
-  assert.match(text, /pull_request_target:\n    types: \[synchronize, closed\]/)
-  assert.match(text, /issues:\n    types: \[labeled, closed\]/)
-  assert.match(text, /workflow_call:\n    inputs:/)
+test('review-fixer starts only for issues, the schedule and explicit invocation', () => {
+  const text = readFileSync(new URL('../.github/workflows/review-fixer.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const triggers = text.split('\non:\n')[1].split('\npermissions:')[0]
+  assert.deepEqual([...triggers.matchAll(/^  (\w+):/gm)].map(([, event]) => event).sort(), [
+    'issues', 'schedule', 'workflow_call', 'workflow_dispatch',
+  ])
+  assert.match(triggers, /issues:\n    types: \[labeled, closed\]/)
+  assert.match(triggers, /schedule:\n    - cron: '17 \*\/2 \* \* \*'/)
   assert.match(text, /uses: popcre\/ai-devops\/\.github\/workflows\/review-fixer\.yml@[0-9a-f]{40} # main/)
   assert.doesNotMatch(text, /ref:.*head|checkout.*head/)
+})
+
+test('PR Guards retires moved fixes using only trusted checkouts in an advisory job', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/pr-guards.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const jobs = jobBlocks(workflow)
+  const job = jobs.get('stale-fixes')
+  assert.ok(job)
+  assert.match(workflow, /^on:\n(?:  #.*\n)*  pull_request:\n  merge_group:$/m)
+  const condition = job.match(/^    if: >-\n((?: {6,}[^\n]+\n)+)/m)?.[1].trim().replace(/\s+/g, ' ')
+  assert.equal(condition, "github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')")
+  assert.match(job, /^    runs-on: ubuntu-24\.04\n    timeout-minutes: 5\n    continue-on-error: true$/m)
+  assert.match(job, /^    permissions:\n      contents: read\n      issues: write\n      pull-requests: write\n    steps:$/m)
+  assert.doesNotMatch(jobs.get('queue-sensitive-aggregate'), /^    needs:/m)
+  assert.deepEqual([...job.matchAll(/^      - name: (.+)$/gm)].map(([, name]) => name), [
+    'Check out the trusted fixer toolkit',
+    'Check out the trusted lifecycle adapter',
+    'Retire fixes whose source changed',
+  ])
+  assert.match(stepBlock(job, 'Check out the trusted fixer toolkit'), /uses: actions\/checkout@[a-f0-9]{40}[^\n]*\n        with:\n          repository: popcre\/ai-devops\n          ref: main\n          path: toolkit\n          persist-credentials: false/)
+  assert.match(stepBlock(job, 'Check out the trusted lifecycle adapter'), /uses: actions\/checkout@[a-f0-9]{40}[^\n]*\n        with:\n          ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n          path: caller-trusted\n          persist-credentials: false/)
+  const retire = stepBlock(job, 'Retire fixes whose source changed')
+  assert.match(retire, /^          GH_TOKEN: \$\{\{ github\.token \}\}$/m)
+  assert.match(retire, /^          AI_GH_SIGNATURE: Posted by PR Guards workflow run \$\{\{ github\.run_id \}\}$/m)
+  assert.match(retire, /^          REVIEW_FIXER_TRUSTED_ROOT: \$\{\{ github\.workspace \}\}\/caller-trusted$/m)
+  assert.match(retire, /^        run: python3 toolkit\/tools\/ci\/review-fixer-state\.py retire-moved$/m)
 })
 
 const legacyClaim = () => ({ number: 5652, body: '```db-claim\nversion: 20261105074314\nobjects:\n  - table dam.fixture\n```' })

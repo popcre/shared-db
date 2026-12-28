@@ -17,7 +17,7 @@ insert into crm_write_tables values
   ('opportunity', true, array['administrator','sales','licensing']),
   ('opportunity_product', true, array['administrator','sales','licensing']),
   ('task', true, array['administrator','sales','licensing']),
-  ('contact_ext', true, array['administrator','sales']),
+  ('contact_ext', true, array['administrator','sales','sales_assistant']),
   ('customer_ext', false, '{}'::text[]),
   ('factory_ext', false, '{}'::text[]),
   ('ingested_domain', false, '{}'::text[]);

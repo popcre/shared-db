@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Three alarms that open, update and close their own issues (#8189, #8190).
 //   schedules [workflow.yml ...]  a scheduled job that fails, or silently stops starting
-//   production <title> <conclusion> <run id>  the first failed production apply
+//   production <conclusion> <run id>  the first failed production apply
 //   landed <run id>  every merged change was found in production
 //   mirror <run id>  an application that did not get its copy of this repository
 // Neither starts, repeats or undoes a run.
@@ -121,7 +121,7 @@ export function apply(change, gh) {
   return change.action
 }
 
-const USAGE = 'usage: run-alarms.mjs schedules [workflow.yml ...] | production <title> <conclusion> <run id> | landed <run id> | mirror <run id>'
+const USAGE = 'usage: run-alarms.mjs schedules [workflow.yml ...] | production <conclusion> <run id> | landed <run id> | mirror <run id>'
 
 export function main([mode, ...rest], { gh = (args) => runGitHubCommand(args), now = Date.now(), log = console.log, config } = {}) {
   if (!['schedules', 'production', 'landed', 'mirror'].includes(mode)) throw new Error(USAGE)
@@ -143,8 +143,9 @@ export function main([mode, ...rest], { gh = (args) => runGitHubCommand(args), n
     return 0
   }
   if (mode === 'production') {
-    const [title, conclusion, run] = rest
-    if (!title || !conclusion || !/^\d+$/.test(run ?? '')) throw new Error(USAGE)
+    const [conclusion, run] = rest
+    if (!conclusion || !/^\d+$/.test(run ?? '')) throw new Error(USAGE)
+    const { displayTitle: title } = JSON.parse(gh(['run', 'view', run, '--repo', REPOSITORY, '--json', 'displayTitle']))
     log(`Production alarm: ${apply(planProduction({ title, conclusion, run: Number(run), issue: mine(PRODUCTION_TITLE) }), gh)}`)
     return 0
   }

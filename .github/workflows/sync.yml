@@ -29,6 +29,11 @@ on:
   workflow_run:
     workflows: [Tools Offline Tests, PR Guards, Shared Supabase Migrations, Merge Queue Gate]
     types: [completed]
+  # production-apply-alarm job. GitHub sends no workflow_run event for a run its
+  # own token started, which is how every automatic production apply starts, so
+  # the migrations workflow reports its own end instead (#8189).
+  repository_dispatch:
+    types: [production-run-finished]
   # migration-ledger-drift job (formerly migration-ledger-drift.yml, #7597):
   # daily read-only comparison of a database's applied ledger with main.
   schedule:
@@ -375,15 +380,13 @@ jobs:
         run: node scripts/run-alarms.mjs schedules repo-automation.yml
 
   # #8189: the first failed production apply is reported at once, whichever job
-  # of the run failed. It reads the finished run, so it uses up no attempt.
+  # of the run failed. It is a run of its own, so it uses up no attempt.
   production-apply-alarm:
-    if: >-
-      github.event.workflow_run.event == 'workflow_dispatch' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      startsWith(github.event.workflow_run.display_title, 'DB production apply ')
+    if: github.event_name == 'repository_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       issues: write
     concurrency:
@@ -397,10 +400,9 @@ jobs:
       - name: Record a failed production apply, or clear a delivered one
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
-          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-        run: node scripts/run-alarms.mjs production "$RUN_TITLE" "$CONCLUSION" "$RUN_ID"
+          CONCLUSION: ${{ github.event.client_payload.conclusion }}
+          RUN_ID: ${{ github.event.client_payload.run_id }}
+        run: node scripts/run-alarms.mjs production "$CONCLUSION" "$RUN_ID"
 
   # From ci-red-owner.yml (job `report`).
   ci-red-owner:

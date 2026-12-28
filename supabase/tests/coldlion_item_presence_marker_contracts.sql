@@ -5,7 +5,29 @@
 \set ON_ERROR_STOP on
 begin;
 
+-- Another company, before the migration: OLD missed the last two loads, CURRENT was in the newest.
+insert into coldlion.sync_run (id, endpoint, company_code, status, requested_by, started_at, finished_at, rows_fetched, request_params)
+select ('81580000-0000-0000-0000-0000000001' || n || k)::uuid, e, 'ZZCO8158', 'succeeded', 'coldlion-landing sync-masters', t, t, 2, '{"fullSnapshot":true}'
+  from (values (1, now() - interval '49 hours'), (2, now() - interval '25 hours'), (3, now() - interval '1 hour')) l(n, t)
+  cross join (values (1, '/items'), (2, '/itemDetails')) x(k, e);
+insert into coldlion.item_header (company_code, division_code, item_no, run_id, source_hash, fetched_at, first_seen_at, last_seen_at)
+values ('ZZCO8158', 'ZZ8158', 'OLD', '81580000-0000-0000-0000-000000000111', repeat('a', 64), now(), now() - interval '49 hours', now() - interval '49 hours'),
+       ('ZZCO8158', 'ZZ8158', 'CURRENT', '81580000-0000-0000-0000-000000000131', repeat('a', 64), now(), now() - interval '49 hours', now() - interval '1 hour');
+insert into coldlion.item_detail (company_code, division_code, item_no, item_pkey, run_id, source_hash, fetched_at, first_seen_at, last_seen_at)
+select company_code, division_code, item_no, 'SKU1', run_id, source_hash, fetched_at, first_seen_at, last_seen_at
+  from coldlion.item_header where company_code = 'ZZCO8158';
+
 \ir ../migrations/20261228184752_coldlion_item_presence_marker.sql
+
+-- The migration dates OLD from the first load without it and leaves CURRENT alone.
+do $test$
+begin
+  assert (select array_agg(absent_since order by item_no) from coldlion.item_header where company_code = 'ZZCO8158')
+         is not distinct from array[null, now() - interval '25 hours'], 'item_header was dated wrongly';
+  assert (select array_agg(absent_since order by item_no) from coldlion.item_detail where company_code = 'ZZCO8158')
+         is not distinct from array[null, now() - interval '25 hours'], 'item_detail was dated wrongly';
+end
+$test$;
 
 insert into ingest.sync_run (id, source_system, source_name, status, started_at, metadata) values
   ('81580000-0000-0000-0000-000000000001', 'coldlion', 'item_taxonomy_resolver', 'succeeded', now() - interval '6 hours', '{"absence_judged":true}'),
@@ -76,7 +98,14 @@ begin
   v := plm.retire_coldlion_absent_items(c_run, 10, true, true);
   assert (v ->> 'candidates')::int = 0, format('a returned item was retired: %s', v);
 
-  -- Applications read the views, never the helper.
+  -- Applications read the views, never the helper: a signed-in user can read all four.
+  set local role authenticated;
+  perform last_seen_at from plm.coldlion_item_header limit 1;
+  perform last_seen_at from plm.coldlion_item_detail limit 1;
+  perform last_seen_at from plm.coldlion_item_merch_group limit 1;
+  perform last_seen_at from plm.coldlion_prepack_detail limit 1;
+  assert (select last_seen_at from plm.coldlion_item_header where division_code = 'ZZ8158' and item_no = 'UNCHANGED') = c_load, 'signed-in user: present date';
+  reset role;
   assert not has_table_privilege('authenticated', 'coldlion.complete_load', 'select')
      and not has_table_privilege('anon', 'coldlion.complete_load', 'select'), 'complete_load is exposed';
 end

@@ -3488,6 +3488,11 @@ class LexerFalseAcceptDefects(unittest.TestCase):
             # 20261225120402 and its re-issue 20261225120502 drop the same tables).
             if version in production_migration_guard.RETIRED_VERSIONS:
                 continue
+            # A foreign-target migration (e.g. designflow-nonprod sandbox-only)
+            # never applies to production, so earlier production drops do not
+            # remove its target (#8597: 20261227190228 alters sandbox core.vendor).
+            if production_migration_guard.foreign_target_entry(version, "production") is not None:
+                continue
             raw = migrations[version].read_text(encoding="utf-8")
             restorations = validate_retired_object_restorations(version, raw, removed)
             for obj, reason in hard_references(raw):

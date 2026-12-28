@@ -3,16 +3,15 @@
 -- Tables absent on this target are skipped.
 
 -- CI loads the dflow_prod tables after the migrations, when its guards have
--- already skipped them. Replay the idempotent migration before checking.
+-- already skipped them. Replay the idempotent migrations before checking.
 \ir ../migrations/20261226163600_oracle_designflow_live_licensing_read.sql
+\ir ../migrations/20261226233948_drop_inert_oracle_reader_rules.sql
 
 do $contract$
 declare
   v_pair text[];
   v_rel text;
   v_got text;
-  v_total int;
-  v_matching int;
 begin
   foreach v_pair slice 1 in array array[
     array['licensingStatus', 'id,status,date,from,package,itemheader_id_fk'],
@@ -37,15 +36,10 @@ begin
        or has_any_column_privilege('oracle_directory_reader', v_rel, 'INSERT,UPDATE') then
       raise exception 'oracle_directory_reader can write %', v_rel;
     end if;
-    select count(*), count(*) filter (
-             where p.policyname = 'oracle_directory_reader_read' and p.cmd = 'SELECT'
-               and p.permissive = 'PERMISSIVE' and p.qual = 'true')
-      into v_total, v_matching
-      from pg_policies p
-     where p.schemaname = 'dflow_prod' and p.tablename = v_pair[1]
-       and 'oracle_directory_reader' = any(p.roles);
-    if v_total <> 1 or v_matching <> 1 then
-      raise exception 'expected exactly one SELECT policy for oracle_directory_reader on %', v_rel;
+    -- Row security is off here, so a rule would have no effect (#8171).
+    if exists (select 1 from pg_policies p
+                where p.schemaname = 'dflow_prod' and p.tablename = v_pair[1]) then
+      raise exception '% has row security off, so it must carry no policy', v_rel;
     end if;
   end loop;
 end

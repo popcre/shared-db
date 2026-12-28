@@ -410,40 +410,24 @@ jobs:
       - name: Unit tests (offline)
         run: node --test tools/property-name-match.test.mjs tools/check-coldlion-property-scrape-names.test.mjs tools/report-coldlion-property-skip-alert.test.mjs
 
-      - name: Install the verified Supabase CLI
-        run: python3 scripts/install_database_tools.py supabase
-
-      - name: Link the production project only, and prove it
+      # Both reads use the read-only query service: the database refuses a write (#8441).
+      - name: Compare names (read-only)
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PRODUCTION }}
-        run: |
-          set -euo pipefail
-          supabase login
-          supabase link --project-ref "$PRODUCTION_PROJECT_REF"
-          LINKED=$(cat supabase/.temp/project-ref)
-          if [ "$LINKED" != "$PRODUCTION_PROJECT_REF" ]; then
-            echo "::error::Refusing: linked project $LINKED is not production ${PRODUCTION_PROJECT_REF}." >&2
-            exit 1
-          fi
-
-      - name: Prove ALL Supabase link files agree on production
-        run: node tools/check-supabase-link-state.mjs --expect-ref="$PRODUCTION_PROJECT_REF"
-
-      - name: Compare names (read-only)
-        run: node tools/check-coldlion-property-scrape-names.mjs --linked --summary "$GITHUB_STEP_SUMMARY"
+        run: node tools/check-coldlion-property-scrape-names.mjs --summary "$GITHUB_STEP_SUMMARY"
       # #6194: the property sync never guesses a licensor; each skipped active MG06 value is an
       # unacknowledged warning in plm.taxonomy_sync_alert. Read it (one SELECT) and file ONE issue
       # per code set. Codes only: this repository is public.
       - name: Deliver the skipped-licensor alert (one deduplicated issue)
         if: always()
         env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set +e -uo pipefail
-          node tools/report-coldlion-property-skip-alert.mjs --linked --out skip-plan.json
+          node tools/report-coldlion-property-skip-alert.mjs --out skip-plan.json
           CODE=$?
           set -e
           if [ "$CODE" -eq 0 ]; then exit 0; fi

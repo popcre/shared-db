@@ -1,9 +1,10 @@
--- popcre/shared-db#8160: role checks in the core, pim and app access rules run once
+-- popcre/shared-db#8160: role checks in the core, pim, app and the CRM email read rule run once
 -- per query instead of once per row, and nobody's access changes.
 -- Tests: access matrix is identical before and after; no exposed policy calls a
 -- role helper unwrapped; role change takes effect on the next statement.
 -- (row-dependent helper calls are never wrapped: scripts/rls-request-constant-wrap.test.mjs)
--- Rule list generated from production on December 25, 2026, 8:15 AM EST.
+-- Core, PIM and app rules read from production on December 25, 2026, 8:15 AM EST.
+-- POP CRM #207: the single CRM email read rule was checked separately on December 27.
 -- THROWAWAY DATABASE ONLY: it sets constraints and triggers aside. Rolls back.
 begin;
 set local statement_timeout = '180s';
@@ -54,6 +55,7 @@ insert into rls8160_rules values
 ('pim', 'customer_ext', 'pm_write', '(app.has_role(''administrator''::app.app_role) OR app.has_any_role(ARRAY[''licensing''::app.app_role, ''designer''::app.app_role, ''sales''::app.app_role]))', '(app.has_role(''administrator''::app.app_role) OR app.has_any_role(ARRAY[''licensing''::app.app_role, ''designer''::app.app_role, ''sales''::app.app_role]))', '((select app.has_role(''administrator''::app.app_role)) OR (select app.has_any_role(ARRAY[''licensing''::app.app_role, ''designer''::app.app_role, ''sales''::app.app_role])))', '((select app.has_role(''administrator''::app.app_role)) OR (select app.has_any_role(ARRAY[''licensing''::app.app_role, ''designer''::app.app_role, ''sales''::app.app_role])))'),
 ('pim', 'factory_ext', 'pm_read', '(app.has_app_access(''pm''::app.app_name) OR app.has_role(''administrator''::app.app_role))', null, '((select app.has_app_access(''pm''::app.app_name)) OR (select app.has_role(''administrator''::app.app_role)))', null),
 ('pim', 'factory_ext', 'pm_write', '(app.has_role(''administrator''::app.app_role) OR app.has_any_role(ARRAY[''licensing''::app.app_role, ''designer''::app.app_role, ''sales''::app.app_role]))', '(app.has_role(''administrator''::app.app_role) OR app.has_any_role(ARRAY[''licensing''::app.app_role, ''designer''::app.app_role, ''sales''::app.app_role]))', '((select app.has_role(''administrator''::app.app_role)) OR (select app.has_any_role(ARRAY[''licensing''::app.app_role, ''designer''::app.app_role, ''sales''::app.app_role])))', '((select app.has_role(''administrator''::app.app_role)) OR (select app.has_any_role(ARRAY[''licensing''::app.app_role, ''designer''::app.app_role, ''sales''::app.app_role])))'),
+('crm', 'email_message', 'crm_read', '(app.has_app_access(''crm''::app.app_name) OR app.has_role(''administrator''::app.app_role))', null, '((select app.has_app_access(''crm''::app.app_name)) OR (select app.has_role(''administrator''::app.app_role)))', null),
 ('app', 'app_access', 'admin_only', 'app.has_role(''administrator''::app.app_role)', 'app.has_role(''administrator''::app.app_role)', '(select app.has_role(''administrator''::app.app_role))', '(select app.has_role(''administrator''::app.app_role))'),
 ('app', 'notification', 'notification_insert_own', null, '((profile_id = app.current_profile_id()) OR app.has_role(''administrator''::app.app_role))', null, '((profile_id = (select app.current_profile_id())) OR (select app.has_role(''administrator''::app.app_role)))'),
 ('app', 'notification', 'notification_select_own', '((profile_id = app.current_profile_id()) OR app.has_role(''administrator''::app.app_role))', null, '((profile_id = (select app.current_profile_id())) OR (select app.has_role(''administrator''::app.app_role)))', null),
@@ -81,8 +83,8 @@ from rls8160_tables t join pg_policy p on p.polrelid = t.oid;
 
 do $$
 begin
-  if (select count(*) from rls8160_rules) <> 47 or (select count(*) from rls8160_tables) <> 36 then
-    raise exception '8160: expected 47 rules on 36 tables, found % on %',
+  if (select count(*) from rls8160_rules) <> 48 or (select count(*) from rls8160_tables) <> 37 then
+    raise exception '8160: expected 48 rules on 37 tables, found % on %',
       (select count(*) from rls8160_rules), (select count(*) from rls8160_tables);
   end if;
   if exists (select 1 from rls8160_rules r where not exists (select 1 from rls8160_live l
@@ -311,6 +313,15 @@ begin
       and t.owner_column is null and m.ref <> 'app.profile' and m.action in ('read', 'update', 'delete') and m.outcome not in ('42501', '0 rows')) then
     raise exception '8160: a person without a role reached a row';
   end if;
+  -- The live timeout was reproduced by a signed-in CRM user with the CRM
+  -- app grant and no staff role. Other app grants must not authorize email.
+  if not exists (select 1 from rls8160_matrix where variant = 'after'
+      and grants = 'live grants' and persona = 'app user crm' and ref = 'crm.email_message'
+      and action = 'read' and outcome ~ '^[1-9][0-9]* rows$')
+     or exists (select 1 from rls8160_matrix where persona = 'app user pm'
+      and ref = 'crm.email_message' and action = 'read' and outcome not in ('42501', '0 rows')) then
+    raise exception '8160: the CRM email read controls did not match their app grants';
+  end if;
   select count(*) into v_n from rls8160_matrix where variant = 'after';
   raise notice '8160: access matrix identical before and after: % cells', v_n;
 end $$;
@@ -320,12 +331,14 @@ do $$
 declare v_bad text;
 begin
   select string_agg(format('%s.%s/%s', schemaname, tablename, policyname), ', ') into v_bad
-  from pg_policies p join rls8160_released r on r.schema_name = p.schemaname::text
+  from pg_policies p
   -- Put the installed text back into view: compare what was live before this test touched it.
   left join rls8160_live l on (l.schema_name, l.table_name, l.policy_name) = (p.schemaname::text, p.tablename::text, p.policyname::text)
   -- core shared_read rules are #6995's and are wrapped in production. The from-empty
   -- replay in CI puts their older text back; core_shared_read_initplan_contracts.sql reports that.
-  where not (p.schemaname = 'core' and p.policyname = 'shared_read')
+  where (exists (select 1 from rls8160_released r where r.schema_name = p.schemaname::text)
+      or (p.schemaname, p.tablename, p.policyname) = ('crm', 'email_message', 'crm_read'))
+    and not (p.schemaname = 'core' and p.policyname = 'shared_read')
     and pg_temp.outside_subselect(case when l.policy_name is null then coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')
       else coalesce(l.using_text, '') || ' ' || coalesce(l.check_text, '') end)
     ~ '\mapp\.(has_role|has_any_role|has_app_access|has_explicit_app_access|current_profile_id)\(';
@@ -337,7 +350,9 @@ begin
   join rls8160_old_text o on o.ref = format('%I.%I', l.schema_name, l.table_name) and o.policy_name = l.policy_name
   join rls8160_new_text n on n.ref = o.ref and n.policy_name = o.policy_name
   where (l.using_text, l.check_text) is distinct from (n.u, n.c)
-    and (l.schema_name in (select schema_name from rls8160_released) or (l.using_text, l.check_text) is distinct from (o.u, o.c));
+    and (l.schema_name in (select schema_name from rls8160_released)
+      or (l.schema_name, l.table_name, l.policy_name) = ('crm', 'email_message', 'crm_read')
+      or (l.using_text, l.check_text) is distinct from (o.u, o.c));
   if v_bad is not null then raise exception '8160: installed rule text differs from the reviewed text: %', v_bad; end if;
 end $$;
 

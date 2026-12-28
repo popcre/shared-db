@@ -7184,15 +7184,27 @@ for _schema, _rules in ROLE_CHECKS_ONCE_8160.items():
     )
 
 
+# POP CRM #207 (shared-db #8160): only the email read rule is part of this batch.
+CATALOG_CONTRACTS["crm_email_read_checks_once_v1"] = (
+    "exists (select 1 from pg_policies p"
+    " where p.schemaname='crm' and p.tablename='email_message' and p.policyname='crm_read'"
+    " and p.cmd='SELECT' and p.permissive='PERMISSIVE' and p.roles=array['authenticated']::name[]"
+    " and p.with_check is null"
+    " and p.qual='(( SELECT app.has_app_access(''crm''::app.app_name) AS has_app_access)"
+    " OR ( SELECT app.has_role(''administrator''::app.app_role) AS has_role))')"
+)
+
+
 # Issue #8477: the crm_write policy on each listed table holds the CRM access check and
 # that table's role list, both once per query, in USING and WITH CHECK alike.
 _CRM_WRITE_8477 = {
     "ARRAY['administrator'::app.app_role, 'sales'::app.app_role]": "contact_ext",
     "ARRAY['administrator'::app.app_role, 'sales'::app.app_role, 'licensing'::app.app_role]": """
-        ai_model_config customer_ext department email_message factory_ext ignore_rule
-        ingested_domain licensor_approval_thread meeting_note note opportunity
-        opportunity_product task
+        customer_ext department email_message factory_ext ingested_domain
+        licensor_approval_thread meeting_note note opportunity opportunity_product task
     """,
+    # Final state after #8579.
+    "ARRAY['administrator'::app.app_role]": "ai_model_config ignore_rule",
 }
 CATALOG_CONTRACTS["crm_write_policies_8477_v1"] = " and ".join(
     "(select count(*) from pg_policies p where p.schemaname='crm' and p.policyname='crm_write'"
@@ -7203,6 +7215,53 @@ CATALOG_CONTRACTS["crm_write_policies_8477_v1"] = " and ".join(
         " AND ( SELECT app.has_any_role(" + _roles + ") AS has_any_role))"
     ).replace("'", "''") + "') = " + str(len(_names.split()))
     for _roles, _names in _CRM_WRITE_8477.items()
+)
+
+
+# Issue #8579: Data Admin and the admin settings are for administrators. The crm_write policies
+# hold their final role lists, deleting a department has its own rule, and both commands match.
+CATALOG_CONTRACTS["crm_data_admin_8579_v1"] = (
+    CATALOG_CONTRACTS["crm_write_policies_8477_v1"]
+    + " and exists (select 1 from pg_policies p where p.schemaname='crm' and p.tablename='department'"
+    " and p.policyname='crm_admin_delete' and p.cmd='DELETE' and p.permissive='RESTRICTIVE'"
+    " and p.roles=array['authenticated']::name[] and p.with_check is null"
+    " and p.qual='( SELECT app.has_any_role(ARRAY[''administrator''::app.app_role]) AS has_any_role)')"
+    " and exists (select 1 from pg_proc p where p.oid=to_regprocedure('api.crm_rename_division(text, text)')"
+    " and md5(p.prosrc)='27e7cd25f06ef88a5f6901dda7994840')"
+    " and exists (select 1 from pg_proc p where p.oid=to_regprocedure('api.crm_delete_department(uuid)')"
+    " and md5(p.prosrc)='d8630e530cb57acf4a166bb24f223082')"
+)
+
+
+# Issue #8171: row security is off on these tables, so the Oracle reader's rule had no
+# effect and is gone. Its read permissions, the only thing that ever gave it access, stay.
+_ORACLE_READS_8171 = {
+    'dflow_prod."ProdOrderDetail"': "itemNo prodOrderNo",
+    'dflow_prod."ProdOrderHeader"': "prodOrderNo vendorCode",
+    'dflow_prod."RFQItem"': "",
+    'dflow_prod."RFQVendor"': "",
+    'dflow_prod."itemHeader"': """
+        item_id_pk item_num_id created_time_date ref_num lic_licensorcode item_descr_name
+        udf_merchgroup01_id udf_merchgroup02_id lic_vendor_sent_date
+    """,
+    'dflow_prod."licensingFeedbackReply"': "id licensing_status_id_fk",
+    'dflow_prod."licensingMilestone"': "id itemheader_id_fk stage milestone_date",
+    'dflow_prod."licensingStatus"': "id status date from package itemheader_id_fk",
+    'dflow_prod."merchGroup"': "mg_id mg_desc mgCategory",
+    "dflow_prod.prod_order_milestone_schedule": "",
+    'plm."RFQItem"': "",
+    'plm."RFQVendor"': "",
+}
+CATALOG_CONTRACTS["inert_oracle_reader_rules_removed_8171_v1"] = " and ".join(
+    ["(select count(*) from pg_class c where c.relkind='r' and not c.relrowsecurity"
+     " and not exists (select 1 from pg_policy p where p.polrelid=c.oid)"
+     " and c.oid in (" + ",".join("to_regclass('%s')" % name for name in _ORACLE_READS_8171)
+     + ")) = " + str(len(_ORACLE_READS_8171))]
+    + ["has_%s_privilege('oracle_directory_reader', to_regclass('%s'), %s'SELECT')"
+       % ("column" if column else "table", name, "'%s', " % column if column else "")
+       for name, columns in _ORACLE_READS_8171.items() for column in (columns.split() or [""])]
+    + ["not has_any_column_privilege('oracle_directory_reader', to_regclass('%s'), 'INSERT,UPDATE')" % name
+       for name in _ORACLE_READS_8171]
 )
 
 

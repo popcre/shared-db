@@ -738,6 +738,7 @@ RETIRED_VERSION_REASONS = {
     "20261225090902": "PR #7006 (S2 drop of PopDAM production-order copy tables): its first derived-from bases were sandbox catch-ups no ledger outside sandbox holds, so the preview preflight refused three times (run 45283352676) and the change was parked. Never applied. Superseded by 20261225091103 with identical executable SQL. Never apply this version.",
     "20261225152505": "PR #7273 (#7272 Core Product Type -> HTS link, production half): parked; the automatic trigger included sandbox half 20261225152504 in its preview allowlist (run 46359692892, foreign-target block). Never applied to preview or production. Superseded by 20261225152708 with the same executable SQL. Never apply this version.",
     "20261225152606": "PR #7280 (#7272 backend grants): parked; preview refused it because 20261225152505 was never applied (run 46363360392). Never applied anywhere. Superseded by 20261225152708, which carries the same grants. Never apply this version.",
+    "20261227190228": "PR #8610 (#8597 sandbox core.vendor.sessions_valid_from): sandbox dry-run 52155193119 refused statement 3 as mixed-schema because the dflow_prod guard message literally contained 'core.vendor'. Never applied anywhere. Superseded by 20261227192340 with identical DDL. Never apply this version.",
 }
 RETIRED_VERSIONS = frozenset(RETIRED_VERSION_REASONS)
 HELD_VERSIONS = frozenset({"20260802170000", "20260802171000"})
@@ -784,6 +785,18 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261227192340": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8597",
+        "note": "Sandbox follow-up reissue for DesignFlow session revocation cutoff (popcre/designflow-backend#1198): supersedes unapplied retired 20261227190228; adds nullable sessions_valid_from timestamptz to core.vendor on the DesignFlow non-production project (where MULTI_SCHEMA=true maps vendor to core.vendor). Its own self-check refuses to run where dflow_prod exists; production already has dflow_prod.vendor.sessions_valid_from via 20261227175355 (#8603) and retired core.vendor in 20261226200900.",
+    },
+    "20261227172635": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8597",
+        "note": "Sandbox half of DesignFlow session revocation cutoff (popcre/designflow-backend#1198): adds nullable sessions_valid_from timestamptz to dflow.users and dflow.vendor on the DesignFlow non-production project. Its own self-check refuses to run where dflow_prod exists; the paired production half promotes normally through shared preview and production. This is target scope, not retirement.",
+    },
     "20261226200401": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

@@ -10,6 +10,7 @@ declare
   v_run2 uuid;
   v_run3 uuid;
   v_empty uuid;
+  v_clock uuid := gen_random_uuid();
   v_r jsonb;
   v_item uuid;
   v_hdr_twin int;
@@ -179,6 +180,25 @@ begin
     v_r := plm.sync_core_merch_group_from_coldlion(false);
     if v_r->>'would_retire' is distinct from '3' then
       raise exception 'D2: an absent SKU still protected its value: %', v_r;
+    end if;
+    -- D3 (#8158 step 4): an unchanged SKU keeps its old date; the newest complete load is what
+    -- shows it is still there, unless it is marked absent or loads stopped 3 days ago.
+    insert into coldlion.sync_run (id, endpoint, company_code, status, requested_by, started_at, finished_at, rows_fetched, request_params)
+    values (v_clock, '/itemDetails', 'EDGEHOME', 'succeeded', 'coldlion-landing sync-masters', now() - interval '1 hour', now() - interval '1 hour', 10, '{"fullSnapshot":true}');
+    v_r := plm.sync_core_merch_group_from_coldlion(false);
+    if v_r->>'would_retire' is distinct from '2' then
+      raise exception 'D3: an unchanged SKU lost its protection: %', v_r;
+    end if;
+    update coldlion.item_detail set absent_since = now() - interval '1 hour' where item_no = p || 'IT1';
+    v_r := plm.sync_core_merch_group_from_coldlion(false);
+    if v_r->>'would_retire' is distinct from '3' then
+      raise exception 'D3: a SKU marked absent still protected its value: %', v_r;
+    end if;
+    update coldlion.item_detail set absent_since = null where item_no = p || 'IT1';
+    update coldlion.sync_run set started_at = now() - interval '73 hours', finished_at = now() - interval '73 hours' where id = v_clock;
+    v_r := plm.sync_core_merch_group_from_coldlion(false);
+    if v_r->>'would_retire' is distinct from '3' then
+      raise exception 'D3: a stopped loader still counted as seeing the SKU: %', v_r;
     end if;
     raise exception 'D2_UNDO';
   exception when others then

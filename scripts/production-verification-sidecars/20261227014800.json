@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261227014800",
+  "migration_sha256": "fec85857caf1c74fb8c02fc9ab02ee2830642833afd78faeb4e465d6f1032d44",
+  "checks": [
+    {
+      "id": "crm_customer_logos_insert_policy",
+      "kind": "exact_row_count",
+      "relation": "pg_catalog.pg_policies",
+      "filters": [
+        {
+          "column": "schemaname",
+          "type": "text",
+          "equals": "storage"
+        },
+        {
+          "column": "tablename",
+          "type": "text",
+          "equals": "objects"
+        },
+        {
+          "column": "policyname",
+          "type": "text",
+          "equals": "crm_customer_logos_insert"
+        },
+        {
+          "column": "cmd",
+          "type": "text",
+          "equals": "INSERT"
+        },
+        {
+          "column": "with_check",
+          "type": "text",
+          "equals": "((bucket_id = 'crm-customer-logos'::text) AND ( SELECT app.has_app_access('crm'::app.app_name) AS has_app_access) AND ( SELECT app.has_any_role(ARRAY['administrator'::app.app_role, 'sales'::app.app_role, 'sales_assistant'::app.app_role]) AS has_any_role))"
+        }
+      ],
+      "expected_count": 1
+    },
+    {
+      "id": "crm_customer_logos_update_policy",
+      "kind": "exact_row_count",
+      "relation": "pg_catalog.pg_policies",
+      "filters": [
+        {
+          "column": "schemaname",
+          "type": "text",
+          "equals": "storage"
+        },
+        {
+          "column": "tablename",
+          "type": "text",
+          "equals": "objects"
+        },
+        {
+          "column": "policyname",
+          "type": "text",
+          "equals": "crm_customer_logos_update"
+        },
+        {
+          "column": "cmd",
+          "type": "text",
+          "equals": "UPDATE"
+        },
+        {
+          "column": "qual",
+          "type": "text",
+          "equals": "((bucket_id = 'crm-customer-logos'::text) AND ( SELECT app.has_app_access('crm'::app.app_name) AS has_app_access) AND ( SELECT app.has_any_role(ARRAY['administrator'::app.app_role, 'sales'::app.app_role, 'sales_assistant'::app.app_role]) AS has_any_role))"
+        },
+        {
+          "column": "with_check",
+          "type": "text",
+          "equals": "((bucket_id = 'crm-customer-logos'::text) AND ( SELECT app.has_app_access('crm'::app.app_name) AS has_app_access) AND ( SELECT app.has_any_role(ARRAY['administrator'::app.app_role, 'sales'::app.app_role, 'sales_assistant'::app.app_role]) AS has_any_role))"
+        }
+      ],
+      "expected_count": 1
+    },
+    {
+      "id": "crm_customer_logos_delete_policy",
+      "kind": "exact_row_count",
+      "relation": "pg_catalog.pg_policies",
+      "filters": [
+        {
+          "column": "schemaname",
+          "type": "text",
+          "equals": "storage"
+        },
+        {
+          "column": "tablename",
+          "type": "text",
+          "equals": "objects"
+        },
+        {
+          "column": "policyname",
+          "type": "text",
+          "equals": "crm_customer_logos_delete"
+        },
+        {
+          "column": "cmd",
+          "type": "text",
+          "equals": "DELETE"
+        },
+        {
+          "column": "qual",
+          "type": "text",
+          "equals": "((bucket_id = 'crm-customer-logos'::text) AND ( SELECT app.has_app_access('crm'::app.app_name) AS has_app_access) AND ( SELECT app.has_any_role(ARRAY['administrator'::app.app_role, 'sales'::app.app_role, 'sales_assistant'::app.app_role]) AS has_any_role))"
+        }
+      ],
+      "expected_count": 1
+    }
+  ]
+}

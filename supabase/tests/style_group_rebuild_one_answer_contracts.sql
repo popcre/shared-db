@@ -35,6 +35,7 @@ DECLARE
   cutoff timestamptz;
   old_clock timestamptz;
   cap uuid;
+  retired_item uuid;
 BEGIN
   IF EXISTS (SELECT 1 FROM public.assets WHERE NOT is_deleted AND id > base_cursor) THEN
     RAISE EXCEPTION 'SETUP: existing rows overlap one-answer fixture UUID range';
@@ -179,6 +180,44 @@ BEGIN
   IF pg_temp.walk(base_cursor, 1, NULL) <> 0 THEN
     RAISE EXCEPTION 'CONTRACT: the ColdLion answer changes from batch to batch';
   END IF;
+
+  -- The retired copy points to a different Property and division. Only the current
+  -- copy can decide, even when a file and the group still agree with the retired copy.
+  INSERT INTO plm.item (item_number, style_number, description, licensor_id, property_id, source_system, source_id, raw)
+  VALUES (v_item, v_item, 'contract retired item', lic, prop_other, 'coldlion', 'ZZCO|EP001|' || v_item,
+          jsonb_build_object('companyCode', 'ZZCO', 'divisionCode', 'EP001', 'itemNo', v_item, 'merchGroup05', 'ZZ8411L'))
+  RETURNING id INTO retired_item;
+  IF (SELECT count(*) FROM api.plm_item_list WHERE style_number = v_item AND is_current) <> 1
+     OR (SELECT count(*) FROM api.plm_item_list WHERE style_number = v_item AND NOT is_current) <> 1 THEN
+    RAISE EXCEPTION 'SETUP: expected one current and one non-current item';
+  END IF;
+  UPDATE public.assets SET division_code = CASE WHEN id = f1 THEN 'ZZ001' ELSE 'EP001' END
+  WHERE id IN (f1, f2, f3);
+  UPDATE public.style_groups SET division_code = 'EP001', property_id = prop_other WHERE id = ig;
+  writes := pg_temp.walk(base_cursor, 1, NULL);
+  IF writes <> 1 OR NOT EXISTS (
+    SELECT 1 FROM public.style_groups WHERE id = ig AND division_code = 'ZZ001' AND property_id = prop_right
+  ) THEN
+    RAISE EXCEPTION 'CONTRACT: the retired copy prevented the current item from deciding';
+  END IF;
+  IF pg_temp.walk(base_cursor, 1, NULL) <> 0 THEN
+    RAISE EXCEPTION 'CONTRACT: the next rebuild must write zero rows';
+  END IF;
+
+  -- With only the retired copy eligible for lookup, the agreeing group and its files
+  -- keep their existing values. Re-enable the current copy for subsequent cases.
+  UPDATE plm.item SET status = 'inactive' WHERE item_number = v_item AND id <> retired_item;
+  DELETE FROM plm.item WHERE id = retired_item;
+  IF (SELECT count(*) FROM api.plm_item_list WHERE style_number = v_item AND NOT is_current) <> 1 THEN
+    RAISE EXCEPTION 'SETUP: expected a non-current item only';
+  END IF;
+  UPDATE public.style_groups SET division_code = 'EP001', property_id = prop_other WHERE id = ig;
+  SELECT to_jsonb(s) INTO answer FROM public.style_groups s WHERE id = ig;
+  writes := pg_temp.walk(base_cursor, 1, NULL);
+  IF writes <> 0 OR (SELECT to_jsonb(s) FROM public.style_groups s WHERE id = ig) IS DISTINCT FROM answer THEN
+    RAISE EXCEPTION 'CONTRACT: a non-current-only item changed the group';
+  END IF;
+  UPDATE plm.item SET status = 'active' WHERE item_number = v_item;
 
   -- The licensor's submission outranks ColdLion: when the latest ones all name another
   -- Property that has a code, ColdLion does not decide and the last file does.

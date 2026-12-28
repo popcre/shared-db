@@ -8,6 +8,10 @@ declare
   g uuid;
   g_auto uuid;
   g_other uuid;
+  g_empty uuid;
+  g_stale uuid;
+  old_stamp timestamptz := '2000-01-01 00:00:00+00';
+  writes int;
   best uuid;
   chosen uuid;
   spare uuid;
@@ -18,6 +22,25 @@ begin
   insert into public.style_groups (sku, folder_path) values ('ZZ2293G', '/zz2293/g') returning id into g;
   insert into public.style_groups (sku, folder_path) values ('ZZ2293A', '/zz2293/a') returning id into g_auto;
   insert into public.style_groups (sku, folder_path) values ('ZZ2293O', '/zz2293/o') returning id into g_other;
+
+  -- Empty covers compare null-safely. A stale cached thumbnail is a real change
+  -- even when both the stored and computed primary asset are null.
+  insert into public.style_groups (sku, folder_path, updated_at)
+    values ('ZZ8411EMPTY', '/contract/empty', old_stamp) returning id into g_empty;
+  insert into public.style_groups (sku, folder_path, updated_at, primary_thumbnail_url)
+    values ('ZZ8411STALE', '/contract/stale', old_stamp, 'https://example.invalid/stale.png') returning id into g_stale;
+  writes := public.refresh_style_group_primaries(array[g_empty, g_stale]);
+  if writes <> 1
+     or (select updated_at from public.style_groups where id = g_empty) is distinct from old_stamp
+     or not exists (
+       select 1 from public.style_groups
+       where id = g_stale and primary_thumbnail_url is null and updated_at > old_stamp
+     ) then
+    raise exception 'the cover refresh must save exactly the changed row and preserve the unchanged timestamp';
+  end if;
+  if public.refresh_style_group_primaries(array[g_empty, g_stale]) <> 0 then
+    raise exception 'a consecutive cover refresh must write zero rows';
+  end if;
 
   insert into public.assets (filename, relative_path, file_type, quick_hash, modified_at, thumbnail_url, style_group_id)
     values ('ZZ2293 3-4 front.psd', 'zz2293/g/best.psd', 'psd', 'zz2293b', now(), 'https://example.invalid/best.png', g)

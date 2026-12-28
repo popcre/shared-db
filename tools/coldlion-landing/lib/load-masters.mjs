@@ -8,6 +8,31 @@ function stageSql(name, spec, rows) {
   return [create, stageInsertSql(name, columns, rows)].filter(Boolean).join("\n");
 }
 
+// #8158: these two tables write a row only when it changed or came back. Presence is
+// absent_since plus coldlion.complete_load (migration 20261228184752). Add no other table here
+// without giving its readers the same: vendor and merch_group_detail have rules that switch off
+// whatever last_seen_at says is 3 days old.
+const COMPLETE_LOAD_COLUMN = { item_header: "items_at", item_detail: "item_details_at" };
+
+// Marks the rows this complete snapshot did not carry. An empty snapshot marks nothing, nor does
+// it touch a row the item sweep added while this one was being read, or a row ColdLion did send
+// but the loader withheld. last_seen_at becomes the load before this one, the last that had it.
+function markAbsentSql(load) {
+  const { table, spec, run, withheld = [] } = load;
+  const column = COMPLETE_LOAD_COLUMN[table];
+  if (!column || run.requestParams?.fullSnapshot !== true) return "";
+  const kept = withheld.length ? `
+   and not exists (select 1 from jsonb_to_recordset(${sqlText(JSON.stringify(withheld))}::jsonb) as w("divisionCode" text, "itemNo" text, "itemPkey" text)
+                    where btrim(w."divisionCode")=t.division_code and btrim(w."itemNo")=t.item_no${spec.key.includes("item_pkey") ? ` and btrim(w."itemPkey")=t.item_pkey` : ""})` : "";
+  return `update coldlion.${table} t
+   set absent_since = ${sqlTimestamp(run.finishedAt)},
+       last_seen_at = greatest(t.last_seen_at, (select c.${column} from coldlion.complete_load c where c.company_code=${sqlText(run.companyCode)}))
+ where t.company_code=${sqlText(run.companyCode)} and t.absent_since is null
+   and t.last_seen_at < ${sqlTimestamp(run.startedAt)}
+   and exists (select 1 from _stage_${table})
+   and not exists (select 1 from _stage_${table} s where ${spec.key.map((key) => `t.${key} = s.${key}`).join(" and ")})${kept};`;
+}
+
 function currentTableSql(table, spec, rows) {
   const stage = `_stage_${table}`;
   const keys = spec.key;
@@ -15,7 +40,7 @@ function currentTableSql(table, spec, rows) {
   const all = [...data, "run_id", "fetched_at", "source_hash", "first_seen_at", "last_seen_at"];
   const join = keys.map((key) => `t.${key} = s.${key}`).join(" and ");
   const naturalKey = `jsonb_build_object(${keys.flatMap((key) => [sqlText(key), `s.${key}`]).join(", ")})`;
-  const previous = `(to_jsonb(t) - array['run_id','fetched_at','first_seen_at','last_seen_at']::text[])`;
+  const previous = `(to_jsonb(t) - array['run_id','fetched_at','first_seen_at','last_seen_at','absent_since']::text[])`;
   const priorRaw = `coalesce(prior.new_raw, ${previous})`;
   const latestPrior = `(select distinct on (cl.natural_key) cl.natural_key, cl.new_raw
           from coldlion.change_log cl
@@ -32,7 +57,16 @@ function currentTableSql(table, spec, rows) {
     preserveNonBlank.has(c)
       ? `${c} = coalesce(nullif(btrim(excluded.${c}), ''), coldlion.${table}.${c})`
       : `${c} = excluded.${c}`
-  )), "run_id = excluded.run_id", "fetched_at = excluded.fetched_at", "source_hash = excluded.source_hash", "last_seen_at = excluded.last_seen_at"].join(",\n      ");
+  )), "run_id = excluded.run_id", "fetched_at = excluded.fetched_at", "source_hash = excluded.source_hash", "last_seen_at = excluded.last_seen_at"];
+  const compared = [...data.filter((c) => !keys.includes(c)), "source_hash"];
+  let onlyChanged = "";
+  if (COMPLETE_LOAD_COLUMN[table]) {
+    updates.push("absent_since = null");
+    onlyChanged = `
+ where coldlion.${table}.absent_since is not null
+    or (${compared.map((c) => `coldlion.${table}.${c}`).join(", ")})
+       is distinct from (${compared.map((c) => `excluded.${c}`).join(", ")})`;
+  }
   return `${stageSql(stage, spec, rows)}
 create temp table _counts_${table} on commit drop as
 select count(*) filter (where t.${keys[0]} is null) as inserted,
@@ -54,7 +88,7 @@ insert into coldlion.${table} (${all.join(", ")})
 select ${data.map((c) => `s.${c}`).join(", ")}, s.run_id, s.fetched_at, s.source_hash, s.fetched_at, s.fetched_at
   from ${stage} s
 on conflict (${keys.join(", ")}) do update set
-      ${updates};`;
+      ${updates.join(",\n      ")}${onlyChanged};`;
 }
 
 function slotStageSql(rows) {
@@ -129,6 +163,7 @@ export function buildMasterLoadSql({ loads, itemSlots, affectedItemGrains, inclu
   for (const load of loads) pieces.push(runStartSql(load.run));
   // FK parents before children.
   for (const load of loads) pieces.push(currentTableSql(load.table, load.spec, load.rows));
+  for (const load of loads) { const mark = markAbsentSql(load); if (mark) pieces.push(mark); }
   if (includeItemSlots) {
     pieces.push(itemSlotSql(itemSlots, affectedItemGrains));
   }

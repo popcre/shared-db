@@ -242,8 +242,9 @@ export function parseCoverageRow(row) {
 // Load SQL. One transaction: run record, stage, change_log, upsert, and the
 // delete of sequences the current responses no longer carry for the codes this
 // run actually asked (current-state semantics — a removed recipe line must not
-// linger forever). Replay is a no-op: ON CONFLICT DO UPDATE with identical
-// source_hash touches nothing and writes no change_log row.
+// linger forever). Replay is a no-op: an unchanged line is not rewritten (#8158)
+// and writes no change_log row, so its run_id and dates say when it last changed.
+// plm.coldlion_prepack_detail gives the date it was last seen.
 // ---------------------------------------------------------------------------------
 
 const PG = { text: "text", int: "integer", num: "numeric", ts: "timestamptz" };
@@ -298,6 +299,7 @@ export function buildPrepackLoadSql({ run, rows, fetchedCodes, notes }) {
     "source_hash = excluded.source_hash",
     "last_seen_at = excluded.last_seen_at",
   ].join(",\n      ");
+  const compared = [...PREPACK_DETAIL_SPEC.fields.map((x) => x.column).filter((c) => !PREPACK_DETAIL_SPEC.key.includes(c)), "source_hash"];
   const all = [...PREPACK_DETAIL_SPEC.fields.map((x) => x.column), "run_id", "fetched_at", "source_hash", "first_seen_at", "last_seen_at"];
   return `begin;
 
@@ -343,7 +345,9 @@ insert into coldlion.${PREPACK_DETAIL_TABLE} (${all.join(", ")})
 select ${PREPACK_DETAIL_SPEC.fields.map((x) => `s.${x.column}`).join(", ")}, s.run_id, s.fetched_at, s.source_hash, s.fetched_at, s.fetched_at
   from _stage_prepack s
 on conflict (company_code, prepack_code, sequence_no) do update set
-      ${updates};
+      ${updates}
+ where (${compared.map((c) => `coldlion.${PREPACK_DETAIL_TABLE}.${c}`).join(", ")})
+       is distinct from (${compared.map((c) => `excluded.${c}`).join(", ")});
 
 ${run.zeroRowCount ? `select pg_notify('coldlion_sync_alert', ${sqlText(`/prepackDetail run landed with ${run.zeroRowCount} zero-row code(s); they are named in sync_run request_params and stay visible, never silent`)});` : "-- no zero-row codes this run; nothing to alert"}
 ${runFinishSql(run, notes)}
@@ -361,6 +365,5 @@ union all select 'runs_failed', count(*)::text from coldlion.sync_run where endp
 union all select 'api_rows_fetched_total', coalesce(sum(rows_fetched), 0)::text from coldlion.sync_run where endpoint = '/prepackDetail' and status = 'succeeded' and company_code = ${sqlText(companyCode)}
 union all select 'landed_rows', count(*)::text from coldlion.${PREPACK_DETAIL_TABLE}
 union all select 'landed_distinct_prepack_codes', count(distinct prepack_code)::text from coldlion.${PREPACK_DETAIL_TABLE}
-union all select 'landed_rows_last_success_run', count(*)::text from coldlion.${PREPACK_DETAIL_TABLE} d
- where run_id = (select id from coldlion.sync_run where endpoint = '/prepackDetail' and status = 'succeeded' and company_code = ${sqlText(companyCode)} order by finished_at desc limit 1);`;
+union all select 'landed_rows_last_success_run', coalesce((select (rows_inserted + rows_updated + rows_unchanged)::text from coldlion.sync_run where endpoint = '/prepackDetail' and status = 'succeeded' and company_code = ${sqlText(companyCode)} order by finished_at desc limit 1), '0');`;
 }

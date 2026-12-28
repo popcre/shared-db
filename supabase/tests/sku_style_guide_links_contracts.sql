@@ -18,16 +18,10 @@ begin
       raise exception 'Authenticated must not have % on SKU style-guide results', privilege;
     end if;
   end loop;
-  -- Runtime ACLs are asserted only for objects this migration introduces. The
-  -- three replaced parsers (backfill_pdf_files_used, parse_pdf_files_used,
-  -- parse_pdf_declared_style_guide) also carry explicit revokes here, but the CI
-  -- harness restores baseline routine snapshots AFTER the migrations run
-  -- (database-contract-tests.yml step "Prove pass-2 routine restoration"), which
-  -- re-grants their baseline ACLs and would make a runtime assertion lie about
-  -- this migration. Their revoke statements are pinned statically in
-  -- scripts/sku-style-guide-links.test.mjs instead.
   foreach service_function in array array[
     'public.resolve_sku_style_guide_links()',
+    'public.parse_pdf_files_used(uuid)',
+    'public.backfill_pdf_files_used()',
     'public.parse_pdf_files_used_v2(uuid)',
     'public.backfill_pdf_files_used_v2()',
     'public.parse_pdf_declared_style_guide(uuid)'
@@ -41,6 +35,12 @@ begin
       raise exception 'Service role must execute %', service_function;
     end if;
   end loop;
+  if strpos(pg_get_functiondef('public.parse_pdf_files_used(uuid)'::regprocedure),
+            'return public.parse_pdf_files_used_v2(p_asset_id);') = 0
+     or strpos(pg_get_functiondef('public.backfill_pdf_files_used()'::regprocedure),
+               'return public.backfill_pdf_files_used_v2();') = 0 then
+    raise exception 'The legacy parsers must delegate to the migration-owned v2 functions';
+  end if;
   if definition ~ '(sega_style_guide_candidate|wildbrain_asset_guide|wildbrain_guide)' then
     raise exception 'Inferred relationships leaked into the direct-source index';
   end if;

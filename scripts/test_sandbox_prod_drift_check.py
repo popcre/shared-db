@@ -39,6 +39,39 @@ class Drift(unittest.TestCase):
         self.assertFalse(d.excluded_role_policy('policy', 'SELECT/{authenticated,designflow_hts_alsand_runtime}/true/'))
         self.assertFalse(d.excluded_role_policy('index', 'x'))
 
+    def test_function_extension_membership_is_scoped_to_pg_proc(self):
+        query = d.QUERIES["function"]
+        self.assertIn("d.classid='pg_catalog.pg_proc'::regclass", query)
+        self.assertIn("d.objid=p.oid and d.objsubid=0 and d.deptype='e'", query)
+
+    def test_ci_snapshot_scope_redacts_definitions_and_catches_extra_objects(self):
+        baseline = """
+            CREATE TABLE IF NOT EXISTS public.legacy(id int);
+            CREATE TABLE IF NOT EXISTS public.retired(id int);
+            CREATE VIEW public.v AS SELECT 1;
+            CREATE FUNCTION public.parser(arg uuid) RETURNS int AS $$ select 1 $$ LANGUAGE sql;
+        """
+        scope = d.baseline_scope(baseline)
+        self.assertEqual(scope, ({"public.legacy", "public.retired", "public.v"},
+                                 {"public.parser(uuid)"}))
+        ci = d.ci_fingerprint(snap(
+            relation={"public.legacy": "r", "public.retired": "r", "public.unrelated": "r"},
+            column={"public.legacy.id": "integer", "public.unrelated.id": "integer"},
+            function={"public.parser(arg uuid)": "old", "public.parser(arg text)": "other overload"},
+        ), scope)
+        prod = d.ci_fingerprint(snap(
+            relation={"public.legacy": "r", "public.v": "v"},
+            column={"public.legacy.id": "integer"},
+            function={"public.parser(arg uuid)": "new"},
+        ), scope)
+        self.assertEqual(ci["column"], {"public.legacy.id": d.sha(b"integer")})
+        self.assertNotIn("old", ci["function"].values())
+        self.assertEqual(d.ci_comparison(prod, ci), {
+            "missing relation": ["public.v"],
+            "changed function": ["public.parser(arg uuid)"],
+            "extra relation": ["public.retired"],
+        })
+
     def test_render(self):
         self.assertIn("No drift", d.render({}))
         self.assertIn("missing relation: 1", d.render({"missing relation": ["plm.y"]}))

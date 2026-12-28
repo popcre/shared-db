@@ -36,7 +36,7 @@ CONTEXT = (
     ".github/workflows/database-contract-tests.yml",
     "supabase/config.toml",
     "supabase/ci-bootstrap/010_pre_adoption_baseline.sql",
-    "supabase/ci-bootstrap/030_post_replay_cleanup.sql",
+    "supabase/tests/fixtures/ci-post-replay-cleanup.sql",
     "scripts/contract_db_copy.py",
     "scripts/start-ephemeral-contract-db.sh",
     "scripts/check_pass2_routine_supersession.py",

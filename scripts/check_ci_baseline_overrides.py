@@ -160,7 +160,7 @@ def overlaps(baseline, pass1, pass2, cleanup=()):
         source, event = candidates[-1]
         if not can_override(event, base):
             continue
-        if any(affects(repair, base) and (
+        if any(affects(repair, base) and not repair.conditional and (
             # The existing order repair restores a later pass-1 routine
             # definition over an older pass-2 definition.
             base.kind == 'table' or repair_source > source or repair_source == ''

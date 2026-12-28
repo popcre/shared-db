@@ -16,7 +16,7 @@ from check_ci_baseline_overrides import NAME, changes, object_name, qualified_na
 from contract_db_copy import github, made_by_main, sha
 
 BASELINE = Path("supabase/ci-bootstrap/010_pre_adoption_baseline.sql")
-CLEANUP = Path("supabase/ci-bootstrap/030_post_replay_cleanup.sql")
+CLEANUP = Path("supabase/tests/fixtures/ci-post-replay-cleanup.sql")
 CI_SNAPSHOT = "ci-contract-structure"
 
 PROD = "qsllyeztdwjgirsysgai"

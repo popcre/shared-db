@@ -706,7 +706,7 @@ jobs:
           PGDATABASE: postgres
         run: |
           psql --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction \
-            -f supabase/ci-bootstrap/030_post_replay_cleanup.sql
+            -f supabase/tests/fixtures/ci-post-replay-cleanup.sql
 
       - name: Check for baseline overrides and unexpected baseline errors
         if: needs.classify.outputs.database_contract_tests == 'applicable' && steps.copy.outputs.kind != 'B'
@@ -716,7 +716,7 @@ jobs:
             --baseline supabase/ci-bootstrap/010_pre_adoption_baseline.sql \
             --applied "$RUNNER_TEMP/applied-migrations.txt" \
             --failed-pass1 "$RUNNER_TEMP/failed-migrations.txt" \
-            --cleanup supabase/ci-bootstrap/030_post_replay_cleanup.sql \
+            --cleanup supabase/tests/fixtures/ci-post-replay-cleanup.sql \
             --log "$RUNNER_TEMP/baseline.log" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Capture finished CI database structure on main

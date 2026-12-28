@@ -79,7 +79,7 @@ the older definitions that guarded migrations expect to find. When a migration i
 pass 1 takes ownership of a definition or access rule, remove the superseded
 baseline entry and note the owning migration. If pass 2 needs the older object
 to replay, keep it for that pass and apply the later change immediately after.
-For example, `030_post_replay_cleanup.sql` removes the three retired production-order
+For example, [`ci-post-replay-cleanup.sql`](../tests/fixtures/ci-post-replay-cleanup.sql) removes the three retired production-order
 copy tables after the older policy migration has replayed. The
 [replay runbook](../../docs/agents/runbooks-credentials-cli-and-gotchas.md#11-hosted-supabase-gotchas-do-not-relearn-these-the-hard-way)
 also describes how saved copies use this sequence.
@@ -130,7 +130,7 @@ start empty stack
   PASS 1   replay migrations, record successes and failures
   BASELINE apply 010_pre_adoption_baseline.sql
   PASS 2   re-run ONLY the pass-1 failures
-  CLEANUP  apply 030_post_replay_cleanup.sql
+  CLEANUP  apply ci-post-replay-cleanup.sql
   SEED     apply 020_test_fixture_seed.sql
   TESTS    run every supabase/tests/*.sql
 ```

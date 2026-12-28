@@ -2025,7 +2025,7 @@ CREATE TABLE IF NOT EXISTS public.processing_queue (
   completed_at timestamp with time zone,
   error_message text,
   created_at timestamp with time zone DEFAULT now() NOT NULL);
--- The three retired prod_order tables support 20261021190604 in pass 2; 030_post_replay_cleanup.sql applies the drops owned by 20261225091103.
+-- The three retired prod_order tables support 20261021190604 in pass 2; ci-post-replay-cleanup.sql applies the drops owned by 20261225091103.
 CREATE TABLE IF NOT EXISTS public.prod_order_headers_current (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   external_id text NOT NULL,

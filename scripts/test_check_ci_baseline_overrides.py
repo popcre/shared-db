@@ -52,6 +52,14 @@ class BaselineOverrideTests(unittest.TestCase):
         self.assertEqual(overlaps(baseline, pass1, []), {('table', 'public.retired'): {'01.sql (drop)'}})
         self.assertEqual(overlaps(baseline, pass1, [], list(changes('DROP TABLE public.retired;'))), {})
 
+    def test_guarded_create_in_pass2_does_not_settle_pass1_drop(self):
+        sql = 'CREATE TABLE IF NOT EXISTS public.retired(id int);'
+        baseline = list(changes(sql, baseline=True))
+        pass1 = migration('01.sql', 'DROP TABLE IF EXISTS public.retired;')
+        pass2 = migration('02.sql', sql)
+        self.assertEqual(overlaps(baseline, pass1, pass2),
+                         {('table', 'public.retired'): {'01.sql (drop)'}})
+
     def test_exact_expected_errors_survive_line_shifts_but_not_substitution(self):
         sql = """-- an unrelated line
 CREATE OR REPLACE FUNCTION public.claim_pdf_backfill_batch()

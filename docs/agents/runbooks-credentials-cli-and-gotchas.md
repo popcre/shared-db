@@ -402,6 +402,6 @@ Evidence: scripts/contract_db_copy.py
 
 When pass 2 requires an object removed by a later pass-1 migration, keep the older object through pass 2 and apply the later removal before saving or testing the finished CI database.
 
-Evidence: supabase/ci-bootstrap/030_post_replay_cleanup.sql
+Evidence: supabase/tests/fixtures/ci-post-replay-cleanup.sql
 
 <!-- kb-decision {"id":"shared-db.ci-bootstrap-cleanup-clean-up-retired-ci-objects-after-pass-2","kind":"incident","scope":"ci-bootstrap-cleanup","authority":"application","date":"2026-12-28","status":"settled","source":"docs/agents/runbooks-credentials-cli-and-gotchas.md#11-hosted-supabase-gotchas-do-not-relearn-these-the-hard-way","terms":["CI baseline","pass 2 replay","retired schema objects"],"bindings":[],"includes":["When pass 2 requires an object removed by a later pass-1 migration, keep the older object through pass 2 and apply the later removal before saving or testing the finished CI database."],"excludes":[],"exception_to":[],"supersedes":[]} -->

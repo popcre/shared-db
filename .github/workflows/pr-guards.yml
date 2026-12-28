@@ -70,6 +70,42 @@ jobs:
     with:
       fallback: ubuntu-latest
 
+  # Retire automatic fixes whose still-open source moved (#3384). The locked
+  # two-hourly fixer sweep handles merged sources and backstops this job.
+  stale-fixes:
+    if: >-
+      github.event_name == 'merge_group' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out the trusted fixer toolkit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: popcre/ai-devops
+          ref: main
+          path: toolkit
+          persist-credentials: false
+      - name: Check out the trusted lifecycle adapter
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: caller-trusted
+          persist-credentials: false
+      - name: Retire fixes whose source changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AI_GH_SIGNATURE: Posted by PR Guards workflow run ${{ github.run_id }}
+          REVIEW_FIXER_TRUSTED_ROOT: ${{ github.workspace }}/caller-trusted
+        run: python3 toolkit/tools/ci/review-fixer-state.py retire-moved
+
 
   # popcre/ai-devops#2172 stage C2: the Agent work contract (evidence-pair)
   # job is retired.

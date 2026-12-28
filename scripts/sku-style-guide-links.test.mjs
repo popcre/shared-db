@@ -46,10 +46,7 @@ test('browser privileges are explicitly cleared before narrow grants', () => {
   assert.doesNotMatch(combined, /20261030040817/);
 });
 
-test('parser logic lives in migration-owned names the harness cannot restore', () => {
-  // database-contract-tests.yml re-applies the pre-adoption baseline after the
-  // migrations replay, restoring any routine the baseline also defines. The real
-  // parser must therefore live under a name the baseline has never seen.
+test('migration-owned legacy parsers delegate to the v2 implementation', () => {
   assert.match(resolver, /create or replace function public\.parse_pdf_files_used_v2\(p_asset_id uuid\)/);
   assert.match(resolver, /create or replace function public\.backfill_pdf_files_used_v2\(\)/);
   assert.match(resolver, /regexp_split_to_array\(v_inline, '\[,;\|\]'\)/);

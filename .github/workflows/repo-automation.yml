@@ -191,6 +191,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: read
     concurrency:
       group: sandbox-prod-drift-check-${{ vars.LANE_EPOCH || '0' }}
       cancel-in-progress: false
@@ -217,6 +218,17 @@ jobs:
             exit 2
           fi
           exit 0
+      - name: Compare the finished CI baseline with production
+        if: steps.check.outputs.rc == '0' || steps.check.outputs.rc == '1'
+        continue-on-error: true
+        run: |
+          rc=0
+          python3 scripts/sandbox_prod_drift_check.py --compare-ci "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/ci-drift.txt" || rc=$?
+          if [ "$rc" -eq 2 ]; then
+            echo '::warning::CI baseline comparison unavailable.'
+            echo 'CI baseline comparison unavailable. See the workflow run.' > "$RUNNER_TEMP/ci-drift.txt"
+          fi
+          cat "$RUNNER_TEMP/ci-drift.txt" >> "$GITHUB_STEP_SUMMARY"
       - name: Report the result on issue #6356
         if: steps.check.outputs.rc == '0' || steps.check.outputs.rc == '1'
         env:
@@ -227,6 +239,8 @@ jobs:
           body="Weekly sandbox vs production structure drift check — $verdict
 
           $(cat "$RUNNER_TEMP/drift.txt" 2>/dev/null || true)
+
+          $(cat "$RUNNER_TEMP/ci-drift.txt" 2>/dev/null || true)
 
           Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
           Allowlist (production-only and reviewed exclusions): ALLOWLIST in scripts/sandbox_prod_drift_check.py

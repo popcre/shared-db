@@ -9,8 +9,15 @@ endpoint; nothing is written anywhere. Differences matching the reviewed allowli
 Exit codes: 0 no drift outside the allowlist, 1 drift found, 2 the check could not run.
 """
 from __future__ import annotations
-import argparse, fnmatch, json, os, sys, urllib.request
+import argparse, fnmatch, io, json, os, re, subprocess, sys, urllib.request, zipfile
 from pathlib import Path
+
+from check_ci_baseline_overrides import NAME, changes, object_name, qualified_name
+from contract_db_copy import github, made_by_main, sha
+
+BASELINE = Path("supabase/ci-bootstrap/010_pre_adoption_baseline.sql")
+CLEANUP = Path("supabase/ci-bootstrap/030_post_replay_cleanup.sql")
+CI_SNAPSHOT = "ci-contract-structure"
 
 PROD = "qsllyeztdwjgirsysgai"
 SANDBOX = "xupnyeifmpsacrqahwwm"
@@ -41,7 +48,7 @@ QUERIES = {
     "relation": f"select n.nspname||'.'||c.relname k, c.relkind::text v from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname not in {SYSTEM} and n.nspname not like 'pg_temp%' and n.nspname not like 'pg_toast%' and c.relkind in ('r','p','v','m','S','f') and not c.relispartition",
     "rls": f"select n.nspname||'.'||c.relname k, c.relrowsecurity::text||'/'||c.relforcerowsecurity::text v from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname not in {SYSTEM} and c.relkind in ('r','p') and not c.relispartition",
     "column": f"select table_schema||'.'||table_name||'.'||column_name k, data_type||'/'||is_nullable||'/'||coalesce(column_default,'') v from information_schema.columns where table_schema not in {SYSTEM}",
-    "function": f"select n.nspname||'.'||p.proname||'('||pg_get_function_identity_arguments(p.oid)||')' k, md5(replace(pg_get_functiondef(p.oid), 'dflow_prod.', 'dflow.')) v from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname not in {SYSTEM} and p.prokind in ('f','p') and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e')",
+    "function": f"select n.nspname||'.'||p.proname||'('||pg_get_function_identity_arguments(p.oid)||')' k, md5(replace(pg_get_functiondef(p.oid), 'dflow_prod.', 'dflow.')) v from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname not in {SYSTEM} and p.prokind in ('f','p') and not exists (select 1 from pg_depend d where d.classid='pg_catalog.pg_proc'::regclass and d.objid=p.oid and d.objsubid=0 and d.deptype='e')",
     "constraint": f"select n.nspname||'.'||c.relname||'.'||k.conname k, pg_get_constraintdef(k.oid) v from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname not in {SYSTEM} and not c.relispartition",
     "index": f"select schemaname||'.'||tablename||'.'||indexname k, indexdef v from pg_indexes where schemaname not in {SYSTEM}",
     "policy": f"select schemaname||'.'||tablename||'.'||policyname k, cmd||'/'||roles::text||'/'||coalesce(qual,'')||'/'||coalesce(with_check,'') v from pg_policies",
@@ -132,20 +139,115 @@ def render(drift: dict[str, list[str]], limit: int = 25) -> str:
     return "\n".join(lines)
 
 
+def baseline_scope(sql):
+    relations = {event.name for event in changes(sql, baseline=True)
+                 if event.kind == 'table' and event.action == 'create' and not event.detail}
+    relations.update(qualified_name(match) for match in re.findall(
+        rf'^[ \t]*create\s+(?:or\s+replace\s+)?view\s+({NAME})', sql, re.I | re.M))
+    functions = {event.name for event in changes(sql, baseline=True)
+                 if event.kind in {'function', 'procedure'} and event.action == 'create'}
+    return relations, functions
+
+
+def ci_fingerprint(catalog, scope):
+    """Keep only in-scope catalog names and hashes of their definitions."""
+    relations, functions = scope
+    return {
+        kind: {
+            key: sha(value.replace('dflow_prod.', 'dflow.').encode())
+            for key, value in catalog[kind].items()
+            if (object_name(key, 'function') in functions if kind == 'function' else
+                (key if kind in {'relation', 'rls'} else key.rsplit('.', 1)[0]) in relations)
+            and not allowed(kind, key, ALLOWLIST)
+            and not excluded_role_policy(kind, value)
+        }
+        for kind in QUERIES
+    }
+
+
+def ci_comparison(production, ci):
+    result = compare(production, ci, {})
+    for kind in QUERIES:
+        extra = sorted(ci[kind].keys() - production[kind].keys())
+        if extra:
+            result[f'extra {kind}'] = extra
+    return result
+
+
+def local_catalog():
+    result = {}
+    for kind, sql in QUERIES.items():
+        raw = subprocess.check_output(
+            ['psql', '--no-psqlrc', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c',
+             "set timezone = 'UTC'; select coalesce(json_object_agg(k,v), '{}'::json) from (" + sql + ') s'],
+            text=True, encoding='utf-8', timeout=20,
+        )
+        result[kind] = json.loads(raw)
+    return result
+
+
+def snapshot_name():
+    return f'{CI_SNAPSHOT}-{sha(BASELINE.read_bytes() + CLEANUP.read_bytes())[:20]}'
+
+
+def fetch_ci_snapshot(repository, api=github):
+    name = snapshot_name()
+    listing = json.loads(api(f'repos/{repository}/actions/artifacts?name={name}&per_page=20'))
+    for artifact in sorted(listing['artifacts'], key=lambda item: item['created_at'], reverse=True):
+        if artifact.get('name') != name or not made_by_main(artifact, repository, api):
+            continue
+        data = api(f"repos/{repository}/actions/artifacts/{int(artifact['id'])}/zip")
+        if artifact.get('digest') != 'sha256:' + sha(data):
+            raise RuntimeError('CI structure snapshot digest mismatch')
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            snapshot_data = json.loads(archive.read('ci-contract-structure.json'))
+        return snapshot_data, artifact['workflow_run']['id']
+    raise RuntimeError('No trusted main-run structure snapshot for this baseline')
+
+
+def render_ci_comparison(drift, run_id, cover_seen, repository):
+    lines = [
+        'CI baseline vs production structure',
+        f'CI rebuild: https://github.com/{repository}/actions/runs/{run_id}',
+        f'public.set_style_group_cover in production snapshot: {"yes" if cover_seen else "no"}.',
+    ]
+    if drift:
+        lines.extend(render(drift).splitlines()[1:])
+    else:
+        lines.append('No differences in baseline-scoped structure.')
+    return '\n'.join(lines)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--output", type=Path)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--capture-ci", type=Path)
+    mode.add_argument("--compare-ci", metavar="REPOSITORY")
     args = ap.parse_args()
+    if args.capture_ci:
+        captured = ci_fingerprint(local_catalog(), baseline_scope(BASELINE.read_text(encoding='utf-8')))
+        args.capture_ci.write_text(json.dumps(captured, sort_keys=True), encoding='utf-8')
+        print(f"artifact_name={snapshot_name()}")
+        return 0
     token = os.environ.get("SUPABASE_ACCESS_TOKEN", "")
     if not token:
         print("UNVERIFIABLE: SUPABASE_ACCESS_TOKEN is not set", file=sys.stderr)
         return 2
     try:
-        drift = compare(snapshot(PROD, token), snapshot(SANDBOX, token), ALLOWLIST)
+        if args.compare_ci:
+            ci, source = fetch_ci_snapshot(args.compare_ci)
+            production = snapshot(PROD, token)
+            scoped = ci_fingerprint(production, baseline_scope(BASELINE.read_text(encoding='utf-8')))
+            drift = ci_comparison(scoped, ci)
+            cover_seen = any(key.startswith('public.set_style_group_cover(') for key in production['function'])
+            text = render_ci_comparison(drift, source, cover_seen, args.compare_ci)
+        else:
+            drift = compare(snapshot(PROD, token), snapshot(SANDBOX, token), ALLOWLIST)
+            text = render(drift)
     except Exception as exc:  # noqa: BLE001 - any failure means the check did not run
         print(f"UNVERIFIABLE: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
-    text = render(drift)
     print(text)
     if args.output:
         args.output.write_text(text + "\n")

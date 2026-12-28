@@ -6,7 +6,7 @@
 -- All rows below are synthetic.
 begin;
 
-\ir ../migrations/20261226165404_coldlion_slot_presence_from_item.sql
+\ir ../migrations/20261228184752_coldlion_item_presence_marker.sql
 
 do $contract$
 declare

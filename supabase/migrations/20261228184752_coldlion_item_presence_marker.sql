@@ -38,8 +38,10 @@ comment on column coldlion.item_merch_group.last_seen_at is
 
 -- One row per company: when the newest complete, successful, non-empty load finished. The item
 -- sweep also writes /itemDetails runs, but only for single new items, so it never counts.
+-- Owner rights, like the plm.coldlion_* views that read it: signed-in users have no access to
+-- coldlion.sync_run, and are given none to this view either.
 create or replace view coldlion.complete_load
-with (security_invoker = true) as
+with (security_invoker = false, security_barrier = true) as
 select r.company_code,
        max(r.finished_at) filter (where r.endpoint = '/items') as items_at,
        max(r.finished_at) filter (where r.endpoint = '/itemDetails') as item_details_at,

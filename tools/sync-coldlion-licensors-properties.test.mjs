@@ -324,20 +324,18 @@ test("readColdlionApiKey prefers COLDLION_API_KEY env (no op call needed)", asyn
   }
 });
 
-test("readColdlionApiKey throws when no key AND op is unresolvable (missing-key failure)", async () => {
+test("readColdlionApiKey distinguishes a missing service-account key from an unavailable op CLI", async () => {
   const { readColdlionApiKey } = await import("./coldlion-sync-common.mjs");
-  const origKey = process.env.COLDLION_API_KEY;
-  const origPath = process.env.PATH;
-  delete process.env.COLDLION_API_KEY;
-  // Force `op` to be unresolvable so the documented missing-key path is exercised
-  // deterministically, independent of whether 1Password CLI is installed.
-  process.env.PATH = "";
+  const originalEnv = process.env;
   try {
-    assert.throws(() => readColdlionApiKey(), /COLDLION_API_KEY|op read/i);
+    // A regular file cannot contain a saved key or an op executable.
+    process.env = { AI_DEVOPS_CONFIG_DIR: import.meta.filename, PATH: import.meta.filename };
+    assert.throws(readColdlionApiKey, /Missing 1Password service-account key/);
+
+    process.env.OP_SERVICE_ACCOUNT_TOKEN = "fixture-token";
+    assert.throws(readColdlionApiKey, /COLDLION_API_KEY is not set and `op read` failed/);
   } finally {
-    if (origKey === undefined) delete process.env.COLDLION_API_KEY;
-    else process.env.COLDLION_API_KEY = origKey;
-    process.env.PATH = origPath;
+    process.env = originalEnv;
   }
 });
 

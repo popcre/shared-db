@@ -27,7 +27,6 @@ WITH expected(grantee,kind,name,priv) AS (VALUES
  ('designflow_prod_backend_grants','table','dflow_prod.RFQItem','DELETE'),
  ('designflow_prod_backend_grants','table','dflow_prod.RFQItemStatus','SELECT'),
  ('designflow_prod_backend_grants','table','dflow_prod.RFQStep','SELECT'),
- ('designflow_prod_backend_grants','table','dflow_prod.RFQStep','UPDATE'),
  ('designflow_prod_backend_grants','table','dflow_prod.RFQVendor','SELECT'),
  ('designflow_prod_backend_grants','table','dflow_prod.RFQVendor','INSERT'),
  ('designflow_prod_backend_grants','table','dflow_prod.RFQVendor','UPDATE'),
@@ -209,7 +208,7 @@ WITH expected(grantee,kind,name,priv) AS (VALUES
  ('designflow_prod_item_master_grants','table','dflow_prod.customers','SELECT'),
  ('designflow_prod_item_master_grants','table','dflow_prod.divisionCode','SELECT'),
  ('designflow_prod_item_master_grants','table','dflow_prod.grid_cell_notes','SELECT'),
- ('designflow_prod_item_master_grants','table','dflow_prod.groups','SELECT'),('designflow_prod_item_master_grants','table','dflow_prod.groups','UPDATE'),
+ ('designflow_prod_item_master_grants','table','dflow_prod.groups','SELECT'),
  ('designflow_prod_item_master_grants','table','dflow_prod.itemAttachment','SELECT'),
  ('designflow_prod_item_master_grants','table','dflow_prod.itemAttachment','INSERT'),
  ('designflow_prod_item_master_grants','table','dflow_prod.itemAttachment','UPDATE'),
@@ -242,7 +241,6 @@ WITH expected(grantee,kind,name,priv) AS (VALUES
  ('designflow_prod_item_master_grants','sequence','dflow_prod.art_piece_attachment_id_seq','USAGE'),
  ('designflow_prod_item_master_grants','sequence','dflow_prod.art_piece_id_seq','USAGE'),
  ('designflow_prod_tracking_grants','table','dflow_prod.DesignTeamTime','SELECT'),
- ('designflow_prod_tracking_grants','table','dflow_prod.DesignTeamTime','UPDATE'),
  ('designflow_prod_tracking_grants','table','dflow_prod.Factory','SELECT'),
  ('designflow_prod_tracking_grants','table','dflow_prod.FactoryTime','SELECT'),
  ('designflow_prod_tracking_grants','table','dflow_prod.FactoryTime','INSERT'),
@@ -252,7 +250,6 @@ WITH expected(grantee,kind,name,priv) AS (VALUES
  ('designflow_prod_tracking_grants','table','dflow_prod.GridLayout','SELECT'),
  ('designflow_prod_tracking_grants','table','dflow_prod.LicenseFeedBacks','SELECT'),
  ('designflow_prod_tracking_grants','table','dflow_prod.LicensingTime','SELECT'),
- ('designflow_prod_tracking_grants','table','dflow_prod.LicensingTime','UPDATE'),
  ('designflow_prod_tracking_grants','table','dflow_prod.ProdOrderDetail','SELECT'),
  ('designflow_prod_tracking_grants','table','dflow_prod.ProdOrderHeader','SELECT'),
  ('designflow_prod_tracking_grants','table','dflow_prod.ProdOrderHeader','UPDATE'),
@@ -375,7 +372,6 @@ WITH expected(grantee,kind,name,priv) AS (VALUES
  -- #6171/#6860: ColdLion merch-group event journal, direct on the backend and
  -- data-sync runtimes (UPDATE is column-scoped and absent from relacl; no DELETE).
  ('designflow_prod_backend_runtime','table','coldlion.merch_group_event_log','SELECT'),
- ('designflow_prod_backend_runtime','table','coldlion.merch_group_event_log','INSERT'),
  ('designflow_prod_data_sync_runtime','table','coldlion.merch_group_event_log','SELECT'),
  ('designflow_prod_data_sync_runtime','table','coldlion.merch_group_event_log','INSERT'),
  -- #4646: milestone persistence, no DELETE or identity sequence grant.
@@ -555,7 +551,7 @@ event_log AS (
    SELECT 1 FROM event_log l JOIN pg_attribute a ON a.attrelid=l.oid CROSS JOIN event_log_roles r
    WHERE a.attnum>0 AND NOT a.attisdropped
      AND (has_column_privilege(r.oid,l.oid,a.attnum,'UPDATE') <>
-          (r.policy_suffix IS NOT NULL AND a.attname IN ('status','reason','rows_touched','processed_at'))
+          (r.policy_suffix = 'data_sync' AND a.attname IN ('status','reason','rows_touched','processed_at'))
           OR has_column_privilege(r.oid,l.oid,a.attnum,'UPDATE WITH GRANT OPTION'))
   ) AS updates_exact,
   EXISTS (SELECT 1 FROM event_log WHERE relrowsecurity)

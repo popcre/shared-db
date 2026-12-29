@@ -37,7 +37,9 @@ CREATE POLICY coldlion_history_tracking_read ON coldlion.prod_history_line FOR S
 GRANT SELECT ON coldlion.order_history_line,coldlion.prod_history_line TO designflow_prod_tracking_grants;
 CREATE VIEW dflow_prod.v_prod_order_sales_order_link WITH(security_invoker=true) AS SELECT id FROM coldlion.order_history_line;
 GRANT SELECT ON dflow_prod.v_prod_order_sales_order_link TO designflow_prod_tracking_grants;
-${journalMigrations}`;
+${journalMigrations}
+REVOKE INSERT ON TABLE coldlion.merch_group_event_log FROM designflow_prod_backend_runtime;
+REVOKE UPDATE (processed_at, reason, rows_touched, status) ON TABLE coldlion.merch_group_event_log FROM designflow_prod_backend_runtime;`;
 function denied(sql,db){const r=q(sql,db);assert.notEqual(r.status,0);assert.match(r.stderr,/permission denied/);}
 test('exact scoped history read is usable while mutations and unrelated access remain refused',{skip:!container},async t=>{
  ok(setup+`DO $$ BEGIN IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;END IF;END$$;`);let serial=0;
@@ -83,7 +85,7 @@ test('exact scoped history read is usable while mutations and unrelated access r
    assert.match(r.stderr,/grant matrix drift/,mutation);
   }
   for(const [mutation,field,error] of [
-   ['REVOKE UPDATE (reason) ON coldlion.merch_group_event_log FROM designflow_prod_backend_runtime;', 'event_log_updates_exact', /UPDATE or DELETE privileges differ/],
+   ['REVOKE UPDATE (reason) ON coldlion.merch_group_event_log FROM designflow_prod_data_sync_runtime;', 'event_log_updates_exact', /UPDATE or DELETE privileges differ/],
    ['GRANT UPDATE (payload) ON coldlion.merch_group_event_log TO designflow_prod_data_sync_runtime;', 'event_log_updates_exact', /UPDATE or DELETE privileges differ/],
    ['GRANT UPDATE ON coldlion.merch_group_event_log TO designflow_prod_backend_runtime;', 'event_log_updates_exact', /UPDATE or DELETE privileges differ/],
    ['GRANT UPDATE (status) ON coldlion.merch_group_event_log TO designflow_prod_tracking_grants;', 'event_log_updates_exact', /UPDATE or DELETE privileges differ/],

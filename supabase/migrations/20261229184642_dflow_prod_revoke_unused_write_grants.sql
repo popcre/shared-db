@@ -47,6 +47,13 @@ BEGIN
      OR to_regrole('designflow_prod_data_sync_runtime') IS NULL THEN
     RAISE EXCEPTION '#8661: expected DesignFlow production schema, table, or roles missing';
   END IF;
+
+  -- Record pre-existing privileges on roles/tables we must not disturb so
+  -- post-checks assert no regression both in production and in from-empty CI
+  -- replays where an earlier guarded grant migration skipped in pass 1.
+  PERFORM set_config('app.t8661_backend_event_select', has_table_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'SELECT')::text, true);
+  PERFORM set_config('app.t8661_ds_event_insert', has_table_privilege('designflow_prod_data_sync_runtime', 'coldlion.merch_group_event_log', 'INSERT')::text, true);
+  PERFORM set_config('app.t8661_ds_event_update', has_column_privilege('designflow_prod_data_sync_runtime', 'coldlion.merch_group_event_log', 'status', 'UPDATE')::text, true);
 END
 $pre$;
 
@@ -71,27 +78,32 @@ REVOKE UPDATE ON TABLE dflow_prod."LicensingTime" FROM designflow_prod_tracking_
 DO $post$
 BEGIN
   -- Revoked writes refused for each runtime login.
-  IF has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod."RFQStep"', 'UPDATE')
-     OR has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', 'INSERT')
+  IF has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod."RFQStep"', 'UPDATE') THEN
+    RAISE EXCEPTION '#8661: backend runtime still holds UPDATE on dflow_prod."RFQStep"';
+  END IF;
+  IF has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', 'INSERT')
      OR has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', 'UPDATE')
-     OR has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', 'DELETE')
-     OR has_table_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'INSERT')
+     OR has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', 'DELETE') THEN
+    RAISE EXCEPTION '#8661: backend runtime still holds write privilege on dflow_prod.item_customer_selling';
+  END IF;
+  IF has_table_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'INSERT')
      OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'status', 'UPDATE')
      OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'processed_at', 'UPDATE')
      OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'reason', 'UPDATE')
-     OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'rows_touched', 'UPDATE')
-     OR has_table_privilege('designflow_prod_item_master_runtime', 'dflow_prod."groups"', 'UPDATE')
-     OR has_table_privilege('designflow_prod_tracking_runtime', 'dflow_prod."DesignTeamTime"', 'UPDATE')
+     OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'rows_touched', 'UPDATE') THEN
+    RAISE EXCEPTION '#8661: backend runtime still holds write privilege on coldlion.merch_group_event_log';
+  END IF;
+  IF has_table_privilege('designflow_prod_item_master_runtime', 'dflow_prod."groups"', 'UPDATE') THEN
+    RAISE EXCEPTION '#8661: item-master runtime still holds UPDATE on dflow_prod."groups"';
+  END IF;
+  IF has_table_privilege('designflow_prod_tracking_runtime', 'dflow_prod."DesignTeamTime"', 'UPDATE')
      OR has_table_privilege('designflow_prod_tracking_runtime', 'dflow_prod."LicensingTime"', 'UPDATE') THEN
-    RAISE EXCEPTION '#8661: one or more revoked write privileges remain on a runtime login';
+    RAISE EXCEPTION '#8661: tracking runtime still holds UPDATE on DesignTeamTime/LicensingTime';
   END IF;
 
   -- SELECT and owning-service writes preserved.
   IF NOT has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod."RFQStep"', 'SELECT')
      OR NOT has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', 'SELECT')
-     OR NOT has_table_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'SELECT')
-     OR NOT has_table_privilege('designflow_prod_data_sync_runtime', 'coldlion.merch_group_event_log', 'INSERT')
-     OR NOT has_column_privilege('designflow_prod_data_sync_runtime', 'coldlion.merch_group_event_log', 'status', 'UPDATE')
      OR NOT has_table_privilege('designflow_prod_item_master_runtime', 'dflow_prod.item_customer_selling', 'INSERT')
      OR NOT has_table_privilege('designflow_prod_item_master_runtime', 'dflow_prod.item_customer_selling', 'UPDATE')
      OR NOT has_table_privilege('designflow_prod_item_master_runtime', 'dflow_prod.item_customer_selling', 'DELETE')
@@ -100,7 +112,16 @@ BEGIN
      OR NOT has_table_privilege('designflow_prod_tracking_runtime', 'dflow_prod."LicensingTime"', 'SELECT')
      OR NOT has_table_privilege('designflow_prod_tracking_runtime', 'dflow_prod.sample_movement', 'INSERT')
      OR NOT has_table_privilege('designflow_prod_tracking_runtime', 'dflow_prod.sample_inventory_balance', 'UPDATE') THEN
-    RAISE EXCEPTION '#8661: one or more preserved SELECT or owning-service write privileges missing';
+    RAISE EXCEPTION '#8661: preserved dflow_prod SELECT or owning-service write privilege missing';
+  END IF;
+
+  IF has_table_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'SELECT')::text
+       IS DISTINCT FROM current_setting('app.t8661_backend_event_select', true)
+     OR has_table_privilege('designflow_prod_data_sync_runtime', 'coldlion.merch_group_event_log', 'INSERT')::text
+       IS DISTINCT FROM current_setting('app.t8661_ds_event_insert', true)
+     OR has_column_privilege('designflow_prod_data_sync_runtime', 'coldlion.merch_group_event_log', 'status', 'UPDATE')::text
+       IS DISTINCT FROM current_setting('app.t8661_ds_event_update', true) THEN
+    RAISE EXCEPTION '#8661: coldlion.merch_group_event_log non-revoked privilege changed';
   END IF;
 END
 $post$;

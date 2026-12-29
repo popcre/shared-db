@@ -31,77 +31,67 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';
 
-DO $g$
+DO $pre$
 BEGIN
   IF current_user <> 'postgres' THEN
     RAISE EXCEPTION '#8661: require postgres';
   END IF;
-
-  IF to_regnamespace('dflow_prod') IS NULL THEN
-    RAISE NOTICE '#8661: schema dflow_prod absent; skipping production-only write-grant revocations';
-    RETURN;
-  END IF;
-
-  IF to_regrole('designflow_prod_backend_grants') IS NULL
+  IF to_regnamespace('dflow_prod') IS NULL
+     OR to_regclass('coldlion.merch_group_event_log') IS NULL
+     OR to_regrole('designflow_prod_backend_grants') IS NULL
      OR to_regrole('designflow_prod_backend_runtime') IS NULL
      OR to_regrole('designflow_prod_item_master_grants') IS NULL
      OR to_regrole('designflow_prod_item_master_runtime') IS NULL
      OR to_regrole('designflow_prod_tracking_grants') IS NULL
      OR to_regrole('designflow_prod_tracking_runtime') IS NULL
      OR to_regrole('designflow_prod_data_sync_runtime') IS NULL THEN
-    RAISE EXCEPTION '#8661: expected DesignFlow production roles missing';
+    RAISE EXCEPTION '#8661: expected DesignFlow production schema, table, or roles missing';
   END IF;
+END
+$pre$;
 
-  -- 1. backend: RFQStep (read-only)
-  REVOKE UPDATE ON TABLE dflow_prod."RFQStep" FROM designflow_prod_backend_grants;
+-- 1. backend: RFQStep (read-only)
+REVOKE UPDATE ON TABLE dflow_prod."RFQStep" FROM designflow_prod_backend_grants;
 
-  -- 2. backend: item_customer_selling (owned by item-master)
-  REVOKE INSERT, UPDATE, DELETE ON TABLE dflow_prod.item_customer_selling FROM designflow_prod_backend_grants;
+-- 2. backend: item_customer_selling (owned by item-master)
+REVOKE INSERT, UPDATE, DELETE ON TABLE dflow_prod.item_customer_selling FROM designflow_prod_backend_grants;
 
-  -- 3. backend: coldlion.merch_group_event_log (owned by data-syncing)
-  IF to_regclass('coldlion.merch_group_event_log') IS NOT NULL THEN
-    REVOKE INSERT ON TABLE coldlion.merch_group_event_log FROM designflow_prod_backend_runtime;
-    REVOKE UPDATE (processed_at, reason, rows_touched, status)
-      ON TABLE coldlion.merch_group_event_log FROM designflow_prod_backend_runtime;
-  END IF;
+-- 3. backend: coldlion.merch_group_event_log (owned by data-syncing)
+REVOKE INSERT ON TABLE coldlion.merch_group_event_log FROM designflow_prod_backend_runtime;
+REVOKE UPDATE (processed_at, reason, rows_touched, status)
+  ON TABLE coldlion.merch_group_event_log FROM designflow_prod_backend_runtime;
 
-  -- 4. item-master: groups (read-only)
-  REVOKE UPDATE ON TABLE dflow_prod."groups" FROM designflow_prod_item_master_grants;
+-- 4. item-master: groups (read-only)
+REVOKE UPDATE ON TABLE dflow_prod."groups" FROM designflow_prod_item_master_grants;
 
-  -- 5 & 6. tracking: DesignTeamTime and LicensingTime (retired Phase 6 #130)
-  REVOKE UPDATE ON TABLE dflow_prod."DesignTeamTime" FROM designflow_prod_tracking_grants;
-  REVOKE UPDATE ON TABLE dflow_prod."LicensingTime" FROM designflow_prod_tracking_grants;
+-- 5 & 6. tracking: DesignTeamTime and LicensingTime (retired Phase 6 #130)
+REVOKE UPDATE ON TABLE dflow_prod."DesignTeamTime" FROM designflow_prod_tracking_grants;
+REVOKE UPDATE ON TABLE dflow_prod."LicensingTime" FROM designflow_prod_tracking_grants;
 
-  -- Post-conditions: revoked writes refused for each runtime login.
+DO $post$
+BEGIN
+  -- Revoked writes refused for each runtime login.
   IF has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod."RFQStep"', 'UPDATE')
      OR has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', 'INSERT')
      OR has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', 'UPDATE')
      OR has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', 'DELETE')
+     OR has_table_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'INSERT')
+     OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'status', 'UPDATE')
+     OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'processed_at', 'UPDATE')
+     OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'reason', 'UPDATE')
+     OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'rows_touched', 'UPDATE')
      OR has_table_privilege('designflow_prod_item_master_runtime', 'dflow_prod."groups"', 'UPDATE')
      OR has_table_privilege('designflow_prod_tracking_runtime', 'dflow_prod."DesignTeamTime"', 'UPDATE')
      OR has_table_privilege('designflow_prod_tracking_runtime', 'dflow_prod."LicensingTime"', 'UPDATE') THEN
     RAISE EXCEPTION '#8661: one or more revoked write privileges remain on a runtime login';
   END IF;
 
-  IF to_regclass('coldlion.merch_group_event_log') IS NOT NULL THEN
-    IF has_table_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'INSERT')
-       OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'status', 'UPDATE')
-       OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'processed_at', 'UPDATE')
-       OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'reason', 'UPDATE')
-       OR has_column_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'rows_touched', 'UPDATE') THEN
-      RAISE EXCEPTION '#8661: backend runtime still holds write privilege on coldlion.merch_group_event_log';
-    END IF;
-
-    IF NOT has_table_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'SELECT')
-       OR NOT has_table_privilege('designflow_prod_data_sync_runtime', 'coldlion.merch_group_event_log', 'INSERT')
-       OR NOT has_column_privilege('designflow_prod_data_sync_runtime', 'coldlion.merch_group_event_log', 'status', 'UPDATE') THEN
-      RAISE EXCEPTION '#8661: preserved SELECT or data-sync write privilege missing on coldlion.merch_group_event_log';
-    END IF;
-  END IF;
-
-  -- Post-conditions: SELECT and owning-service writes preserved.
+  -- SELECT and owning-service writes preserved.
   IF NOT has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod."RFQStep"', 'SELECT')
      OR NOT has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', 'SELECT')
+     OR NOT has_table_privilege('designflow_prod_backend_runtime', 'coldlion.merch_group_event_log', 'SELECT')
+     OR NOT has_table_privilege('designflow_prod_data_sync_runtime', 'coldlion.merch_group_event_log', 'INSERT')
+     OR NOT has_column_privilege('designflow_prod_data_sync_runtime', 'coldlion.merch_group_event_log', 'status', 'UPDATE')
      OR NOT has_table_privilege('designflow_prod_item_master_runtime', 'dflow_prod.item_customer_selling', 'INSERT')
      OR NOT has_table_privilege('designflow_prod_item_master_runtime', 'dflow_prod.item_customer_selling', 'UPDATE')
      OR NOT has_table_privilege('designflow_prod_item_master_runtime', 'dflow_prod.item_customer_selling', 'DELETE')
@@ -113,6 +103,6 @@ BEGIN
     RAISE EXCEPTION '#8661: one or more preserved SELECT or owning-service write privileges missing';
   END IF;
 END
-$g$;
+$post$;
 
 COMMIT;

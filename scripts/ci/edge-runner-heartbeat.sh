@@ -14,21 +14,21 @@
 set -euo pipefail
 REPO="${SHARED_DB_REPO:-popcre/shared-db}"
 LABEL="${SHARED_DB_RUNNER_LABEL:-shared-db-linux}"
-RUNNER_GLOB="${SHARED_DB_RUNNER_DIR_GLOB:-$HOME/actions-runners/actions-runner-shared-db*}"
+RUNNER_USER="${SHARED_DB_RUNNER_USER:-ci-test}"
+RUNNER_GLOB="${SHARED_DB_RUNNER_DIR_GLOB:-/home/ci-test/actions-runners/actions-runner-popcre-shared-db-[12]}"
 REFRESH_SECONDS="${SHARED_DB_HEARTBEAT_REFRESH_SECONDS:-110}"
 STATE_FILE="${SHARED_DB_HEARTBEAT_STATE_FILE:-${XDG_STATE_HOME:-$HOME/.local/state}/shared-db-runner-heartbeat.last}"
 
-# Local view: each matching runner directory with a running Runner.Listener is
-# online; it is busy while that listener has a Runner.Worker child.
+# The timer runs in the sign-in account, which cannot traverse the test
+# account's home. Match its listeners by process owner and command path.
 local_state() {
-  local online=0 idle=0 dir pid
-  for dir in $RUNNER_GLOB; do
-    [ -d "$dir" ] || continue
-    pid=$(pgrep -f -x "$dir/bin/Runner.Listener run.*" | head -n 1 || true)
-    [ -n "$pid" ] || continue
+  local online=0 idle=0 pid executable command
+  while read -r pid executable command; do
+    [[ "$executable" == $RUNNER_GLOB/bin/Runner.Listener ]] || continue
+    [[ "$command" == run || "$command" == run\ * ]] || continue
     online=$((online + 1))
-    pgrep -P "$pid" -f Runner.Worker >/dev/null 2>&1 || idle=$((idle + 1))
-  done
+    pgrep -u "$RUNNER_USER" -P "$pid" -x Runner.Worker >/dev/null 2>&1 || idle=$((idle + 1))
+  done < <(pgrep -u "$RUNNER_USER" -a -x Runner.Listener)
   [ "$online" -gt 0 ] || return 1
   if [ "$idle" -gt 0 ]; then echo "online,idle"; else echo "online,busy"; fi
 }

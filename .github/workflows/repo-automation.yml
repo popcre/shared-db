@@ -501,7 +501,7 @@ jobs:
     if: github.event_name == 'pull_request'
     uses: popcre/ai-devops/.github/workflows/ai-review.yml@59fea7d5fcf556652c9511bc87360a0815c390c6 # main
     with:
-      runner_labels: '["self-hosted", "shared-db-linux"]'
+      runner_labels: '["self-hosted", "ai-devops-ai"]'
     permissions:
       contents: read
       checks: write

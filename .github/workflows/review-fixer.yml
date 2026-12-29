@@ -38,7 +38,7 @@ jobs:
     uses: popcre/ai-devops/.github/workflows/review-fixer.yml@1809f006d4d0916796f62d9714f023f9f3ced90a # main
     with:
       issue: ${{ github.event.issue.number || inputs.issue }}
-      runner_labels: '["self-hosted", "shared-db-linux"]'
+      runner_labels: '["self-hosted", "ai-devops-ai"]'
     permissions:
       contents: read
       issues: write

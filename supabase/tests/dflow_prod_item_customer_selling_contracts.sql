@@ -34,7 +34,7 @@ end $phase2$;
 do $phase3$
 begin
   if exists (select 1 from unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p
-             where has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', p) is distinct from (p <> 'TRUNCATE')
+             where has_table_privilege('designflow_prod_backend_runtime', 'dflow_prod.item_customer_selling', p) is distinct from (p = 'SELECT')
                 or has_table_privilege('designflow_prod_item_master_runtime', 'dflow_prod.item_customer_selling', p) is distinct from (p <> 'TRUNCATE')) then
     raise exception 'phase 3: DesignFlow runtime grants differ';
   end if;

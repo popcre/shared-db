@@ -151,6 +151,22 @@ class WorkflowGateTests(unittest.TestCase):
             self.compare=self.ahead('scripts/table_repack_maintenance.py')
             with self.assertRaisesRegex(maintenance.Refusal,'run proof'):maintenance.Receipts().verify_run(record)
 
+    def test_completed_run_proof_follows_only_an_exact_renumbered_commit(self):
+        old='e'*40;ref=f'refs/db-index-maintenance-operations/{OP}/preview/'
+        record=dict(run_id=123,operation_id=OP,target='preview',execution_sha=HEAD)
+        jobs={'jobs':[{'name':'Exact concurrent index maintenance','conclusion':'success'}]}
+        run={**self.run,'conclusion':'success','head_sha':old,'display_title':f'INDEX preview {ref}{old} {old}'}
+        def api(endpoint):
+            if endpoint.startswith('compare/'):return {**self.ahead(),'status':'diverged'}
+            return jobs if '/jobs' in endpoint else run
+        with tempfile.TemporaryDirectory() as folder:
+            listed=Path(folder)/'renamed.json'
+            with patch.object(maintenance,'gh',side_effect=api),patch.object(maintenance,'RENAMED_COMMITS',listed):
+                listed.write_text(json.dumps({old:HEAD}));maintenance.Receipts().verify_run(record)
+                for other in ({},{old:MERGE},{MERGE:HEAD}):
+                    listed.write_text(json.dumps(other))
+                    with self.subTest(other=other),self.assertRaisesRegex(maintenance.Refusal,'run proof'):maintenance.Receipts().verify_run(record)
+
     def test_manual_context_and_replay_refuse_even_when_api_proof_would_pass(self):
         for key,value in [('GITHUB_ACTOR','u2giants'),('GITHUB_RUN_ATTEMPT','2'),('GITHUB_EVENT_NAME','push')]:
             before=self.env[key];self.env[key]=value

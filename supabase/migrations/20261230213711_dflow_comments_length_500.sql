@@ -1,6 +1,6 @@
 -- derived-from: none
 -- Work issue #8725 (popcre/designflow-backend#1238), sandbox half (schema dflow on
--- the DesignFlow non-production project). Live half: 20261230210211.
+-- the DesignFlow non-production project). Live half: 20261230213853.
 -- 20260710172623 was meant to widen this column, but on December 30, 2026 the
 -- sandbox still refused a 51-character comment ("value too long for type
 -- character varying(50)"), so it never took effect there.
@@ -15,7 +15,7 @@ set statement_timeout = '60s';
 do $$
 begin
   if to_regnamespace('dflow_prod') is not null then
-    raise exception '#8725/20261230205611 self-check: schema dflow_prod exists here. This is the production project; never apply the sandbox half here.'
+    raise exception '#8725/20261230213711 self-check: schema dflow_prod exists here. This is the production project; never apply the sandbox half here.'
       using errcode = 'feature_not_supported';
   end if;
 end $$;

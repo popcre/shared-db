@@ -597,7 +597,8 @@ class SourceProofTests(unittest.TestCase):
                     return {"check_runs": default_checks if checks is None else checks}
                 raise AssertionError("unexpected source read, including retired authorization")
             side_effect = None if ancestor else subprocess.CalledProcessError(1, ["git", "merge-base"])
-            with patch.object(risk, "gh_json", side_effect=api), patch.object(risk.subprocess, "run", side_effect=side_effect):
+            with patch.object(risk, "gh_json", side_effect=api), patch.object(risk.subprocess, "run", side_effect=side_effect,
+                    return_value=subprocess.CompletedProcess([], 0)):
                 return sp.source_proof(repo, 7, "a" * 40, "20260101000000")
 
     def test_native_merged_source_needs_no_retired_authorization(self):

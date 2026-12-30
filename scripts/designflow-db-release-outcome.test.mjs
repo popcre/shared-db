@@ -174,8 +174,8 @@ test('the checker recognises its own alarms and no stranger\'s issue', () => {
   assert.equal(isOwnAlarm(row('u2giants', 'MEMBER', { pull_request: {} })), false);
 });
 
-test('no workflow but the mirror fallback may use the owner\'s key', () => {
+test('no workflow uses the owner\'s old key', () => {
   const dir = new URL('../.github/workflows/', import.meta.url);
   const users = readdirSync(dir).filter(name => /secrets\.SYNC_TOKEN/.test(readFileSync(new URL(name, dir), 'utf8')));
-  assert.deepEqual(users, ['sync.yml']);
+  assert.deepEqual(users, []);
 });

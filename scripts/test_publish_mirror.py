@@ -182,15 +182,14 @@ class SyncWorkflow(unittest.TestCase):
         for old in ('x-access-token:', 'git push', 'git clone', 'GITHUB_SHA'):
             self.assertNotIn(old, self.job)
 
-    def test_configured_app_is_scoped_to_one_target_without_pat_fallback(self):
+    def test_each_target_gets_its_own_app_token_and_no_other_key(self):
         self.assertIn('owner: ${{ steps.target.outputs.owner }}', self.job)
         self.assertIn('repositories: ${{ steps.target.outputs.repository }}', self.job)
         self.assertIn('permission-contents: write', self.job)
-        switch = "contains(fromJSON(vars.MIRROR_APP_TARGETS || '[]'), matrix.target)"
-        self.assertEqual(self.job.count('if: ' + switch), 2)
-        # A listed target whose token cannot be made fails; it never falls back to the old key.
-        self.assertIn(f"steps.mirror-token.outputs.token || (!{switch} && secrets.SYNC_TOKEN) || ''", self.job)
-        self.assertEqual(self.job.count('secrets.SYNC_TOKEN'), 1)
+        # A target whose token cannot be made fails; there is nothing to fall back to.
+        self.assertIn('GH_TOKEN: ${{ steps.mirror-token.outputs.token }}\n', self.job)
+        for old in ('MIRROR_APP_TARGETS', 'SYNC_TOKEN'):
+            self.assertNotIn(old, self.job)
         for owner in ('U2GIANTS', 'POPCRE'):
             self.assertIn(f'vars.MIRROR_APP_ID_{owner}', self.job)
             self.assertIn(f'secrets.MIRROR_APP_PRIVATE_KEY_{owner}', self.job)

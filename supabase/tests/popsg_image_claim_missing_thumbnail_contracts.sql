@@ -75,11 +75,9 @@ begin
     raise exception 'late thumbnail becomes claimable: it was not claimed';
   end if;
 
-  -- the claim's document predicate can use the new index; the broader ones are
-  -- dropped (and rolled back) so that they cannot answer in its place
+  -- the claim's document predicate can use the new index; the broader one is
+  -- dropped (and rolled back) so that it cannot answer in its place
   drop index public.idx_sg_search_documents_embedding_pending;
-  drop index public.idx_sg_search_documents_meter_pending;
-  drop index public.idx_sg_search_documents_claim_pending;
   set local enable_seqscan = off;
   set local enable_bitmapscan = off;
   for v_line in execute $q$explain (costs off)

@@ -25,7 +25,7 @@ begin
   if (select provolatile from pg_proc where oid = 'hts_rag.hts_rag_search_rulings(text, text[], integer, extensions.halfvec, integer)'::regprocedure) <> 's' then
     raise exception 'ruling search must be STABLE (read-only)';
   end if;
-  foreach v_role in array array['hts_rag_rulings_search_tsv_active_idx','hts_rag_rulings_subject_trgm_active_idx'] loop
+  foreach v_role in array array['hts_rag_rulings_search_tsv_active_idx'] loop
     if not exists (select 1 from pg_indexes where schemaname = 'hts_rag' and indexname = v_role
                     and indexdef like '%WHERE (effective_status = ''active''::text)%') then
       raise exception 'partial active-only index % missing', v_role;

@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261230161050",
+  "migration_sha256": "1828d3411a7c73d947d19c7c0323a32ca8afc10f7d7d3bb2c3d91770892f232a",
+  "checks": [
+    {
+      "id": "unused_index_8161_public_gone_01",
+      "kind": "catalog_absence",
+      "object": "public.idx_sg_search_documents_claim_pending",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_public_gone_02",
+      "kind": "catalog_absence",
+      "object": "public.idx_sg_search_documents_meter_pending",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_public_gone_03",
+      "kind": "catalog_absence",
+      "object": "public.idx_sg_search_documents_meter_errored",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_public_gone_04",
+      "kind": "catalog_absence",
+      "object": "public.idx_sg_search_documents_meter_exhausted",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_public_gone_05",
+      "kind": "catalog_absence",
+      "object": "public.idx_pdf_text_samples_extracted_text_search",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_public_gone_06",
+      "kind": "catalog_absence",
+      "object": "public.idx_style_tracker_rows_row_data_gin",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_public_gone_07",
+      "kind": "catalog_absence",
+      "object": "public.idx_style_groups_full_text_search",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_public_gone_08",
+      "kind": "catalog_absence",
+      "object": "public.idx_style_guide_tags_display_trgm",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_public_gone_09",
+      "kind": "catalog_absence",
+      "object": "public.idx_style_guide_files_tag_names",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_public_gone_10",
+      "kind": "catalog_absence",
+      "object": "public.idx_sgf_normalized_name",
+      "expected_count": 1
+    }
+  ]
+}

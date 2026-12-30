@@ -64,7 +64,7 @@
     },
     "repack-20261230-06ab4501": {
       "kind": "table-repack/v1",
-      "source_pr": 1,
+      "source_pr": 8745,
       "work_issue": 5886,
       "claim_issue": 8744,
       "table": "hts_rag.hts_rag_ruling_ingest_jobs",

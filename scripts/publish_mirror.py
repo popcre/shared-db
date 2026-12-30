@@ -12,6 +12,7 @@ else's commit is overwritten. The commit names the exact source commit.
 The login goes to git through a credential helper that reads the environment. It is
 never part of an address, so git neither stores nor prints it.
 """
+import base64
 import os
 import pathlib
 import subprocess
@@ -23,17 +24,26 @@ AUTHOR = 'shared-db-sync[bot]'
 ATTEMPTS = 3
 WITHIN_SECONDS = 300
 HELPER = '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'
+HELPER_KEY = 'credential.https://github.com.helper'
 
 
 class PublishError(Exception):
     """This consumer did not get the copy. The message says why."""
 
 
+def git_diagnostic(stderr):
+    token = os.environ.get('GH_TOKEN')
+    if token:
+        basic = base64.b64encode(f'x-access-token:{token}'.encode()).decode()
+        stderr = stderr.replace(basic, '[redacted]').replace(token, '[redacted]')
+    return stderr.strip()[-600:]
+
+
 def git(folder, *arguments, ok=(0,)):
     done = subprocess.run(['git', '-C', str(folder), *arguments], capture_output=True, text=True,
                           encoding='utf-8', errors='surrogateescape')
     if done.returncode not in ok:
-        raise PublishError(f'git {arguments[0]} failed ({done.returncode}): {done.stderr.strip()[-600:]}')
+        raise PublishError(f'git {arguments[0]} failed ({done.returncode}): {git_diagnostic(done.stderr)}')
     return done
 
 
@@ -67,7 +77,10 @@ def copy(source, target):
     (source / 'apps').mkdir(exist_ok=True)
     # Keeps the exclusion tested before a real app exists here.
     (source / 'apps/.sync-exclusion-probe').touch()
-    done = subprocess.run([sys.executable, str(source / 'scripts/consumer_mirror.py'), str(source), str(target / FOLDER)])
+    env = os.environ.copy()
+    env.pop('GH_TOKEN', None)
+    done = subprocess.run([sys.executable, str(source / 'scripts/consumer_mirror.py'), str(source), str(target / FOLDER)],
+                          env=env)
     if done.returncode:
         raise PublishError('the checked copy refused; its message is above')
     if os.path.lexists(target / FOLDER / 'apps'):
@@ -83,7 +96,7 @@ def commit_copy(target, commit):
     changed = [name for name in listed.split('\0') if name]
     outside = [name for name in changed if not name.startswith(f'{FOLDER}/')]
     if outside:
-        raise PublishError(f'{len(outside)} change(s) outside {FOLDER}/ (first: {outside[0]}); nothing was pushed')
+        raise PublishError(f'{len(outside)} change(s) outside {FOLDER}/ (first: {git_diagnostic(outside[0])}); nothing was pushed')
     if not changed:
         return False
     git(target, 'commit', '-q', '-m', f'chore: sync shared-db @ popcre/shared-db@{commit}')
@@ -93,7 +106,10 @@ def commit_copy(target, commit):
 def publish(source, target, address, *, clock=time.monotonic, log=print):
     subprocess.run(['git', 'init', '-q', str(target)], check=True)
     git(target, 'remote', 'add', 'origin', address)
-    for name, value in (('credential.helper', HELPER), ('user.name', AUTHOR),
+    # Reset inherited helpers so only the job's credential is offered to GitHub.
+    git(target, 'config', '--add', HELPER_KEY, '')
+    git(target, 'config', '--add', HELPER_KEY, HELPER)
+    for name, value in (('user.name', AUTHOR),
                         ('user.email', 'shared-db-sync@users.noreply.github.com')):
         git(target, 'config', name, value)
     head = git(target, 'ls-remote', '--symref', 'origin', 'HEAD').stdout.split()
@@ -120,7 +136,7 @@ def publish(source, target, address, *, clock=time.monotonic, log=print):
         if done.returncode == 0:
             log(f'Published {commit}.')
             return 'published'
-        log(f'The push was not accepted (attempt {attempt}): {done.stderr.strip()[-600:]}')
+        log(f'The push was not accepted (attempt {attempt}): {git_diagnostic(done.stderr)}')
     raise PublishError(f'the copy could not be pushed in {ATTEMPTS} attempts or {WITHIN_SECONDS} seconds')
 
 

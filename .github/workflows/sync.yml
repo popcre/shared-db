@@ -10,7 +10,8 @@
 # - Deploy suppression is handled by consumer CI/CD path filters, not by
 #   removing consumers from this matrix. The popcre sandbox Cloud Build triggers
 #   should ignore `shared-db/**`.
-# - Auth: a classic PAT with `repo` scope, stored as the `SYNC_TOKEN` secret.
+# - Auth: a repository-scoped App token once MIRROR_APP_ID is configured.
+#   Until then, the mirror continues to use the existing SYNC_TOKEN secret.
 #
 # To change the destination folder, edit FOLDER in scripts/publish_mirror.py.
 # To add/remove a consumer, edit the matrix.target list.
@@ -89,11 +90,32 @@ jobs:
           path: source
           fetch-depth: 1
 
+      - name: Select the target installation and repository
+        id: target
+        if: vars.MIRROR_APP_ID != ''
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          echo "owner=${TARGET%/*}" >> "$GITHUB_OUTPUT"
+          echo "repository=${TARGET#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Mint the mirror token for this repository
+        id: mirror-token
+        if: vars.MIRROR_APP_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.MIRROR_APP_ID }}
+          private-key: ${{ secrets.MIRROR_APP_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.repository }}
+          permission-contents: write
+
       # Newest main, copied with its checks, labelled with its full commit, pushed
       # without force and rebuilt when it loses a race (#8190).
       - name: Publish the copy
         env:
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          GH_TOKEN: ${{ steps.mirror-token.outputs.token || (vars.MIRROR_APP_ID == '' && secrets.SYNC_TOKEN) || '' }}
+          GIT_TERMINAL_PROMPT: '0'
           TARGET: ${{ matrix.target }}
         run: python3 source/scripts/publish_mirror.py "$TARGET"
 

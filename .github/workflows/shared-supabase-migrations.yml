@@ -1312,7 +1312,7 @@ jobs:
             # merge commit and an ancestor of exact main. Every gate below is the
             # same one the merged lane passes.
             LIVE_MERGE_SHA="$(node "$GITHUB_WORKSPACE/scripts/gh-read.mjs" api "repos/${GITHUB_REPOSITORY}/pulls/${SOURCE_PR}" --jq 'if .merged == true then .merge_commit_sha else "" end')"
-            if [ "$LIVE_MERGE_SHA" != "$RECOVERED_MERGE_SHA" ] || ! git merge-base --is-ancestor "$RECOVERED_MERGE_SHA" "$MAIN_SHA"; then
+            if [ "$LIVE_MERGE_SHA" != "$RECOVERED_MERGE_SHA" ] || ! python3 scripts/main_lineage.py "$RECOVERED_MERGE_SHA" "$MAIN_SHA"; then
               echo "::error::ENGINEER ACTION REQUIRED: the recovered merge hash is not the live merge commit of source PR ${SOURCE_PR} on exact main. Nothing was dispatched." >&2
               exit 2
             fi
@@ -1326,7 +1326,7 @@ jobs:
           # main plus the preview evidence is the source of truth; the guarded-merge
           # authorization status is no longer read.
           SOURCE_MERGE_SHA="$(node "$GITHUB_WORKSPACE/scripts/gh-read.mjs" api "repos/${GITHUB_REPOSITORY}/pulls/${SOURCE_PR}" --jq 'if .merged == true then .merge_commit_sha else "" end')"
-          if ! [[ "$SOURCE_MERGE_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$SOURCE_MERGE_SHA" "$MAIN_SHA"; then
+          if ! [[ "$SOURCE_MERGE_SHA" =~ ^[0-9a-f]{40}$ ]] || ! python3 scripts/main_lineage.py "$SOURCE_MERGE_SHA" "$MAIN_SHA"; then
             echo "::error::ENGINEER ACTION REQUIRED: source PR ${SOURCE_PR} has no merge commit on exact main. Nothing was dispatched." >&2
             exit 2
           fi

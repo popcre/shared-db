@@ -34,6 +34,7 @@ from historical_preview_recovery import verify as verify_historical_preview
 from historical_preview_recovery import prove_pr_authored
 from preview_instance_binding import verify as verify_preview_instance_binding
 from production_owner_decision_evidence import TRANSIENT_GITHUB_ERRORS, verify_artifact as verify_owner_decision
+from main_lineage import require_on_main
 
 REPOSITORY = current_repository()  # never hard-coded (#2530)
 # The production database's identity. It is deliberately a constant and NOT
@@ -498,10 +499,7 @@ def prove_activation(
         raise RiskGateError("ai-devops policy PR merge is not proved")
     if data["shared_db_pr"] != 1021 or data["ai_devops_pr"] != 24:
         raise RiskGateError("activation is not bound to the two reviewed policy PRs")
-    subprocess.run(
-        ["git", "merge-base", "--is-ancestor", data["shared_db_merge_sha"], main_sha],
-        cwd=repo_root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
+    require_on_main(data["shared_db_merge_sha"], main_sha, repo_root)
     forward = repo_root / data["forward_test_path"]
     if sha256_file(forward) != data["forward_test_sha256"]:
         raise RiskGateError("forward-test proof does not match the activated record")
@@ -869,6 +867,7 @@ PREVIEW_PRODUCER_PATHS = (
     # separately demands run head == exact main; pinned so that coupling cannot
     # silently loosen later.
     "scripts/historical_preview_recovery.py",
+    "scripts/main_lineage.py",
     # Writes the instance binding INTO the evidence artifact. If this file could
     # differ from exact main, the applied commit and the preview project ref in
     # the evidence would be whatever a doctored checkout chose to write.
@@ -1567,7 +1566,17 @@ def prove_preview_producer_matches_main(
                 f"exact main {main_sha} being promoted"
             )
     else:
-        prove_applied_commit_is_main_line(target.sha, main_sha, api)
+        try:
+            prove_applied_commit_is_main_line(target.sha, main_sha, api)
+        except RiskGateError as original_error:
+            # Only a proven rename can change the merge tree we pin against.
+            try:
+                resolved = require_on_main(target.sha, main_sha, repo_root or Path.cwd())
+            except (subprocess.CalledProcessError, ValueError) as exc:
+                raise original_error from exc
+            if resolved == target.sha:
+                raise
+            target = authored_merge(resolved)
     if ref == target.sha:
         return
     independent = independent_sidecar_paths(promoted_versions, repo_root)
@@ -2519,10 +2528,7 @@ def prove_pr_and_checks(
     head = head_obj.get("sha") if isinstance(head_obj, dict) else None
     if not re.fullmatch(r"[0-9a-f]{40}", str(head)):
         raise RiskGateError("source PR has no exact head")
-    subprocess.run(
-        ["git", "merge-base", "--is-ancestor", merge_commit_sha, main_sha],
-        cwd=repo_root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
+    require_on_main(merge_commit_sha, main_sha, repo_root)
     checks_endpoint = f"repos/{REPOSITORY}/commits/{head}/check-runs?per_page=100"
     checks = api_sublist(api_object(api, checks_endpoint), "check_runs", checks_endpoint)
     conclusions = {

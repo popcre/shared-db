@@ -11,7 +11,7 @@ read-when: reviewing how the OPA source-of-truth migrations were built and verif
 
 This records what was actually built from
 [`README.md`](./README.md) (the authoritative design, PR #485, which supersedes
-`../opa-characters-20260806/DESIGN.md` from PR #476), where the build
+the earlier design document from PR #476), where the build
 **deliberately departs** from that design, and every migration it depends on.
 
 **Author:** sub-agent `opa-build`, dispatched by the shared-db coordinator

@@ -99,15 +99,15 @@ Live `pg_get_functiondef` inspection of the active search and candidate RPCs as 
 
 | Workload | Plan / Index Used | Execution Time |
 |---|---|---|
-| `public.search_dam_documents('mickey', '{}', 20, 0)` | RPC returned 20 rows (cold buffers: 13,496 disk reads) | 3864.5 ms |
-| `public.search_assets_full_text('mickey', 20)` | RPC returned 20 rows (warm buffers) | 652.2 ms |
-| `public.search_style_guide_library_v2` (keyword `'mickey'`, `service_role`) | RPC succeeded; unauthorized call rejected `42501: PopSG access required` | 1631.1 ms |
-| `public.search_style_guide_library_v2` (tag filter `['mickey']`, `service_role`) | RPC succeeded | 3300.9 ms |
+| `public.search_dam_documents('DY/MM', '{}', 20, 0)` | RPC returned 20 rows (cold buffers: 13,496 disk reads) | 3864.5 ms |
+| `public.search_assets_full_text('DY/MM', 20)` | RPC returned 20 rows (warm buffers) | 652.2 ms |
+| `public.search_style_guide_library_v2` (keyword `'DY/MM'`, `service_role`) | RPC succeeded; unauthorized call rejected `42501: PopSG access required` | 1631.1 ms |
+| `public.search_style_guide_library_v2` (tag filter `['DY/MM']`, `service_role`) | RPC succeeded | 3300.9 ms |
 | `public.get_ai_tag_candidates('all', 20)` + inner query | **Index Only Scan** on `idx_assets_ai_tag_all_candidates` | 23.0 ms RPC / 9.6 ms inner |
 | `public.get_ai_tag_candidates('untagged', 20)` + inner query | **Index Only Scan** on `idx_assets_ai_tag_untagged_candidates` | 62.2 ms RPC / 8.0 ms inner |
 | `public.style_guide_files` equality browse (`directory_path = ... AND is_active`) | **Index Scan** on `idx_sgf_directory_path` | 4.3 ms |
-| `public.style_guide_files` path search (`relative_path ILIKE '%mickey%'`) | **Index Scan** on `idx_sgf_active_preview_category` | 7.5 ms |
-| `public.assets` path search (`relative_path ILIKE '%mickey%'`) | **Bitmap Index Scan** on `idx_assets_relative_path_trgm` | 60.6 ms |
+| `public.style_guide_files` path search (`relative_path ILIKE '%DY/MM%'`) | **Index Scan** on `idx_sgf_active_preview_category` | 7.5 ms |
+| `public.assets` path search (`relative_path ILIKE '%DY/MM%'`) | **Bitmap Index Scan** on `idx_assets_relative_path_trgm` | 60.6 ms |
 | `public.style_guide_search_documents` (`search_vector`) & `public.dam_search_keys` (`search_tsv`) | Direct full-text inner checks | 4.1 ms / 3.2 ms |
 
 ### Representative App Access (`has_function_privilege`)

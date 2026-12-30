@@ -171,7 +171,7 @@ codes, distinct across both divisions) compared against production `core.licenso
 |---|---|---|
 | **Present in both, names match exactly** | **19** | `1P AA CB CC DC DY HP MV NB PN PP SE SM SS SW VM WB WW ZZ` |
 | Present in both, **names differ** | **0** | — |
-| **ColdLion only** | **3** | `FK` FRIDA KAHLO · `NA` NASA · `ZG` ZAG |
+| **ColdLion only** | **3** | `FK` FR/FK · `NA` NASA · `ZG` ZAG |
 | **Supabase only** | **7** | `FR` FRIENDS TV (active, 1 property) · `X-NASA` NASA (active, 0 properties) · `X-ANHEUSERBUSCH` · `X-FORD` · `X-MILLERCOORS` · `X-NCAA` · `X-NFL` (all five `potential`, 0 properties) |
 
 ### 2.2 Properties — 285 in ColdLion, 256 in Supabase
@@ -181,7 +181,7 @@ codes, distinct across both divisions) compared against production `core.licenso
 | **Present in both, names match exactly** | **252** | — |
 | Present in both, **names differ** | **0** | — |
 | **ColdLion only** | **33** | `55 75 90 AM1 AM2 BB BH CHR CU EP EX FB FE FG FSD GE1 GRE HDS LB MG1 MG2 MGM MY SGT SM1 SM6 SM7 TNT TZ1 TZ2 TZ3 WND YS` |
-| **Supabase only** | **4** | `ADT` ADVENTURE TIME · `OGW` OVER THE GARDEN WALL · `RS` REGULAR SHOW · `SFS` SMILING FRIENDS — all four under licensor `WB`, and **all four carry zero PopDAM assets** |
+| **Supabase only** | **4** | `ADT` WB/ADT · `OGW` WB/OGW · `RS` WB/RS · `SFS` WB/SFS — all four under licensor `WB`, and **all four carry zero PopDAM assets** |
 
 **The 252/33 split reproduces the 2026-07-31 figures exactly, one week later, and this time against
 PRODUCTION rather than preview.** That document measured 33 and 3 on preview; the same numbers hold
@@ -206,9 +206,9 @@ is the only confirmed instance in the licensor set, and it already has an owner 
 **Shape 2 — the same code means different things (needs a TYPED mapping, never a code-only one).**
 This is the real trap and it is worse than previously documented. **15 of ColdLion's 22 licensor
 codes are also ColdLion property codes:** `1P CB CC DC DY FK HP MV PN PP SE SM SS SW WW`. [MEASURED]
-Concretely, in ColdLion `FK` is a licensor (FRIDA KAHLO); in Supabase `FK` is a *property* named
-FRIDA KAHLO sitting under licensor `FR` (FRIENDS TV). And `FR` in ColdLion is a *property*
-("1ST ORDER TROOPER") while `FR` in Supabase is a *licensor* (FRIENDS TV).
+Concretely, in ColdLion `FK` is a licensor (FR/FK); in Supabase `FK` is a *property* named
+FR/FK sitting under licensor `FR` (FRIENDS TV). And `FR` in ColdLion is a *property*
+("SW/FR") while `FR` in Supabase is a *licensor* (FRIENDS TV).
 
 **A mapping keyed on code alone is guaranteed to corrupt this data.** The mapping key must be the
 full four-part ColdLion identity `(companyCode, divisionCode, mgTypeCode, mgCode)` → our UUID. This
@@ -256,8 +256,8 @@ and a new Albert approval* — that machinery already exists and must be reused.
 
 **Rows already ruled on and NOT open for re-litigation** [DOC `AGENTS.md` §6.9, §6.10, intake]:
 `FK`/`NA`/`ZG` are imported; property `FK` is re-pointed; anything under `FR` is re-homed; `X-NASA`
-reconciles to `NA`; **`FR` is removed entirely and LAST**; FRIDA KAHLO stays as a real licensor;
-Coco IS a Disney licence; `DY` and `DS` are one company.
+reconciles to `NA`; **`FR` is removed entirely and LAST**; FR/FK stays as a real licensor;
+DY/CC IS a Disney licence; `DY` and `DS` are one company.
 
 ### 2.7 A caveat on my own numbers, stated so nobody launders it into a fact
 
@@ -386,8 +386,8 @@ and migrations alone and could not see any of this:
 - `designflow-frontend/src/app/pages/rfq/helpers/desc-cleaner.ts:98-108` — **40 hard-coded licensor
   and brand names** (`'Disney'`, `'Warner Bros'`, `'Marvel'`, `'DC Comics'`, `'Nickelodeon'`,
   `'Sanrio'`, `'LEGO'`, …).
-- Same file, `:115-138` — **~110 hard-coded character and property names** (Mickey Mouse,
-  Spider-Man, Elsa, Snoopy, Yoda, Voldemort, …). Merged with the DB list at `:109` and regex-stripped
+- Same file, `:115-138` — **~110 hard-coded character and property names** (DY/MM,
+  MV/SP, Elsa, Snoopy, Yoda, Voldemort, …). Merged with the DB list at `:109` and regex-stripped
   from RFQ descriptions before customs classification.
 - `addNewProduct.component.ts:28` — `SPRUCE_NON_LIC_DIV_CODE_ID = 9`, a literal division id that
   suppresses licensor/property entirely; the same bare `9` recurs at
@@ -667,7 +667,7 @@ from Albert's priority; it is the safety rehearsal for it. Do not let anyone rep
 That is a manageable list you could review in an afternoon.
 
 The real risk is different from the one you expected. ColdLion cannot tell us two things, ever:
-which brand belongs to which owner (is Batman under DC or Warner?), and whether a licence has
+which brand belongs to which owner (is WB/BM under DC or Warner?), and whether a licence has
 expired. Our database refuses to store a brand without an owner. So switching to ColdLion means
 **we take over owning those two facts by hand, permanently.**
 

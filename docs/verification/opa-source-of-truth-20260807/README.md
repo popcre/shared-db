@@ -232,7 +232,7 @@ a numeric `source_licensed_property_id`.
 | Style guides where dflow has **more** characters than OPA | **0** |
 | Total character rows: dflow vs OPA, same 178 | 4,921 vs **4,967** |
 
-Examples: `92` → `101 Dalmatians`; `1159115273` → `Marvel Studios: The Infinity
+Examples: `92` → `DY/1D`; `1159115273` → `Marvel Studios: The Infinity
 Saga - No Likeness`. Independently re-verified by the coordinator against the CSV.
 
 **This is an exact-key join on 178 Disney-issued integers plus name and child-set
@@ -352,9 +352,9 @@ variant. **That is the real answer, and it is why §8 asks Albert directly.**
 
 | Licensor | `core.property` rows | Character of the names |
 | --- | ---: | --- |
-| `DY` DISNEY | **39** | `ALADDIN`, `CARS`, `CLASSIC PROPERTIES`, **`MOVIE POSTER`**, **`POSTER VERBIAGE`**, **`SPELLS`**, `CHARACTER GROUP` |
-| `MV` MARVEL | **29** | `AVENGERS GROUP`, `GAMERVERSE`, `MARVEL ASSORTED STYLES`, `SPIDER MAN` |
-| `SW` STAR WARS | **28** | `BB-8`, `DARTH VADER`, `TIE FIGHTER`, `XWING`, `YODA` |
+| `DY` DISNEY | **39** | `DY/AD`, `CARS`, `DY/CP`, **`MOVIE POSTER`**, **`POSTER VERBIAGE`**, **`SPELLS`**, `CHARACTER GROUP` |
+| `MV` MARVEL | **29** | `MV/AV`, `MV/GM`, `MV/MV`, `MV/SP` |
+| `SW` STAR WARS | **28** | `SW/B8`, `SW/DV`, `SW/TF`, `SW/XW`, `SW/YD` |
 
 ### 4.2 Low overlap is EXPECTED and is not an error
 
@@ -366,13 +366,13 @@ and is confirmed here.
 Disney's property list.** `MOVIE POSTER`, `POSTER VERBIAGE` and `SPELLS` are not
 Disney properties in any sense — they are POP's own grouping buckets. Under
 `SW`, the rows are not properties at all but **characters and vehicles**
-(`YODA`, `TIE FIGHTER`, `XWING`) filed at property level.
+(`SW/YD`, `SW/TF`, `SW/XW`) filed at property level.
 
 Per `docs/style-guides-characters-and-royalties.md` §5A.2, this is deliberate:
 **the canonical property list mirrors ColdLion — what POP produces or holds a
 code for.** Being licensed for a title is explicitly *not* enough to make it a
 property, classics collapse into the `CP` bucket, and no-code titles
-(Luca, Kim Possible, Inside Out) are excluded on purpose.
+(DY/LC, DY/KPB, property bd3152c3-ec56-4f8e-968e-4a37d77cf064) are excluded on purpose.
 
 > **Therefore: OPA's 1,445 and `core.property`'s 96 Disney-family rows are
 > answering different questions. A low match rate confirms both are working
@@ -439,8 +439,8 @@ Likeness`, `- Individual Characters`, `- Discontinued as of …`, `- Do Not Use`
 > characters owned by many properties. It shows one property written twice for
 > contract reasons, 92% of the time.**
 
-`Iron Man ( Iron Man 2 Movie )` appearing under both `Iron Man 2 Movie - No
-Likeness - Discontinued as of 1-Aug-12` and `Iron Man 2 Movie - With Likeness`
+`MV/RM ( property 6d62c46c-3a2a-44e2-8d1a-35135d270136 Movie )` appearing under both `property 6d62c46c-3a2a-44e2-8d1a-35135d270136 Movie - No
+Likeness - Discontinued as of 1-Aug-12` and `property 6d62c46c-3a2a-44e2-8d1a-35135d270136`
 is **one character in one property**, licensed two ways. Treating that as
 multi-property ownership would be the §6 Error 3 of
 `docs/style-guides-characters-and-royalties.md` repeated exactly — chaining the
@@ -448,12 +448,12 @@ style axis into the ownership axis.
 
 ### 5.3 The 42 — a Disney-side defect, not a modelling truth
 
-`Morbius Movie 2020 - No Likeness` holds **32** characters. **30 of them are
-named `( MS Disney Plus TV Shows )`** — `Captain America`, `Baron Zemo`,
+`property dc302db2-dbf5-413f-abe2-d57e0c692924` holds **32** characters. **30 of them are
+named `( MS DY/DYP )`** — `MV/CA`, `Baron Zemo`,
 `Bishop, Kate`, `Falcon`, `Gamora, Daughter of Thanos`. Exactly **one** is named
-for Morbius. **31 of the 32 also appear under another property.**
+for property dc302db2-dbf5-413f-abe2-d57e0c692924. **31 of the 32 also appear under another property.**
 
-A block of Disney+ TV characters is mis-filed under the Morbius property **in
+A block of Disney+ TV characters is mis-filed under the property dc302db2-dbf5-413f-abe2-d57e0c692924 property **in
 Disney's own portal.** This is a defect in the source, and it is a concrete
 counter-example to "Disney is always right".
 
@@ -621,10 +621,10 @@ names before suffix stripping). **OPA distinct normalised base names: 6,564.**
 - `agony (symbiote` — **our** value has an unclosed parenthesis. A defect on our
   side that OPA exposes.
 - `baxter building` — a **location**, not a character.
-- `cars 2 - mustangerberger lizzie sherif london police ford - alone` — a
+- `property cade6ab2-d287-48e1-82f9-d1655c33030b - mustangerberger lizzie sherif london police ford - alone` — a
   corrupted concatenation on our side.
 - `doofus - do not use` — carries its own retirement marker.
-- `aladdin - w smith` — an actor-likeness note, not a character name.
+- `DY/AD - w smith` — an actor-likeness note, not a character name.
 - `belova, yelena` — **already in OPA's surname form**, so this is a
   normalisation artefact of my own comparison, not a real miss.
 
@@ -870,7 +870,7 @@ comment on column plm.opa_property_character.option_source_id is
 
 comment on column plm.opa_property_character.property_name is
   'Disney''s exact property display name, verbatim. NOT unique: 1,444 distinct '
-  'names across 1,445 distinct licensed_property_id values ("Davy Crockett" is '
+  'names across 1,445 distinct licensed_property_id values ("property b07dfdc5-498e-4203-8bd1-2cf018122b92" is '
   'both 216 and 425). 138 names carry a likeness contract split and 18 carry '
   '"- Individual Characters"; collapsing those qualifiers yields 1,354 base '
   'names. Disney also writes many character names surname-first ("Watson, '
@@ -1123,9 +1123,9 @@ smaller and safer than expected. Two decisions are yours.
 You run the licensing side, so you may simply know this. Everything else hangs
 off it.
 
-Disney's picker has 1,445 entries. Some look like whole titles (`Lion King`,
+Disney's picker has 1,445 entries. Some look like whole titles (`property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`,
 `24`, `ABC News`). Some look like art styles or contract versions of one title
-(`Avengers Movie 3 - No Likeness` and `Avengers Movie 3 - With Likeness` are two
+(`MV/AV Movie 3 - No Likeness` and `MV/AV Movie 3 - With Likeness` are two
 separate entries for one film).
 
 - **Strongest reason they are properties:** about 1,267 of the 1,445 are titles
@@ -1235,7 +1235,7 @@ good data.
    re-pull. Load the same screen with a different `lob` and compare against 1,445.
 4. **What `optionSourceID` means.** Constant `1007` on all 10,262 rows.
 5. **What `brandPropertyID` means.** 1,345 distinct values, stored, uninterpreted.
-6. **Whether the 30 mis-filed Morbius characters are a Disney bug or a licensing
+6. **Whether the 30 mis-filed property dc302db2-dbf5-413f-abe2-d57e0c692924 characters are a Disney bug or a licensing
    fact we do not understand** (§5.3). **Worth asking Disney or Laura.** It is
    the clearest counter-example to "Disney is always right" we have.
 7. **Whether the 58 hard misses (§6.2) should be corrected, retired or kept.**
@@ -1244,7 +1244,7 @@ good data.
    ID beside a long modern one, e.g. `Beagle Boys` has three (`510`, `512`,
    `518031315`). Looks like a Disney system migration that left both generations
    live. **Do not dedupe without asking Disney.**
-9. **`Davy Crockett` is two different Disney properties (`216` and `425`) sharing
+9. **`property b07dfdc5-498e-4203-8bd1-2cf018122b92` is two different Disney properties (`216` and `425`) sharing
    one name.** Not disambiguated.
 10. **Whether `api.coldlion_*_reconciliation` are definer- or invoker-security
     views** (§7.5). If definer, a pre-existing finding to raise separately.
@@ -1291,4 +1291,4 @@ Listed here rather than raised as task chips, per the brief.
   this is a recommendation, not an edit.
 - **Serialise this against the ColdLion licensor/property cutover** — both touch
   the property spine (AGENTS.md §4 rule 1).
-- Raise the Morbius block (§5.3) with Laura or Disney.
+- Raise the property dc302db2-dbf5-413f-abe2-d57e0c692924 block (§5.3) with Laura or Disney.

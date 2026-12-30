@@ -50,7 +50,7 @@ Shape alone cannot separate a git commit SHA — harmless, and this repo quotes 
 - **line 3084** — WI-59 Read the diffs of the nine PRs that merged outside coordinator control
   - `…t the current schema.** 'origin/main' is at '[[e5************]]' with **399** migration files, maximum versi…`
 - **line 4464** — WI-07 Move licensor/property off Cloud SQL, with ColdLion as the source
-  - `…TV / FRIDA KAHLO ruling'. Squash commit **'[[35************]]'** ('3501973'), merged 2026-08-03 15:29 UT…`
+  - `…TV / FR/FK ruling'. Squash commit **'[[35************]]'** ('3501973'), merged 2026-08-03 15:29 UT…`
 
 ## 1Password item and vault IDs, and field names
 
@@ -67,7 +67,7 @@ Shape alone cannot separate a git commit SHA — harmless, and this repo quotes 
 
 **Proposal if confirmed: `redact`.**
 
-- **line 849** — WI-05 Promote migration 20260807030000 (the Coco ruling) to production
+- **line 849** — WI-05 Promote migration 20260807030000 (the DY/CC ruling) to production
   - `…'main' in PR #481 and rehearsed on preview ('[[rj************]]', applied 2026-08-07 03:07 UTC and re-verifi…`
 - **line 1865** — WI-31 DesignFlow: show an item's UPCs on the item detail page (app-side half)
   - `…ead live today (2026-08-03) against project '[[qs************]]' with read-only 'select' statements through …`
@@ -149,7 +149,7 @@ Shape alone cannot separate a git commit SHA — harmless, and this repo quotes 
   - `… 2026-07-31 — session: outgoing coordinator ([[***]]) **1. What outcome is needed, and why.** Fi…`
 - **line 2131** — WI-38 Supersession pointers for the 2 live docs still asserting an immutable bronze layer
   - `… 2026-07-31 — session: outgoing coordinator ([[***]]) **1. What outcome is needed, and why.** Al…`
-- **line 2159** — WI-39 PopDAM data quality: 8 Exorcist assets filed under the wrong licensor
+- **line 2159** — WI-39 PopDAM data quality: 8 WB/EX assets filed under the wrong licensor
   - `… 2026-07-31 — session: outgoing coordinator ([[***]]) **1. What outcome is needed, and why.** Po…`
 - **line 2595** — WI-48 Backlog B12: the WSL psql wrapper leaks orphaned processes
   - `…e authority is > 'HANDOFF.d/2026-08-03T2359Z-[[***]]-coordinator-licensor-property-priority.md', …`
@@ -240,7 +240,7 @@ Albert is the owner and is named throughout; the ones that matter are the OTHERS
 - **line 819** — WI-04 DS->DY at its source (Albert ruled: no hard-coding)
   - `… REQUEST — Execute the DS→DY-at-source plan ([[Al****]]'s ruling: no hard-coding) — 2026-08-07 **Ou…`
   - `…: no hard-coding) — 2026-08-07 **Outcome:** [[Al****]] ruled *"don't hard-code DS to DY, change DS …`
-- **line 849** — WI-05 Promote migration 20260807030000 (the Coco ruling) to production
+- **line 849** — WI-05 Promote migration 20260807030000 (the DY/CC ruling) to production
   - `…tion.** Promotion is an explicit owner gate: [[Al****]] must name the exact project and the exact ac…`
 - **line 887** — WI-07 Move licensor/property off Cloud SQL, with ColdLion as the source
   - `…ow decision sheet — 2026-08-07 **Outcome:** [[Al****]] asked *"what is needed to have ColdLion API …`
@@ -266,16 +266,16 @@ Albert is the owner and is named throughout; the ones that matter are the OTHERS
   - `…blocking anything, and how urgently?** It IS [[Al****]]'s stated top priority. HIGH — but gated on t…`
 - **line 1356** — WI-18 Reconcile the 9 documents the triage ruling now contradicts
   - `### REQUEST — Reconcile the 9 documents that [[Al****]]'s triage ruling now contradicts, starting wi…`
-- **line 1404** — WI-20 Which CC property row should the Disney Coco style guide point at?
-  - `…e owner ruling *"Coco IS a Disney license"* ([[Al**********]], 2026-08-06), > which closed the old *"is 'C…`
-  - `…'). **1. What outcome is needed, and why.** [[Al****]] has ruled that **Coco is a Disney license**,…`
+- **line 1404** — WI-20 Which CC property row should the Disney DY/CC style guide point at?
+  - `…e owner ruling *"DY/CC IS a Disney license"* ([[Al**********]], 2026-08-06), > which closed the old *"is 'C…`
+  - `…'). **1. What outcome is needed, and why.** [[Al****]] has ruled that **DY/CC is a Disney license**,…`
   - `…ere could be a 'CC' under twenty licensors. ([[Al****]], 2026-08-06. The schema already models this:…`
-  - `…ruled that **Coco is a Disney license**, and [[La***]] has confirmed (round-3 'A005', 2026-08-06) t…`
+  - `…ruled that **DY/CC is a Disney license**, and [[La***]] has confirmed (round-3 'A005', 2026-08-06) t…`
   - …and 1 more in this block
 - **line 1516** — WI-22 Re-derive the ColdLion property-code gap per licensor
   - `…ld be correct before that question is put to [[Al****]]. **MEDIUM.** **4. Deadline, if any.** None.…`
 - **line 1549** — WI-23 Resolver gap: GENERAL_ROYALTY_LABEL misses the abbreviation "Gen"
-  - `…T a doubt about 'B042'. 'B042' is SETTLED.** [[Al****]] put the > *"Moon Girl & Devil Dinosaur - Gen…`
+  - `…T a doubt about 'B042'. 'B042' is SETTLED.** [[Al****]] put the > *"property 4168850e-6cb9-4e9e-ac77-eb5bad0da9f2 - Gen…`
   - `…as one row. Do not re-open it and do not ask [[Al****]] about '- Gen' again. **1. What outcome is n…`
   - `…on Girl & Devil Dinosaur - Gen"* question to [[La***]] **himself**, so her answer > (**IT SHOWS THE…`
 - **line 1584** — WI-24 Resolver gap: LOGO_LABEL only matches "logo" at the start or end
@@ -354,12 +354,12 @@ Licensor names alone are not confidential — POP is publicly a licensee. What m
   - `…s in its own words that the data is business-[[co**********]] and must not be published. Measured at the …`
 - **line 1116** — WI-03 Disney OPA property/character lookup table
   - `…reflects **what Albert's licensee account is [[en******]] to see**, which is not necessarily all of Di…`
-- **line 1404** — WI-20 Which CC property row should the Disney Coco style guide point at?
+- **line 1404** — WI-20 Which CC property row should the Disney DY/CC style guide point at?
   - `… PopDAM, poppim-web, popcrm-web, DesignFlow; [[ro*****]] reporting most of all. **3. Is it blocking …`
 - **line 1549** — WI-23 Resolver gap: GENERAL_ROYALTY_LABEL misses the abbreviation "Gen"
   - `…et at all, while **111 spelled-out "general" [[ro*****]] labels were excluded.** So rows using the sh…`
   - `…r '- Gen' / 'Gen.' denote the same "General" [[ro*****]] grouping and, if so, make the rule consisten…`
-- **line 2159** — WI-39 PopDAM data quality: 8 Exorcist assets filed under the wrong licensor
+- **line 2159** — WI-39 PopDAM data quality: 8 WB/EX assets filed under the wrong licensor
   - `…roperty table. Wrong licensor attribution on [[li************]] is a compliance-adjacent error, not cosmetic…`
 - **line 3940** — WI-60 Characters/style-guides: core.character is empty, plus a question-generator defect
   - `… axis in 'docs/style-guides-characters-and-[[ro*******]].md' §5A, not a data error. - **The names can…`

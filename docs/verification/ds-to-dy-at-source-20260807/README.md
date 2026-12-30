@@ -149,7 +149,7 @@ See §6 for what that means for the go/no-go.
 | `tools/dam-core-taxonomy-safe-cutover.test.mjs` | 73, 81, 376 | unit tests asserting the remap | **must keep passing.** Do not delete; the function must still map `DS→DY` for any future legacy input. |
 | `scripts/dam-core-taxonomy-safe-cutover/sql/00,02,03,04_*.sql` | various | one-shot operational scripts, already run | inert |
 | `apps/db-data-admin/src/lib/property-rows.test.ts` | 26 | test fixture `code: 'DS'` | cosmetic only; **optional** follow-up |
-| `tools/process-style-guide-licensing-review.mjs` | 123 | `addRule('WW', 'Wonder Woman character family', …)` | **`WW` here means Wonder Woman, not WWE.** Unrelated namespace. Do not touch. |
+| `tools/process-style-guide-licensing-review.mjs` | 123 | `addRule('WW', 'WB/WW character family', …)` | **`WW` here means WB/WW, not WWE.** Unrelated namespace. Do not touch. |
 | `tools/build-licensing-questions-csv.mjs` | 8 | `{1:'Disney', …, 12:'WWE'}` legacy merch-group id map | unrelated to `external_id`; leave |
 
 `apps/db-data-admin` reads licensor codes through `api.db_data_admin_licensor_property_tree`, which does
@@ -524,5 +524,5 @@ Still unknown:
    NULL name and 2 `WW` equivalents. These look like a separate folder-parsing defect. Unrelated to this
    change, but someone should look. Noted here rather than as a task chip.
 6. **The `WW` namespace collision inside this repo.** `tools/process-style-guide-licensing-review.mjs:123`
-   uses `'WW'` to mean *Wonder Woman*, while `core.licensor` uses `WW` for *WWE*. Nothing breaks today
+   uses `'WW'` to mean *WB/WW*, while `core.licensor` uses `WW` for *WWE*. Nothing breaks today
    because they are different systems, but it is a live trip hazard for the next person.

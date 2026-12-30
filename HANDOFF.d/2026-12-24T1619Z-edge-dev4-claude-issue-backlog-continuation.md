@@ -18,7 +18,7 @@ Written by the Claude chat "Shared-db issue backlog continuation" (2de15315). It
 - 2026-12-24: "For Customer" on an item holds at most 32 characters. It is chosen from the shared customer list, never free text (2026-12-23). Recorded in [the rule library](https://github.com/popcre/shared-db/blob/main/docs/business-rules/customers-contacts-and-organizations.md#the-for-customer-field-on-an-item).
 - 2026-12-23: factories CNXFA and CNHFU are the same factory; merge and delete CNXFA (done).
 - 2026-12-23: switch on the nightly step for items ColdLion deleted (done).
-- 2026-12-23: ask Jessica about the step order (#7214), and Ilona and Laura about the Mickey and Minnie items (#6208). Both were asked.
+- 2026-12-23: ask Jessica about the step order (#7214), and Ilona and Laura about the DY/MM and DY/ME items (#6208). Both were asked.
 - 2026-12-22: items ColdLion deletes are made inactive, never deleted; tests and placeholders may be deleted ([rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/product-items-and-identifiers.md)).
 - The 841 Disney-site property names with no shared property stay unplaced ([ruling 6.36](https://github.com/popcre/shared-db/blob/main/docs/owner-rulings-part-4.md)).
 - 2026-12-23, from Uma: DesignFlow's database move stays at 12 tables, full switch off, old copies kept, and [#4217](https://github.com/popcre/shared-db/issues/4217) stays open. He decides when to resume.
@@ -69,8 +69,8 @@ Albert asked for every open GitHub issue here to end fixed and proved live, or h
 
 ## 6. Exact next steps
 
-1. **Mickey and Minnie items ([#6208](https://github.com/popcre/shared-db/issues/6208)).** 21 SKUs wait on Ilona and Laura in "Licensing+Claude+Albert", question Q-PSGM, asked December 23, 3:42 PM: (4) do five approved Mickey-alone items stay in MMF or move to MM; (5) which property for each of 16 single items. When they answer:
-   - fill the rows marked "ASK 4" and "ASK 5" in Albert's Dropbox, folder `ai`, file `mickey-minnie-property-check-2026-12-23.csv`. **The file's numbers are swapped:** its "ASK 5 approved, Mickey alone" is Teams question 4, and its "ASK 4 single items" is Teams question 5;
+1. **DY/MM and DY/ME items ([#6208](https://github.com/popcre/shared-db/issues/6208)).** 21 SKUs wait on Ilona and Laura in "Licensing+Claude+Albert", question Q-PSGM, asked December 23, 3:42 PM: (4) do five approved DY/MM-alone items stay in MMF or move to MM; (5) which property for each of 16 single items. When they answer:
+   - fill the rows marked "ASK 4" and "ASK 5" in Albert's Dropbox, folder `ai`, file `dymm-dyme-property-check-2026-12-23.csv`. **The file's numbers are swapped:** its "ASK 5 approved, DY/MM alone" is Teams question 4, and its "ASK 4 single items" is Teams question 5;
    - load `coldlion-mg-changes` and run its live ColdLion check on every row to be moved, including those already settled;
    - add one tab to Jamielynn's current workbook in the same folder (`For Jamielynn - ColdLion changes still to do - 2026-12-23.xlsx` when this was written; check whether Albert has sent it), after the required delivery check. Albert sends it;
    - when HSD6EDYMM01 shows MMF in DesignFlow, tell Ilona in that chat. She was promised this.

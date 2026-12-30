@@ -23,15 +23,15 @@ reproducible with `--all` but do not consume licensing-team time.
 | Status | Rows | Meaning |
 |---|---:|---|
 | `ACCEPTED_DIRECT` | 21 | The owner accepted the exact normalized DAM parent + licensor match. These 21 parents contain 367 appearances. |
-| `ACCEPTED_CLEAR_MG06` | 153 | Clear existing MG06 property name matches, such as Lizzie McGuire → `MCG`, Monsters University → `MS`, and strong matches scoring 70% or higher. |
-| `ACCEPTED_CLASSIC_CP` | 5 | Owner-confirmed Disney Classics: 101 Dalmatians, Aristocats, Bambi, Jungle Book, Lion King. |
-| `ACCEPTED_NO_CODE` | 3 | Owner-confirmed no-code titles: Inside Out, Kim Possible, Luca. No placeholder may be created. |
+| `ACCEPTED_CLEAR_MG06` | 153 | Clear existing MG06 property name matches, such as DY/MCG → `MCG`, property db47112c-6b73-453b-b570-c08cafc7070c → `MS`, and strong matches scoring 70% or higher. |
+| `ACCEPTED_CLASSIC_CP` | 5 | Owner-confirmed Disney Classics: DY/1D, DY/AC, DY/BMB, DY/JB, property 54c265cf-f3fd-41e6-bba9-8d486ceaee09. |
+| `ACCEPTED_NO_CODE` | 3 | Owner-confirmed no-code titles: property bd3152c3-ec56-4f8e-968e-4a37d77cf064, DY/KPB, DY/LC. No placeholder may be created. |
 | `NEEDS_REVIEW` | 153 | Only unclear choices, conflicts, missing codes, and unconfirmed Classics/no-code guesses. |
 
 This replaces the old incomplete story that combined 367 accepted appearances
 with a 174-row sheet built from a different 149/8/4/174 bucket split.
 
-Weak fuzzy matches remain in review. For example, `Wreck-It Ralph 2 → IT 2017`
+Weak fuzzy matches remain in review. For example, `property 0438aade-a253-4ab9-984c-a8cd8b35be75 → WB/T7`
 scores only 63% and is not accepted.
 
 ## Regenerate
@@ -96,12 +96,12 @@ first. This sheet must never create a placeholder in `core.property`.
 
 Both are **fuzzy text similarity**. They are a starting point, and the confidence percentage
 says how much to trust each one; anything below ~50% deserves a human look. Known bad example:
-"Disney Princess" suggests `DISNEY VILLAINS` at 33%.
+"DY/PN" suggests `DY/DVN` at 33%.
 
 The two sources also **group differently on purpose**, and neither is wrong:
 
-- the folder tree files Batman under `WB/DC`
-- Coldlion gives Batman its own code `BM`
+- the folder tree files WB/BM under `WB/DC`
+- Coldlion gives WB/BM its own code `BM`
 
 Both columns are shown so a human reconciles them rather than a script picking a winner.
 
@@ -109,8 +109,8 @@ Both columns are shown so a human reconciles them rather than a script picking a
 
 The folder and fuzzy MG06 columns are suggestions only. Clear existing MG06
 property-name matches are handled automatically. This includes harmless wording
-differences such as `Lizzie McGuire - TV Series → LIZZIE MCGUIRE` and franchise
-members such as `Monsters University → MONSTERS`.
+differences such as `DY/MCG → DY/MCG` and franchise
+members such as `property db47112c-6b73-453b-b570-c08cafc7070c → MONSTERS`.
 
 Titles with no match need an existing bucket chosen or `NONE`. If the business
 needs a new code, it must be added to Coldlion before this migration can use it.
@@ -134,6 +134,6 @@ The correction:
 - accepts 153 clear existing MG06 name matches automatically;
 - keeps only the five owner-named Classics automatic;
 - keeps only the three owner-named no-code titles automatic;
-- returns Dumbo, Dumbo (2019), Lion King (2019), and Inside Out 2 to review;
+- returns DY/DUM, property 7ebebd1e-ebf1-4bf7-8c48-d94c3a4273d9, property 54c265cf-f3fd-41e6-bba9-8d486ceaee09 (2019), and DY/UT2 to review;
 - removes `NEW`;
 - delivers only the remaining 153 uncertain rows to the licensing team.

@@ -36,7 +36,7 @@ and the user approval of 2026-07-25: link **ONLY** the 542 exact-compatible prop
 | approved_mapping_hash | `1230f5a12d0f2a3029f1d3df17fc5b5f` |
 | mapping_count | **542** (38 licensor + 504 property) |
 | distinct_canonical | **271** (19 licensor + 252 property UUIDs) |
-| exclusions (explicit) | NASA ×2 pending (`EDGEHOME/CW001/05/NA`, `EDGEHOME/SP001/05/NA`); FRIDA KAHLO licensor ×2; ZAG ×2; 12 ColdLion-only properties; 10 canonical-only incl. FRIENDS TV; Phase 5 creates (0 approved) |
+| exclusions (explicit) | NASA ×2 pending (`EDGEHOME/CW001/05/NA`, `EDGEHOME/SP001/05/NA`); FR/FK licensor ×2; ZAG ×2; 12 ColdLion-only properties; 10 canonical-only incl. FRIENDS TV; Phase 5 creates (0 approved) |
 
 Encoding: sorted `<entity_type>|<company>/<division>/<mgTypeCode>/<mgCode>|<canonical_id>` joined
 by newline, md5 (code-unit sort = SQL `COLLATE "C"`). Recomputation from the file reproduces the
@@ -75,7 +75,7 @@ production targets; never prints secrets).
 | Parent-edge hash | `7459f6826cc59468779e7ead33ec0edc` | same | unchanged |
 | `core.taxonomy_source_ref` total | 505 (all `designflow_plm`) | **1047** = 505 `designflow_plm` + 542 `coldlion` (`merchGroupDetails`, slash composite `source_id`) | as approved |
 | Mirror canonical links | 0 | 38 `plm.erp_licensor.licensor_id` + 504 `plm.erp_property.property_id` (`manually_matched`, approver stamped) | as approved |
-| Excluded rows linked | — | **0** (NASA, FRIDA KAHLO licensor, ZAG, ColdLion-only, canonical-only, FRIENDS TV) | none |
+| Excluded rows linked | — | **0** (NASA, FR/FK licensor, ZAG, ColdLion-only, canonical-only, FRIENDS TV) | none |
 | Canonical rows created | — | **0** | none |
 
 Local gates: Phase 2 + Phase 4 rolled-back SQL contracts **pass** on preview; **63 Node tests pass**
@@ -94,7 +94,7 @@ Local gates: Phase 2 + Phase 4 rolled-back SQL contracts **pass** on preview; **
 ## 6. Phase 5 ruling and exclusions
 
 **Phase 5 is NOT NEEDED / BLOCKED: the owner approved zero canonical creates.** No Phase 5 schema or
-data work may begin. ZAG (`ZG`), FRIDA KAHLO licensor (`FK`), and the 12 ColdLion-only properties
+data work may begin. ZAG (`ZG`), FR/FK licensor (`FK`), and the 12 ColdLion-only properties
 stay out of canonical unless Albert separately approves creates in a fresh session. NASA
 (`NA`→`X-NASA`, pending hash `2edf77b7ddd8d0405f93d020003b9540`) remains an unapproved pending link
 decision. The Phase 6 parallel-run clock has not started (latest scheduled `designflow_plm` success

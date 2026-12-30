@@ -43,7 +43,7 @@
  ],
  "stop_conditions": [
   "Stop if claim #4542 does not cover the four function objects",
-  "Stop if spider-man or stitch cannot finish under 8s on production-sized data"
+  "Stop if MV/SP or stitch cannot finish under 8s on production-sized data"
  ],
  "evidence_parent": {
   "work_issue": 4529,

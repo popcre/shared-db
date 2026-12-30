@@ -376,7 +376,7 @@ requester's.
    not.
 3. **How is Disney identified as a licensor?** Not checked. Note the repo already
    has history here: a property was found filed under a licensor named
-   "NO LICENSE", and Albert ruled 2026-08-06 that "Coco IS a Disney license."
+   "NO LICENSE", and Albert ruled 2026-08-06 that "DY/CC IS a Disney license."
 4. **Does this overlap or conflict with the existing character identity work?**
    Assume it does and dedupe first. `canonical-character-identities.csv` and this
    file may disagree, and if they do, the disagreement is itself a finding worth

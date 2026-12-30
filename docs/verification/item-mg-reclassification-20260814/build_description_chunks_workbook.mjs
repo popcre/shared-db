@@ -63,7 +63,7 @@ summarySheet.getRange("D4").values = [[
 summarySheet.getRange("D4:F11").format = { wrapText: true, verticalAlignment: "top", fill: "#EAF2F8" };
 summarySheet.getRange("A13:F16").merge();
 summarySheet.getRange("A13").values = [[
-  "Licensor and property labels use the existing ColdLion code-to-name reference, then retain only the wording actually present in the item description. Example: LILO AND STITCH becomes Stitch when the description contains Stitch but not Lilo."
+  "Licensor and property labels use the existing ColdLion code-to-name reference, then retain only the wording actually present in the item description. Example: DY/LS becomes DY/LS when the description contains DY/LS but not Lilo."
 ]];
 summarySheet.getRange("A13:F16").format = { wrapText: true, verticalAlignment: "top", fill: "#D9EAD3" };
 summarySheet.getRange("A:A").format.columnWidth = 34;

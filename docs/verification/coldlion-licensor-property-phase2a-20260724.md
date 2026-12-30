@@ -126,7 +126,7 @@ The next session must capture:
 - per-division/type source counts and page accounting;
 - inserted/updated/unchanged accounting;
 - raw payload/hash spot checks;
-- every reconciliation category, including NASA, ZAG, FRIDA KAHLO, FRIENDS TV/`FR`,
+- every reconciliation category, including NASA, ZAG, FR/FK, FRIENDS TV/`FR`,
   ColdLion-only, canonical-only, and cross-entity collisions;
 - failure/alert exercise evidence;
 - application smoke evidence;

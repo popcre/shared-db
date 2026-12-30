@@ -1,4 +1,5 @@
 """Run the real publish step against small local git repositories (#8190)."""
+import base64
 import importlib.util
 import os
 import pathlib
@@ -146,9 +147,28 @@ class Publish(unittest.TestCase):
     def test_no_credential_in_output(self):
         with mock.patch.dict(os.environ, {'GH_TOKEN': 'synthetic-login', 'GIT_TERMINAL_PROMPT': '0'}):
             self.publish()
-            answer = subprocess.run(['git', '-C', str(self.target), '-c', 'credential.helper=', '-c', f'credential.helper={pm.HELPER}',
-                                     'credential', 'fill'], input='protocol=https\nhost=example.invalid\n\n',
-                                    capture_output=True, text=True).stdout
+            answer = subprocess.run(['git', '-C', str(self.target), 'credential', 'fill'],
+                                    input='protocol=https\nhost=github.com\n\n',
+                                    capture_output=True, text=True, check=True).stdout
+            basic = base64.b64encode(b'x-access-token:synthetic-login').decode()
+            stderr = f'remote reported synthetic-login and {basic}'
+            real = subprocess.run
+
+            def git_failure(args, **options):
+                if args[0] == 'git' and args[3] == 'push':
+                    return subprocess.CompletedProcess(args, 1, '', stderr)
+                return real(args, **options)
+
+            self.person(self.main, {'AGENTS.md': 'guide 2'})
+            with mock.patch.object(pm.subprocess, 'run', git_failure):
+                with self.assertRaisesRegex(pm.PublishError, '3 attempts'):
+                    self.publish()
+                with self.assertRaises(pm.PublishError) as failure:
+                    pm.git(self.target, 'push', 'origin')
+                messages = str(failure.exception) + ''.join(self.lines)
+            self.assertIn('remote reported [redacted] and [redacted]', messages)
+            self.assertNotIn('synthetic-login', messages)
+            self.assertNotIn(basic, messages)
         self.assertIn('password=synthetic-login', answer)
         self.assertNotIn('synthetic-login', (self.target / '.git/config').read_text() + ''.join(self.lines))
 
@@ -161,6 +181,19 @@ class SyncWorkflow(unittest.TestCase):
         self.assertIn('run: python3 source/scripts/publish_mirror.py "$TARGET"\n', self.job)
         for old in ('x-access-token:', 'git push', 'git clone', 'GITHUB_SHA'):
             self.assertNotIn(old, self.job)
+
+    def test_configured_app_is_scoped_to_one_target_without_pat_fallback(self):
+        self.assertIn('owner: ${{ steps.target.outputs.owner }}', self.job)
+        self.assertIn('repositories: ${{ steps.target.outputs.repository }}', self.job)
+        self.assertIn('permission-contents: write', self.job)
+        switch = "contains(fromJSON(vars.MIRROR_APP_TARGETS || '[]'), matrix.target)"
+        self.assertEqual(self.job.count('if: ' + switch), 2)
+        # A listed target whose token cannot be made fails; it never falls back to the old key.
+        self.assertIn(f"steps.mirror-token.outputs.token || (!{switch} && secrets.SYNC_TOKEN) || ''", self.job)
+        self.assertEqual(self.job.count('secrets.SYNC_TOKEN'), 1)
+        for owner in ('U2GIANTS', 'POPCRE'):
+            self.assertIn(f'vars.MIRROR_APP_ID_{owner}', self.job)
+            self.assertIn(f'secrets.MIRROR_APP_PRIVATE_KEY_{owner}', self.job)
 
 
 if __name__ == '__main__':

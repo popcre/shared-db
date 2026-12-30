@@ -1,3 +1,4 @@
+import { compareOnMain } from './renamed-main-commits.mjs'
 import {verifyCurrentLiveAttestation,readMetadataZip} from './current-live-attestation.mjs'
 import {runGitHubCommand} from './github-transport.mjs'
 import {readZipEntries} from './zip-entries.mjs'
@@ -64,7 +65,7 @@ export function verifyProductionEvidence(evidence,io,read=ghJson,repository=curr
   if(!recoveryMatch||!isThisRepositoryOrHistorical(recoveryMatch[1],repository))return false
   const recoveryRun=read(['api',`repos/${repository}/actions/runs/${recoveryMatch[2]}`])
   for(const [base,head] of [[evidence.merge_sha,evidence.production_commit_sha],[evidence.production_commit_sha,evidence.production_recovery_commit_sha]]){
-    const ancestry=read(['api',`repos/${repository}/compare/${base}...${head}`]);if(!['identical','ahead'].includes(ancestry?.status)||Number(ancestry?.behind_by)!==0)return false
+    const ancestry=compareOnMain((b,h)=>read(['api',`repos/${repository}/compare/${b}...${h}`]),base,head);if(!['identical','ahead'].includes(ancestry?.status)||Number(ancestry?.behind_by)!==0)return false
   }
   if(!io.mergeCommitInMain(evidence.production_recovery_commit_sha))return false
   const artifact=(read(['api',`repos/${repository}/actions/runs/${match[2]}/artifacts`])?.artifacts??[]).find(row=>Number(row.id)===evidence.production_artifact_id)

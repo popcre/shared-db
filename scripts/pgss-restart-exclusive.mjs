@@ -1,4 +1,5 @@
 // #8154 fixed capacity+restart profile over existing native exclusive refs; no new lock lane.
+import { renamedMainCommits } from './lib/renamed-main-commits.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -62,9 +63,10 @@ export function qualify(plan, env, target = 'preview', io = githubIo, runGit = g
       pr.base?.ref === 'main' &&
       pr.base?.repo?.full_name === 'popcre/shared-db',
   )
-  runGit(['merge-base', '--is-ancestor', pr.merge_commit_sha, env.GITHUB_SHA])
+  const merged = renamedMainCommits()[pr.merge_commit_sha] ?? pr.merge_commit_sha
+  runGit(['merge-base', '--is-ancestor', merged, env.GITHUB_SHA])
   for (const file of files) {
-    require(runGit(['rev-parse', `${pr.merge_commit_sha}:${file}`]) === runGit(['rev-parse', `${env.GITHUB_SHA}:${file}`]))
+    require(runGit(['rev-parse', `${merged}:${file}`]) === runGit(['rev-parse', `${env.GITHUB_SHA}:${file}`]))
   }
   return { admitted: true, kind: profile, work_issue: 8154, source_pr: plan.source_pr }
 }

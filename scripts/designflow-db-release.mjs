@@ -1,3 +1,4 @@
+import { compareOnMain } from './lib/renamed-main-commits.mjs'
 import { readFileSync, writeFileSync, mkdirSync, appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -286,7 +287,7 @@ export function sourceFacts(requirement, sourceIo = { api, pages, content, githu
     issue = Number(linked[0].number);
   }
   const main = api(`repos/${CANONICAL}/commits/main`).sha;
-  const comparison = api(`repos/${CANONICAL}/compare/${pr.merge_commit_sha}...${main}`);
+  const comparison = compareOnMain((base, head) => api(`repos/${CANONICAL}/compare/${base}...${head}`), pr.merge_commit_sha, main);
   const changedFiles = pages(`repos/${CANONICAL}/pulls/${requirement.source_pr}/files`);
   const files = changedFiles.filter(row => row.filename.startsWith('supabase/migrations/')).map(row => {
     if (row.status !== 'added' || row.previous_filename !== undefined)
@@ -425,7 +426,7 @@ export function verifyBatchProductionFiles(requirement, facts, files, proof) {
     migration_hashes, ledger_fingerprints: ledger, catalog_sha256: hash(files.get('production-catalog-verification.json')) };
 }
 
-const runAncestry = compareAncestry((base, head) => api(`repos/${CANONICAL}/compare/${base}...${head}`));
+const runAncestry = compareAncestry((base, head) => compareOnMain((b, h) => api(`repos/${CANONICAL}/compare/${b}...${h}`), base, head));
 const applyNames = run => acceptedApplyArtifactNames(run, runAncestry);
 
 async function productionArchive(run, artifactId, expectedDigest) {
@@ -475,7 +476,7 @@ async function authenticateBatch(requirement, facts, run, files, bindings) {
     });
     const required = { work_issue, source_pr, migrations };
     const source = sourceFacts(required, undefined, binding);
-    const comparison = api(`repos/${CANONICAL}/compare/${source.merge_sha40}...${run.head_sha}`);
+    const comparison = compareOnMain((base, head) => api(`repos/${CANONICAL}/compare/${base}...${head}`), source.merge_sha40, run.head_sha);
     if (!['identical', 'ahead'].includes(comparison.status) || comparison.behind_by !== 0) throw Error('Batch source was absent from producer main');
     for (const migration of migrations) if (hash(content(CANONICAL, migration.path, run.head_sha)) !== migration.sha256)
       throw Error('Batch producer migration bytes changed');
@@ -861,7 +862,7 @@ export function parseCurrentLiveInputs(raw){
  return {main_sha:values.main_sha,apply_main_sha:values.apply_main_sha,ordered_allowlist:values.ordered_allowlist,source_pr:exactPositive(values.source_pr),work_issue:exactPositive(values.work_issue),original_run_id:exactPositive(values.apply_run_id),original_attempt:exactPositive(values.original_attempt),original_artifact_id:exactPositive(values.original_artifact_id),original_artifact_digest:values.apply_artifact_digest};
 }
 function assertAncestor(base,head) {
-  const c=api(`repos/${CANONICAL}/compare/${base}...${head}`);
+  const c=compareOnMain((b,h)=>api(`repos/${CANONICAL}/compare/${b}...${h}`),base,head);
   if(!['ahead','identical'].includes(c.status)||c.behind_by!==0)throw Error('Current-live producer ancestry refused');
 }
 function liveSource(requirement,facts) {

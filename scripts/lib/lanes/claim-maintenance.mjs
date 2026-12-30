@@ -1,5 +1,6 @@
 // Split from scripts/manage-migration-coordination.mjs (issue #3726). Behavior-preserving move:
 // the entrypoint re-exports every public name defined here. Edit here, not there.
+import { compareOnMain } from '../renamed-main-commits.mjs'
 import { normalizeObject } from '../../check-dispatch-collision.mjs'
 import { coordinationEvent, formatEventComment } from '../../db-coordination-events.mjs'
 import { STRUCTURAL_ROUTES } from '../../db-flow/admission.mjs'
@@ -309,7 +310,7 @@ export function assertMergeCommitInMainHistory(mergeSha, mainSha, io = githubIo)
   let comparison
   try {
     // base = the merge commit, head = the main tip. NEVER the other way round.
-    comparison = io.compareCommits?.(mergeSha, mainSha)
+    comparison = io.compareCommits && compareOnMain((base, head) => io.compareCommits(base, head), mergeSha, mainSha)
   } catch (error) {
     throw new LaneError(`merge-commit ancestry is unreadable (${error.message}); a post-merge preview rehearsal never assumes it`)
   }

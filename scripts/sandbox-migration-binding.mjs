@@ -18,6 +18,7 @@ import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { ghJson } from './lib/github-transport.mjs'
 import { currentRepository } from './lib/repository-identity.mjs'
+import { compareOnMain } from './lib/renamed-main-commits.mjs'
 
 export const SANDBOX_WORKFLOW_PATH = '.github/workflows/designflow-sandbox-migrations.yml'
 const SHA = /^[0-9a-f]{40}$/
@@ -73,7 +74,8 @@ export function main(argv = process.argv.slice(2)) {
       if (!/^[1-9]\d*$/.test(sourcePr)) throw new BindingRefusal('source PR must be one pull request number')
       const pr = ghJson(['api', `repos/${repo}/pulls/${sourcePr}`])
       const files = ghJson(['api', '--paginate', '--slurp', `repos/${repo}/pulls/${sourcePr}/files?per_page=100`]).flat()
-      const isAncestor = (a, b) => { try { execFileSync('git', ['merge-base', '--is-ancestor', a, b], { stdio: 'ignore' }); return true } catch { return false } }
+      const compare = (a, b) => { try { execFileSync('git', ['merge-base', '--is-ancestor', a, b], { stdio: 'ignore' }); return { status: 'ahead', behind_by: 0 } } catch { return { status: 'diverged' } } }
+      const isAncestor = (a, b) => compareOnMain(compare, a, b).status === 'ahead'
       console.log(checkSourcePr({ pr, files, commitSha, allowlist: arg(argv, '--allowlist'), isAncestor }))
     } else if (dryRun !== undefined) {
       if (!/^[1-9]\d*$/.test(dryRun)) throw new BindingRefusal('dry-run run id must be a number')

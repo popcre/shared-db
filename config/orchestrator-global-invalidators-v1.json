@@ -66,6 +66,7 @@
     "scripts/lib/open-pr-files.mjs",
     "scripts/lib/pr-content-equivalence.mjs",
     "scripts/lib/production-apply-artifact-name.mjs",
+    "scripts/lib/renamed-main-commits.mjs",
     "scripts/lib/production-catalog-recovery.mjs",
     "scripts/lib/production-migration-targets.mjs",
     "scripts/lib/release-hold-evidence.mjs",

@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: u2giants/popdam3
-          ref: 6c5cd386d22d4045c9970eb56c5dacabebf24651
+          ref: fdc8ca8d69d7d4101f2f80eeb7426ae70cfbec9c
           path: popdam3
           persist-credentials: false
 

@@ -7,8 +7,9 @@ read-when: "a bad migration, wrongly deleted production rows, a lost or unreacha
 
 # Production database recovery
 
-**Not yet rehearsed.** Nobody has restored this database. Times and the
-reconnection steps are unproven until the first drill is recorded below.
+The temporary database copy first showed healthy after 22 minutes 13 seconds
+in the December 30, 2026 drill. The sampled counts matched and deletion was
+verified. Startup isolation and application reconnection still lack proof.
 
 ## Pick the event
 
@@ -52,9 +53,10 @@ and the gap in minutes. It is backup age, not a guaranteed restore point.
   The December 30 drill selected a point 2 minutes 25 seconds before launch.
   That selection measures the age of the chosen point. Use the actual backup
   position and the time of damage to calculate the loss in an incident.
-- **Recovery time (RTO):** Time database readiness and application recovery
-  separately. Application reconnection, sign-in, and file recovery still need
-  end-to-end evidence before setting an application recovery target.
+- **Recovery time (RTO):** Proposed target of 30 minutes from launch to a
+  database copy ready for read-only verification, based on 22 minutes 13 seconds
+  in the December 30 drill. Application reconnection, sign-in, and file recovery
+  still need end-to-end evidence before setting an application recovery target.
 
 Albert decides what loss and downtime the business can accept. The figures here
 apply to a recoverable database. See [lost project](#4-the-project-is-gone)
@@ -207,4 +209,19 @@ was authorized. [Decision record](https://github.com/popcre/shared-db/issues/818
 
 | Date | Restored moment | Start and end (EST) | Compared | Copy deleted | Corrections made here |
 |---|---|---|---|---|---|
-| none yet | | | | | |
+| December 30, 2026 | 1:25:58 PM EST | 1:28:23 PM to first observed healthy at 1:50:36 PM (22m 13s) | Ledger, login roles, extensions, app schema table counts, and eight row counts matched concurrent read-only production checks. | Deletion accepted 1:50:41 PM EST. At 1:50:46 PM EST the project was absent from the list, its detail returned HTTP 404, and production was healthy. | Require proof of isolation from startup. Verify deletion in both the project list and by direct lookup. |
+
+- Both databases had 1,376 migration ledger entries (head `20261230173445`),
+  18 custom login roles and 15 extensions. Table counts matched in `api` (0),
+  `core` (73), `crm` (16), `dam` (40), `pim` (26), `plm` (437) and `public` (72).
+  The `dflow` schema was absent from both.
+- Row counts matched in `core.licensor` (39), `core.property` (856),
+  `core.character` (17,043), `core.customer` (839), `core.factory` (177),
+  `public.assets` (193,313), `crm.opportunity` (1), and `pim.product` (18,053).
+  The production comparison was read during the drill. A restore-time baseline
+  was unavailable.
+- All 22 copied timed jobs were active when first read. The copy-only shutdown
+  request returned HTTP 400. The sampled job history showed zero starts since
+  launch. The copy was deleted before a second shutdown attempt. Job history
+  alone cannot prove outbound isolation. The drill did not run an application
+  against the copy, so the full acceptance check in #8185 remains open.

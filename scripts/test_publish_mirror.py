@@ -186,7 +186,14 @@ class SyncWorkflow(unittest.TestCase):
         self.assertIn('owner: ${{ steps.target.outputs.owner }}', self.job)
         self.assertIn('repositories: ${{ steps.target.outputs.repository }}', self.job)
         self.assertIn('permission-contents: write', self.job)
-        self.assertIn("vars.MIRROR_APP_ID == '' && secrets.SYNC_TOKEN", self.job)
+        switch = "contains(fromJSON(vars.MIRROR_APP_TARGETS || '[]'), matrix.target)"
+        self.assertEqual(self.job.count('if: ' + switch), 2)
+        # A listed target whose token cannot be made fails; it never falls back to the old key.
+        self.assertIn(f"steps.mirror-token.outputs.token || (!{switch} && secrets.SYNC_TOKEN) || ''", self.job)
+        self.assertEqual(self.job.count('secrets.SYNC_TOKEN'), 1)
+        for owner in ('U2GIANTS', 'POPCRE'):
+            self.assertIn(f'vars.MIRROR_APP_ID_{owner}', self.job)
+            self.assertIn(f'secrets.MIRROR_APP_PRIVATE_KEY_{owner}', self.job)
 
 
 if __name__ == '__main__':

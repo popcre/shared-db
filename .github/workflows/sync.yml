@@ -10,9 +10,8 @@
 # - Deploy suppression is handled by consumer CI/CD path filters, not by
 #   removing consumers from this matrix. The popcre sandbox Cloud Build triggers
 #   should ignore `shared-db/**`.
-# - Auth: a one-repository App token for each target named in the variable
-#   MIRROR_APP_TARGETS (a JSON list). One private App per owner. A target not in
-#   the list still uses the SYNC_TOKEN secret (#8190).
+# - Auth: a one-repository App token for each target, from one private App per
+#   owner. The job fails if that token cannot be made (#8190).
 #
 # To change the destination folder, edit FOLDER in scripts/publish_mirror.py.
 # To add/remove a consumer, edit the matrix.target list.
@@ -93,7 +92,6 @@ jobs:
 
       - name: Select the target installation and repository
         id: target
-        if: contains(fromJSON(vars.MIRROR_APP_TARGETS || '[]'), matrix.target)
         env:
           TARGET: ${{ matrix.target }}
         run: |
@@ -102,7 +100,6 @@ jobs:
 
       - name: Mint the mirror token for this repository
         id: mirror-token
-        if: contains(fromJSON(vars.MIRROR_APP_TARGETS || '[]'), matrix.target)
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ startsWith(matrix.target, 'u2giants/') && vars.MIRROR_APP_ID_U2GIANTS || vars.MIRROR_APP_ID_POPCRE }}
@@ -115,7 +112,7 @@ jobs:
       # without force and rebuilt when it loses a race (#8190).
       - name: Publish the copy
         env:
-          GH_TOKEN: ${{ steps.mirror-token.outputs.token || (!contains(fromJSON(vars.MIRROR_APP_TARGETS || '[]'), matrix.target) && secrets.SYNC_TOKEN) || '' }}
+          GH_TOKEN: ${{ steps.mirror-token.outputs.token }}
           GIT_TERMINAL_PROMPT: '0'
           TARGET: ${{ matrix.target }}
         run: python3 source/scripts/publish_mirror.py "$TARGET"

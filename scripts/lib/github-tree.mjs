@@ -9,11 +9,11 @@
 // missing entries can never become a false clear.
 
 import { runGitHubCommand, ghJson } from './github-transport.mjs'
-import { renamedCommit } from './renamed-main-commits.mjs'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import path from 'node:path'
+import { renamedCommit } from './renamed-main-commits.mjs'
 
 // Issue popcre/ai-devops#2685: every gate run re-read the same trees and blobs.
 // A recursive tree read by COMMIT SHA and a blob by blob SHA never change, so

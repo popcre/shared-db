@@ -868,6 +868,8 @@ PREVIEW_PRODUCER_PATHS = (
     # silently loosen later.
     "scripts/historical_preview_recovery.py",
     "scripts/main_lineage.py",
+    # The exact old-to-new commit ids main_lineage.py reads.
+    "config/renamed-main-commits.json",
     # Writes the instance binding INTO the evidence artifact. If this file could
     # differ from exact main, the applied commit and the preview project ref in
     # the evidence would be whatever a doctored checkout chose to write.

@@ -12,9 +12,9 @@ was made. Nothing under `supabase/` was touched.** This document is the input to
 a future migration, not the migration itself.
 
 **This document SUPERSEDES
-[`../opa-characters-20260806/DESIGN.md`](../opa-characters-20260806/DESIGN.md)
-(merged in PR #476).** That document is **not edited** by this work and remains
-in the repository as the record of the earlier ruling. Where the two disagree,
+the earlier design document (merged in PR #476).** That document was **not
+edited** by this work. It is the record of the earlier ruling and is now kept in
+the private `u2giants/licensor-source-data`. Where the two disagree,
 **this one wins.** §2 lists every disagreement side by side.
 
 **Author:** sub-agent dispatched by the shared-db coordinator (session
@@ -1215,7 +1215,7 @@ good data.
 - **No background task chip created.**
 - **The shared checkout `C:\repos\shared-db` was never touched.** All work in an
   isolated worktree on `agent/opa-truth-20260807`.
-- **`../opa-characters-20260806/DESIGN.md` was NOT edited.** It stands as the
+- **The earlier design document was NOT edited.** It stands as the
   record of the earlier ruling; this document supersedes it by reference.
 - **`HANDOFF.md`, `AGENTS.md`, `COORDINATOR_INTAKE.md` and `supabase/**` were not
   edited.** This file is the only one added.

@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
   "migration_version": "20261230173445",
-  "migration_sha256": "7e17a603b7aab41d9503fb83f024ff001449549e780a1b13c65bba7ecb3d71af",
+  "migration_sha256": "3815c7e689c1adbcb7488c4f20ee270c119b9df8fac10f2fd438f6b028c12085",
   "marker_schema_version": 1,
   "marker_reviews": [
     {
-      "line_start": 92,
-      "line_end": 92,
+      "line_start": 94,
+      "line_end": 94,
       "disposition": "no_durable_target",
-      "reason": "Line 92 is a read-only SELECT COUNT(*) check over pg_constraint foreign keys inside the data-only DO block for issue #8688 (popcre/designflow-data-syncing#118, Q199). It creates, alters, drops, or grants no catalog object; the entire migration only deletes one pinned test record (6 rows across 5 tables) and changes the MG03 id and code of one other record, with a saved-copy fingerprint, exact-count assertions, an audit snapshot in app.db_data_admin_audit_event, and live post-apply proof recorded on #8688."
+      "reason": "Line 94 is a read-only SELECT COUNT(*) check over pg_constraint foreign keys inside the data-only DO block for issue #8688 (popcre/designflow-data-syncing#118, Q199). It creates, alters, drops, or grants no catalog object; the entire migration only deletes one pinned test record with its dependent rows and changes the MG03 id and code of one other record, with a checksum of the reviewed state, exact-count assertions, a journal row holding the old code, and live post-apply proof recorded on #8688."
     }
   ],
   "checks": []

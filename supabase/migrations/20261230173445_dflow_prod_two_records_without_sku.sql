@@ -1,17 +1,18 @@
 -- DATA ONLY, no structure, permission, policy or trigger change. popcre/designflow-data-syncing#118 (question Q199).
 -- Two DesignFlow records that carry only a reference number and never had a SKU requested:
 --   * 17013: MG03 Plain (2593) becomes the active None (2577) of the same MG02; id and code text, nothing else;
---   * 17006: a test record, deleted with its 2 placeholder picture rows, 1 empty description row and 2 mirror rows.
+--   * 17006: a test record, deleted with its 2 placeholder picture rows, 1 empty description row and 2 mirror rows,
+--     and with its description history, so that no copy of it is kept.
 -- Owner approval: Albert Hazan, 2026-12-30, 11:54 AM EST: "Q199: we have SKUs that exist in designflow but not coldlion?
 -- they just have reference numbers and haven't had SKUs requested on them yet? if so, then yes. completely delete
--- 'test spruce'". It covers these two records only.
+-- 'test spruce'"; and 12:05 PM EST: "if it's a garbage test value, don't back it up. i don't want garbage in my
+-- system." It covers these two records only.
 -- No DesignFlow login may delete an item, hence this route and not an application session (0.0-B). That stays so.
--- Guards, all before the first write: both records and every row that would go equal the saved copy, by fingerprint;
+-- Guards, all before the first write: both records and every row that would go match the reviewed state, by checksum;
 -- no SKU, comment, licensing step, sample, style review, SKU claim, selling signal or RFQ line uses either one;
 -- no declared link points at a row that would go. A database that never held them is skipped with a NOTICE.
--- Kept: change history (AuditLog and the description history, which gains the deleted row) and frozen evidence copies.
--- Rollback: all previous values are saved in app.db_data_admin_audit_event (action 'delete_saved_for_reversal') and
--- in Dropbox ai/backups-designflow-q199-20261230, with the rehearsed undo.sql.
+-- Rollback: 17013 only. Its old id and code are in dflow_prod."merchGroupRepairJournal", run id 'q199-20261230'; put
+-- them back while it still holds None. The deletion of 17006 is final by the owner's decision.
 
 set lock_timeout = '5s';
 set statement_timeout = '120s';
@@ -26,6 +27,7 @@ declare
   v_gone jsonb := '{}';
   v_bad text;
   v_n bigint;
+  v_history bigint;
   v_header_total bigint;
   v_before jsonb;
   v_after jsonb;
@@ -62,7 +64,7 @@ begin
   select jsonb_object_agg(g.tab, g.list) into v_rows
     from (select rows.tab, jsonb_agg(rows.r order by rows.r::text collate "C") list from rows group by rows.tab) g;
   if md5(v_rows::text) is distinct from '60d77af43c4c39c4ca0059bcea73ec23' then
-    raise exception '#118 Q199: the rows differ from the saved copy; refusing';
+    raise exception '#118 Q199: the rows differ from the reviewed state; refusing';
   end if;
   if not exists (select from dflow_prod."merchGroup" n join dflow_prod."merchGroup" p
                      on p.parent_id = n.parent_id and p."divisionCode_fk" = n."divisionCode_fk" and p."mgTypeCode" = n."mgTypeCode"
@@ -99,10 +101,8 @@ begin
   select count(*) into v_header_total from dflow_prod."itemHeader";
   v_before := v_rows -> 'recoded' -> 0;
 
-  insert into app.db_data_admin_audit_event (operation_id, entity_type, entity_id, action, old_snapshot, reason, succeeded)
-  select x.id, 'item', x.id, 'delete_saved_for_reversal', v_rows,
-         'designflow-data-syncing#118 Q199: test record 17006 deleted, 17013 MG03 Plain to None (owner approval 2026-12-30)', true
-    from (select gen_random_uuid() id) x;
+  insert into dflow_prod."merchGroupRepairJournal" (run_id, action, item_id_pk, column_name, from_id, to_id, previous_desc)
+  values ('q199-20261230', 'relink', v_recode::text, 'udf_merchgroup03_id', v_plain, v_none, 'A2');
 
   update dflow_prod."itemHeader" t set udf_merchgroup03_id = v_none, udf_merchgroup03 = '01'
    where t.item_id_pk = v_recode and t.udf_merchgroup03_id = v_plain and t.udf_merchgroup03 = 'A2';
@@ -115,6 +115,10 @@ begin
 
   delete from dflow_prod.item_product_description t where t.item_fk = v_delete;
   get diagnostics v_n = row_count; v_gone := v_gone || jsonb_build_object('dflow_prod.item_product_description', v_n);
+  -- The delete above writes a history copy of the row; that copy and any earlier one go too.
+  delete from dflow_prod.item_product_description_history t where t.item_fk = v_delete;
+  get diagnostics v_history = row_count;
+  if v_history <> 2 then raise exception '#118 Q199: % description history rows, expected 2', v_history; end if;
   delete from dflow_prod."itemAttachment" t where t.item_num_id_fk = v_delete;
   get diagnostics v_n = row_count; v_gone := v_gone || jsonb_build_object('dflow_prod."itemAttachment"', v_n);
   delete from plm.designflow_item t where t.legacy_item_id = v_delete;
@@ -132,5 +136,5 @@ begin
   if (select count(*) from dflow_prod."itemHeader") <> v_header_total - 1 then
     raise exception '#118 Q199: the item total did not fall by exactly 1';
   end if;
-  raise notice '#118 Q199: deleted %, 1 record recoded', v_gone;
+  raise notice '#118 Q199: deleted % and % history rows, 1 record recoded', v_gone, v_history;
 end $items$;

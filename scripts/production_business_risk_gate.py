@@ -34,6 +34,7 @@ from historical_preview_recovery import verify as verify_historical_preview
 from historical_preview_recovery import prove_pr_authored
 from preview_instance_binding import verify as verify_preview_instance_binding
 from production_owner_decision_evidence import TRANSIENT_GITHUB_ERRORS, verify_artifact as verify_owner_decision
+from main_lineage import require_on_main
 
 REPOSITORY = current_repository()  # never hard-coded (#2530)
 # The production database's identity. It is deliberately a constant and NOT
@@ -498,10 +499,7 @@ def prove_activation(
         raise RiskGateError("ai-devops policy PR merge is not proved")
     if data["shared_db_pr"] != 1021 or data["ai_devops_pr"] != 24:
         raise RiskGateError("activation is not bound to the two reviewed policy PRs")
-    subprocess.run(
-        ["git", "merge-base", "--is-ancestor", data["shared_db_merge_sha"], main_sha],
-        cwd=repo_root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
+    require_on_main(data["shared_db_merge_sha"], main_sha, repo_root)
     forward = repo_root / data["forward_test_path"]
     if sha256_file(forward) != data["forward_test_sha256"]:
         raise RiskGateError("forward-test proof does not match the activated record")
@@ -2519,10 +2517,7 @@ def prove_pr_and_checks(
     head = head_obj.get("sha") if isinstance(head_obj, dict) else None
     if not re.fullmatch(r"[0-9a-f]{40}", str(head)):
         raise RiskGateError("source PR has no exact head")
-    subprocess.run(
-        ["git", "merge-base", "--is-ancestor", merge_commit_sha, main_sha],
-        cwd=repo_root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
+    require_on_main(merge_commit_sha, main_sha, repo_root)
     checks_endpoint = f"repos/{REPOSITORY}/commits/{head}/check-runs?per_page=100"
     checks = api_sublist(api_object(api, checks_endpoint), "check_runs", checks_endpoint)
     conclusions = {

@@ -6,7 +6,7 @@
     "supabase/tests/popdam_authorized_ranked_search_contracts.sql"
   ],
   "assumptions": [
-    "v2 body measured read-only on production via pg_temp (issue #5053 comment): exact totals for spiderman/disney/star-wars/mickey legs, row-identical on bounded queries, facet-identical where untruncated",
+    "v2 body measured read-only on production via pg_temp (issue #5053 comment): exact totals for MVSP/disney/star-wars/DYMM legs, row-identical on bounded queries, facet-identical where untruncated",
     "Scalar helper args eliminate ~150us/call composite detoast: 17,223 calls 3.56 s -> 0.62 s; planner opacity (per-function SET search_path) preserved from #4508",
     "Draft reconciled against the live post-#4508 body: 19 predicate conditions verified one-to-one (p_asset.X -> p_X mapping), guard markers intact; derived-from updated to 20261030042314",
     "Generation 4 superseded after reversion: main's newest migration (20261030125352) postdates 20261030061619, so the claim's version was re-reserved as 20261030224046 by the governed supersession (ref 7b5de1ce, newHead 237264055e4c); the SQL is byte-identical, a pure rename per the ordering guard's own remedy"

@@ -484,6 +484,8 @@ log_min_duration_statement = '5s'
 
 Thirteen login roles, including all DesignFlow production services, can run a query for ever. Five of them also have no connection limit.
 
+**Corrected December 24, 2026 (#8164):** the server's own default already stops any statement after 2 minutes, and it does not end idle transactions; the 60 seconds seen below belonged to the audit's login. The real gaps were lock waits, idle transactions and connection limits.
+
 **Evidence**
 
 - Verified live Dec 24, 2026: no `statement_timeout` on the four DesignFlow production services (limits 20, 10, 10, 10), the image-embedding worker (10), two provider monitors (5 each), five customs-search logins, and one tooling login.

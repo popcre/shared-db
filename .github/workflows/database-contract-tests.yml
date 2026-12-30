@@ -110,11 +110,11 @@ jobs:
       # by GitHub's event, checked out separately from the proposed change.
       # On merge_group it is the group base (current main); on push it is the
       # pushed main itself, which already passed the merge queue.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}
           fetch-depth: 1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Resolve the pull request this event proves, if any
@@ -230,7 +230,7 @@ jobs:
             echo "Not run: the trusted policy classified this change as prose-only."
             echo "This is an inapplicable result, not a claim that SQL tests passed."
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.classify.result == 'success' && needs.classify.outputs.database_contract_tests == 'applicable'
 
       # This is a STATIC self-check of this workflow file, not a runtime read of the
@@ -267,62 +267,13 @@ jobs:
           done
           echo "Confined to a local ephemeral database: no secrets, no shared project ref, no link."
 
-      - uses: supabase/setup-cli@v1
+      - name: Install the verified Supabase CLI
         if: needs.classify.outputs.database_contract_tests == 'applicable'
-        with:
-          version: 2.105.0
+        run: python3 scripts/install_database_tools.py supabase
 
-      - name: Ensure a working PostgreSQL client (psql)
+      - name: Install the verified PostgreSQL client (psql)
         if: needs.classify.outputs.database_contract_tests == 'applicable'
-        run: |
-          set -euo pipefail
-
-          # WHY THIS IS NOT JUST `apt-get install postgresql-client` (issue #1261)
-          # ---------------------------------------------------------------------
-          # The hosted runner image ALREADY ships a PostgreSQL client, so the apt
-          # install was buying nothing and risking everything. On 2026-08-19 a stalled
-          # `apt-get update` against azure.archive.ubuntu.com consumed an entire
-          # 45-minute job budget five times across three PRs; every later step was
-          # skipped, so NOT ONE LINE OF SQL RAN -- and it surfaced as a plain red X,
-          # indistinguishable from a genuine failure. That is the hosted-runner
-          # starvation mode described in AGENTS.md 5.2-A.
-          #
-          # So: prove the client FIRST and skip apt entirely when it is already there;
-          # if apt is genuinely needed, bound every command with `timeout` and retry
-          # with backoff; and if a working client still cannot be had, fail FAST and
-          # BY NAME so nobody mistakes an infrastructure stall for a fault in the
-          # change under review. This step never continues without a real client --
-          # failing loudly is the point.
-          if command -v psql >/dev/null 2>&1 && psql --version; then
-            echo "psql already present on the runner image; no apt install needed."
-            exit 0
-          fi
-
-          echo "::warning::psql absent from the runner image; falling back to apt."
-          attempts=3
-          for i in $(seq 1 "$attempts"); do
-            if timeout --kill-after=10 60 sudo apt-get update \
-              && timeout --kill-after=10 120 sudo apt-get install -y --no-install-recommends postgresql-client; then
-              if command -v psql >/dev/null 2>&1 && psql --version; then
-                echo "psql installed and proved working on attempt ${i}."
-                exit 0
-              fi
-            fi
-            echo "::warning::psql install attempt ${i} of ${attempts} failed or timed out."
-            # No backoff after the LAST attempt: it would only delay the
-            # named error below by a further 30s. The worst-case budget is
-            # 3*(60+120)+10+20 = 570s, which must stay inside the TIGHTEST
-            # job ceiling that runs this block (`reconcile`, 15 minutes).
-            # Shorten the budget, never raise the ceiling -- a generic job
-            # timeout would swallow the named diagnostic exactly when it
-            # is needed, which is the whole defect of #1261.
-            if [ "$i" -lt "$attempts" ]; then
-              sleep $(( i * 10 ))
-            fi
-          done
-
-          echo "::error::CI INFRASTRUCTURE: PostgreSQL client unavailable after ${attempts} attempts (apt mirror stall on the hosted runner -- NOT a fault in the change under review); NO TEST WAS EXECUTED"
-          exit 1
+        run: python3 scripts/install_database_tools.py psql
 
       # A SAVED COPY INSTEAD OF THE WHOLE REPLAY (#8092). scripts/contract_db_copy.py holds
       # the rules. Only the push run on main makes copies, and it always rebuilds in full.
@@ -376,9 +327,10 @@ jobs:
           PGDATABASE: postgres
           ATOMIC_MIGRATION_POSTGRES_TEST: "1"
         run: |
-          python -m pip install 'psycopg[binary]==3.2.13'
+          python -m pip install --require-hashes -r "$GITHUB_WORKSPACE/config/database-driver-requirements.txt"
           MONITOR_CREDENTIAL_MIGRATION_FILE="$RUNNER_TEMP/migrations/20261225162112_monitor_provider_reporting_signins.sql" \
             python scripts/test_atomic_migration_apply_postgres.py
+          python scripts/test_lock_guarded_push.py
 
       - name: Prove private HTS evaluator initial issuance and read-only boundaries
         if: needs.classify.outputs.database_contract_tests == 'applicable'
@@ -553,7 +505,7 @@ jobs:
       - name: Store the after-pass-1 copy
         if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveA.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.saveA.outputs.name }}
           path: ${{ runner.temp }}/db-copy-A/
@@ -594,36 +546,9 @@ jobs:
             echo "::error::$BOOT is missing. Without it this lane silently reverts to proving only the subset of the contract provable from the repository alone." >&2
             exit 1
           fi
-          # NOT --single-transaction: this file is a snapshot, and one object that a future
-          # migration starts creating itself must not discard the other 500. Failures are
-          # counted and reported below.
+          # Keep applying independent statements after an error. The advisory
+          # check below compares each error with the exact expected statements.
           psql --no-psqlrc -f "$BOOT" > "$RUNNER_TEMP/baseline.log" 2>&1 || true
-          BASE_ERR=$(grep -c '^psql:.*ERROR' "$RUNNER_TEMP/baseline.log" || true)
-          echo "Baseline applied with $BASE_ERR statement error(s)."
-          {
-            echo "## Captured pre-adoption baseline"
-            echo ""
-            echo "\`$BOOT\` -- schema only, no rows. Statement errors: **$BASE_ERR**."
-            echo ""
-            if [ "$BASE_ERR" -gt 0 ]; then
-              echo "TWO errors are EXPECTED and harmless: the baseline emits its functions twice"
-              echo "because pg_proc returns them in name order, not dependency order, and"
-              echo "claim_pdf_backfill_batch / count_pdf_backfill_remaining call"
-              echo "is_style_guide_source_pdf. They fail on the first pass and land on the second."
-              echo ""
-              echo "MORE than two usually means a migration has started creating an object the"
-              echo "baseline also creates. Delete it from the baseline rather than leaving both."
-              echo ""
-              echo "<details><summary>Baseline errors</summary>"
-              echo ""
-              echo '```'
-              grep '^psql:.*ERROR' "$RUNNER_TEMP/baseline.log" | head -50 || true
-              echo '```'
-              echo ""
-              echo "</details>"
-              echo ""
-            fi
-          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # PASS 2. Re-run ONLY the migrations that failed in pass 1, in filename order, now
       # that the objects they depend on exist. What still fails after this is the honest
@@ -771,6 +696,53 @@ jobs:
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Remove retired tables needed by pass 2
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && steps.copy.outputs.kind != 'B'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          psql --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction \
+            -f supabase/tests/fixtures/ci-post-replay-cleanup.sql
+
+      - name: Check for baseline overrides and unexpected baseline errors
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && steps.copy.outputs.kind != 'B'
+        continue-on-error: true
+        run: |
+          python scripts/check_ci_baseline_overrides.py \
+            --baseline supabase/ci-bootstrap/010_pre_adoption_baseline.sql \
+            --applied "$RUNNER_TEMP/applied-migrations.txt" \
+            --failed-pass1 "$RUNNER_TEMP/failed-migrations.txt" \
+            --cleanup supabase/tests/fixtures/ci-post-replay-cleanup.sql \
+            --log "$RUNNER_TEMP/baseline.log" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Capture finished CI database structure on main
+        id: catalog
+        if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.copy.outputs.kind != 'B'
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          python scripts/sandbox_prod_drift_check.py --capture-ci "$RUNNER_TEMP/ci-contract-structure.json" >> "$GITHUB_OUTPUT"
+
+      - name: Store finished CI database structure
+        if: steps.catalog.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.catalog.outputs.artifact_name }}
+          path: ${{ runner.temp }}/ci-contract-structure.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Save the finished copy
         if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveA.outcome == 'success'
         id: saveB
@@ -780,7 +752,7 @@ jobs:
       - name: Store the finished copy
         if: needs.classify.outputs.database_contract_tests == 'applicable' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.saveB.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.saveB.outputs.name }}
           path: ${{ runner.temp }}/db-copy-B/
@@ -889,7 +861,10 @@ jobs:
           QUALIFIER=supabase/tests/rls_public_admin_actual_table_performance.sql
           ORDERED=()
           for contract_file in "${FILES[@]}"; do
-            [ "$contract_file" = "$QUALIFIER" ] || ORDERED+=("$contract_file")
+            # These two contracts have their own advisory steps below (#8162, #8171).
+            [ "$contract_file" = "$QUALIFIER" ] || [ "$contract_file" = supabase/tests/no_exact_duplicate_indexes_contracts.sql ] || \
+              [ "$contract_file" = supabase/tests/no_inert_policies_contracts.sql ] || \
+              ORDERED+=("$contract_file")
           done
           if [ -f "$QUALIFIER" ]; then ORDERED+=("$QUALIFIER"); fi
           FILES=("${ORDERED[@]}")
@@ -1032,6 +1007,26 @@ jobs:
           PGDATABASE: postgres
         run: bash supabase/tests/source_resolution_first_writer_race.sh
 
+      - name: Prove two agents never get the same request
+        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: bash supabase/tests/agent_requests_two_claimers.sh
+
+      - name: Prove a department is never deleted while a record is being linked to it
+        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: bash supabase/tests/crm_delete_department_race.sh
+
       - name: Prove Flow 4 concurrent replay serialization
         if: needs.classify.outputs.database_contract_tests == 'applicable'
         env:
@@ -1042,9 +1037,63 @@ jobs:
           PGDATABASE: postgres
         run: bash supabase/tests/sample_tracking_flow4_remote_requests_concurrency.sh
 
+      # A duplicate index wastes write work and damages nothing, so it warns and never
+      # blocks a merge (lean required checks, owner ruling 2026-10-30; issue #8162).
+      # The two-pass replay rebuilds old tables after the migrations that dropped their
+      # duplicates, so those run again first. They are safe to rerun. Last, because it
+      # changes the database the other tests use.
+      - name: Look for exact-duplicate indexes (advisory)
+        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/results/no_exact_duplicate_indexes_contracts.sql.log"
+          : > "$log"
+          ok=1
+          for f in supabase/migrations/{20261204000000,20261204000100,20261204000200,20261226170012}_*.sql \
+              supabase/tests/no_exact_duplicate_indexes_contracts.sql; do
+            psql -v ON_ERROR_STOP=1 --no-psqlrc -f "$f" >> "$log" 2>&1 || ok=0
+          done
+          cat "$log"
+          if [ "$ok" -eq 0 ]; then
+            echo "::warning title=Duplicate index check failed (advisory)::$(grep -A20 -m1 'ERROR:' "$log" | tr '\n' ' ')"
+          fi
+
+      # An access rule on a table whose row security is off is ignored by Postgres (#8171).
+      # It damages nothing, so it warns and never blocks a merge. The replay builds the
+      # DesignFlow tables after the migrations that skip a missing table, so the migrations
+      # this change adds run again first; one that cannot run twice is ignored here.
+      - name: Look for access rules with no effect (advisory)
+        if: needs.classify.outputs.database_contract_tests == 'applicable'
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/results/no_inert_policies_contracts.sql.log"
+          : > "$log"
+          touch "$RUNNER_TEMP/added-migrations.txt"
+          while read -r base; do
+            psql -v ON_ERROR_STOP=1 --no-psqlrc --single-transaction -f "supabase/migrations/$base" >> "$log" 2>&1 \
+              || echo "NOTE: $base did not run a second time; its rules were checked as the replay left them" >> "$log"
+          done < "$RUNNER_TEMP/added-migrations.txt"
+          result="$RUNNER_TEMP/results/no_inert_policies.result.log"
+          if ! psql -v ON_ERROR_STOP=1 --no-psqlrc -f supabase/tests/no_inert_policies_contracts.sql > "$result" 2>&1; then
+            echo "::warning title=Access rule with no effect (advisory)::$(grep -A20 -m1 'ERROR:' "$result" | tr '\n' ' ')"
+          fi
+          cat "$log" "$result"
+
       - name: Upload every test's output
         if: always() && (needs.classify.outputs.database_contract_tests == 'applicable')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: supabase-contract-test-logs
           path: |

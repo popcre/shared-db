@@ -56,6 +56,8 @@ Albert Hazan's exact words (2026-10-21): “completely remove the backwards
 licensing prevention. it's doing more damage than it's helping”. Confirmed
 retired on 2026-10-25. Licensing statuses may now move in any order; no
 application may block, or require a reason or role for, a backwards move.
+The one exception is the PopPIM Licensed lists, which have their own limits on
+moving forward and back ([step order below](#poppim-licensed-lists--step-order)).
 Everything below in this section is historical record only and must not be
 implemented.
 
@@ -77,6 +79,48 @@ A licensing item may move backwards only when **all** of the following hold:
    arbitrary earlier status.
 
 If any condition is missing, the status does not move backwards.
+
+### PopPIM Licensed lists — step order
+
+**Status: Settled. Authority: Jessica Cortazar, Teams group with Albert Hazan,
+2026-12-24 (question Q-UJZJ, step order) and 2026-12-28 (question Q-VNC6, moving
+back). Albert Hazan sent both questions to Jessica, the second one as “the
+expert for all things” Project Management.**
+
+**Question:** should products on the new Licensed lists follow the steps in
+order (A), or may staff move them to any step (B)?
+
+**Jessica's answer:** “OPTION A The products can only move forward to the next
+step, or back to the previous step. The skippable steps can be skipped forward
+or backwards.” Jessica added one exception: a product may go back several steps
+only when it goes to step 11, Ready to Submit.
+
+- **Forward (Settled):** to the next step only. A step may be passed over only
+  if it is marked *can be skipped* below.
+- **Back (Settled 2026-12-28):** to the previous step only, passing over steps
+  marked *can be skipped*, or straight back to step 11, Ready to Submit. The app
+  stops any other move back.
+- **Fixing a mistake (Settled 2026-12-28):** the person who made the last change
+  may correct it, even where the limit would stop the move. Nobody else may go
+  around the limit. Jessica's words: “A. The same person who made the last change
+  can fix it in case it was a mistake”.
+- **Scope:** only the PopPIM Licensed lists. Every other licensing status keeps
+  the any-order rule from Albert's 2026-10-21 ruling above. The lists are
+  designed but not built
+  ([popcre/shared-db#7214](https://github.com/popcre/shared-db/issues/7214)).
+
+| Steps | Track | Can be skipped |
+|---|---|---|
+| 1 Sales/Buyers Insight, 2 Design Brief, 3 Design In Progress, 4 Design Complete, 5 Fwd Sales/Buyer, 6 Buyer Picks (the SKUs are created here) | Once per project | None |
+| 7 Licensing Sheet Creation, 8 Packaging Creation, 9 Licensing Sheet Revisions, 10 Licensing Sheet Approval | Per SKU | 8 and 9 |
+| 11 Ready to Submit, 12 Concept Submitted, 13 Concept Needs Revisions, 14 Concept Approved w Comments, 15 Concept Approved | Per SKU, concept approval | 13; 15 when 14 was reached |
+| 11 Ready to Submit, 12 Factory Choice, 13 Techpack for Factory Creation, 14 Sample Requested, 15 PPS Received | Per SKU, sampling, at the same time | None |
+| 16 PPS Submitted, 17 PPS Needs Revisions, 18 PPS Approved w Comments, 19 PPS Approved by Licensor, 20 PPS Ship to USA, 21 PPS Approved by Buyer, 22 Pre-production Approved, 23 Production Approved | Per SKU, both tracks joined | 17, 18, 20, 21 and 22; 19 when 18 was reached |
+
+- A SKU reaches step 16 only when its concept is Approved or Approved w Comments
+  **and** PPS Received is done.
+- Concept Approved w Comments is not marked as skippable in Jessica's list, but
+  it and Concept Approved are alternatives: a SKU needs one of them, not both.
 
 ### Packaging and product are separate workstreams
 
@@ -228,6 +272,33 @@ Evidence: docs/business-rules/product-development-workflow.md#late-samples
 
 <!-- kb-decision {"id":"shared-db.late-samples-late-samples","kind":"incident","scope":"late-samples","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/product-development-workflow.md#late-samples","terms":["late sample","sample delay","design files sent late"],"bindings":[],"includes":["A late sample is a process failure, not a one-time allowance: The Oracle finds which step took too long (factory, licensor approval, or design files) and reports the pattern."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+### Time to send the design files to the factory
+
+**Status: Confirmed by staff, December 28, 2026, 5:28 PM EST,** in the shared Teams group with
+Albert Hazan (Teams reference Q-PSN7), to a question asked on Albert's instruction. It is staff's
+statement of the normal time, not a ruling by Albert.
+
+- **Normal time: two working days**, counted from the Licensor's concept approval.
+- **Both conditions must hold:** a factory is already chosen, **and** no RFQ line has to be made.
+- **Condition not met, or not known:** this rule gives no time. Do not call the design files late
+  because of it. No normal time has been stated for those cases.
+- **Who acts:** Design sends the files. Albert Hazan chooses the factory (see
+  [The factory for a sample](#the-factory-for-a-sample)).
+
+## The factory for a sample
+
+**Status: Settled. Authority: Albert Hazan, typed in chat, 2026-12-25 (EST).** He was asked
+whether the person who types the sample request date in Master Data may also pick the factory
+(Q145). His words:
+
+> "'Sample Vendor' = Factory from albert. I (albert) choose this."
+
+- The **Sample Vendor** column in Master Data is the **factory**.
+- **Albert Hazan chooses it.** The person who types the sample request date does not, and
+  neither does Oracle.
+- A factory name that Oracle reads in an email is evidence of where a sample was made. It is
+  not the choice, and must be marked as read from email.
+
 ## Proposed rules awaiting confirmation
 
 The historical PM/PIM plan describes detailed POP and Spruce transitions,
@@ -246,8 +317,8 @@ is historical evidence, not the official current rule.
 ## Unknowns to collect
 
 - The complete current POP lifecycle, including required approvals. (Licensing
-  status may move in any order, as settled above; rollback for other statuses is
-  still open.)
+  status may move in any order, as settled above, except on the PopPIM Licensed
+  lists; rollback for other statuses is still open.)
 - The complete current Spruce lifecycle.
 - Which job owns each next action.
 - Which transitions are allowed to skip stages and who may approve the exception.

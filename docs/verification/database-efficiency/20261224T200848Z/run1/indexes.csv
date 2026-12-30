@@ -49,7 +49,7 @@ app,users,users_pkey,1,2026-12-21 14:27:32.253004-05,16384
 archive,asset_characters_before_core_character_20261124,asset_characters_before_core_character_20261124_pkey,280,2026-12-24 14:21:26.647934-05,2482176
 archive,asset_characters_wrong_family_20261102,asset_characters_wrong_family_20261102_pkey,1,2026-12-20 12:49:00.367051-05,131072
 archive,asset_characters_wrong_licensor_20261102,asset_characters_wrong_licensor_20261102_pkey,0,,106496
-archive,asset_tags_wrong_spiderman_20261102,asset_tags_wrong_spiderman_20261102_pkey,0,,16384
+archive,asset_tags_wrong_mvsp_20261102,asset_tags_wrong_mvsp_20261102_pkey,0,,16384
 archive,asset_tags_wrong_unlicensed_20261102,asset_tags_wrong_unlicensed_20261102_pkey,0,,16384
 archive,character_child_grogu_links_20261104,character_child_grogu_links_20261104_pkey,0,,16384
 archive,character_link_licensing_audit_20261102,character_link_licensing_audit_20261102_pkey,117,2026-12-24 14:11:01.913348-05,1081344
@@ -66,7 +66,7 @@ archive,erp_items_raw,idx_erp_items_raw_sync_run_id,1,2026-12-20 12:49:00.367051
 archive,external_customer_core_6998,external_customer_core_6998_pkey,0,,40960
 archive,external_customer_prod_6998,external_customer_prod_6998_pkey,0,,40960
 archive,popdam_dc_hp_wb_repoint_20261101,popdam_dc_hp_wb_repoint_20261101_pkey,0,,352256
-archive,spiderman_text_audit_20261102,spiderman_text_audit_20261102_pkey,1,2026-12-20 12:49:00.367051-05,655360
+archive,mvsp_text_audit_20261102,mvsp_text_audit_20261102_pkey,1,2026-12-20 12:49:00.367051-05,655360
 auth,audit_log_entries,audit_log_entries_pkey,0,,8192
 auth,audit_log_entries,audit_logs_instance_id_idx,0,,8192
 auth,custom_oauth_providers,custom_oauth_providers_created_at_idx,0,,16384

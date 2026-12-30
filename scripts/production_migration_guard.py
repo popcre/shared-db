@@ -67,6 +67,7 @@ MIGRATION_LINE_RE = re.compile(r"^\s*(?:[•*\-]\s*)?(\d{14})_[^\s]+\.sql\s*$")
 # ever turns out NOT to be applied, that changes the count in AGENTS.md 6.8 and
 # this set must be revisited before anything is promoted.
 HARD_BLOCKED = {
+    "20261226201002",  # #8557: unlocked Group C drops replaced by 20261226201457.
     # #5932 stranded-recovery (Muse ruling stranded-recovery-ruling-20261113):
     # superseded by later applied reissues; retire permanently per ruling
     # condition 1.5 (function-body regression trap). The executable SQL is
@@ -596,6 +597,7 @@ HARD_BLOCKED = {
 # verifier imports these names from here; pending-status policy must not import
 # that application verifier back into the production guard's execution closure.
 RETIRED_VERSION_REASONS = {
+    "20261226201002": "PR #8556 (#8557): concurrent writes could be lost after the empty checks. Use 20261226201457, which locks all seven tables first.",
     "20261225193300": "PR #7769 (#7770): the four wall links belong to popcre/designflow-data-syncing#118 under §0.0-B. Never use migration privileges to perform the denied application write.",
     "20261225010304": "PR #6845 (third re-issue hop for api.crm_update_contact): its restores-retired-object declaration names 20261225010104, a stranded dropper the production ledger never held, so the production preflight refused the whole batch (run 44577050283) while the local F5 tree walk demands exactly that declaration — no single file satisfies both. Applied to preview only (run 44574563050). Superseded by the create-only split 20261225010406 + 20261225010407 carrying byte-identical executable SQL. Never apply this version.",
     "20261225010104": "PR #6840 (first re-issue of the contact clear-field shape): its declared derived-from bases (20261223010101, 20261225010001, 20261225010003) are retired strands no ledger outside preview holds, so the automatic production apply refused at the issue #1608 derivation gate (run 44564769286) and the lane's single derivation_override input cannot record all three missing bases. Applied to preview only (rehearsal run 44563812884); never applied to production. Superseded by the create-only split 20261225010406 + 20261225010407 (its exact executable SQL; repointed per review finding #6857). Never apply this version.",
@@ -736,6 +738,7 @@ RETIRED_VERSION_REASONS = {
     "20261225090902": "PR #7006 (S2 drop of PopDAM production-order copy tables): its first derived-from bases were sandbox catch-ups no ledger outside sandbox holds, so the preview preflight refused three times (run 45283352676) and the change was parked. Never applied. Superseded by 20261225091103 with identical executable SQL. Never apply this version.",
     "20261225152505": "PR #7273 (#7272 Core Product Type -> HTS link, production half): parked; the automatic trigger included sandbox half 20261225152504 in its preview allowlist (run 46359692892, foreign-target block). Never applied to preview or production. Superseded by 20261225152708 with the same executable SQL. Never apply this version.",
     "20261225152606": "PR #7280 (#7272 backend grants): parked; preview refused it because 20261225152505 was never applied (run 46363360392). Never applied anywhere. Superseded by 20261225152708, which carries the same grants. Never apply this version.",
+    "20261227190228": "PR #8610 (#8597 sandbox core.vendor.sessions_valid_from): sandbox dry-run 52155193119 refused statement 3 as mixed-schema because the dflow_prod guard message literally contained 'core.vendor'. Never applied anywhere. Superseded by 20261227192340 with identical DDL. Never apply this version.",
 }
 RETIRED_VERSIONS = frozenset(RETIRED_VERSION_REASONS)
 HELD_VERSIONS = frozenset({"20260802170000", "20260802171000"})
@@ -782,6 +785,36 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261227192340": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8597",
+        "note": "Sandbox follow-up reissue for DesignFlow session revocation cutoff (popcre/designflow-backend#1198): supersedes unapplied retired 20261227190228; adds nullable sessions_valid_from timestamptz to core.vendor on the DesignFlow non-production project (where MULTI_SCHEMA=true maps vendor to core.vendor). Its own self-check refuses to run where dflow_prod exists; production already has dflow_prod.vendor.sessions_valid_from via 20261227175355 (#8603) and retired core.vendor in 20261226200900.",
+    },
+    "20261227172635": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8597",
+        "note": "Sandbox half of DesignFlow session revocation cutoff (popcre/designflow-backend#1198): adds nullable sessions_valid_from timestamptz to dflow.users and dflow.vendor on the DesignFlow non-production project. Its own self-check refuses to run where dflow_prod exists; the paired production half promotes normally through shared preview and production. This is target scope, not retirement.",
+    },
+    "20261226200401": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#4253",
+        "note": "Sandbox fix-forward for review finding #8525 on #8524 (popcre/designflow-data-syncing#356 step 3A-2): marks archive-only and stale ColdLion vendors inactive ('N') in core.\"externalVendor\" and applies the snapshot freshness check in dflow.factory_vendor_code. Standalone self-check refuses to run where dflow_prod exists. Shared preview and production are excluded.",
+    },
+    "20261226200200": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#4253",
+        "note": "Sandbox half of the old factory list retirement (#4253, popcre/designflow-data-syncing#356 step 3A-2): repoints dflow.factory_vendor_code.is_active to coldlion.vendor, archives core.\"externalVendor\" to archive.external_vendor_core_356, and replaces core.\"externalVendor\" with a 30-column read-only security_barrier view over coldlion.vendor plus archive-only rows. Its own standalone self-check refuses to run where dflow_prod exists. Shared preview and production are excluded; the paired production swap runs in step 3B.",
+    },
+    "20261226170300": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8428",
+        "note": "Sandbox half of the DesignFlow Customs Product Types (popcre/designflow-item-master#564): the name list, its links and their history in schema dflow on the DesignFlow non-production project. Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261226170301, which the shared preview and production lanes promote normally. This is target scope, not retirement.",
+    },
     "20261226163803": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

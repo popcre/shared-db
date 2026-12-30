@@ -67,10 +67,11 @@ env:
 jobs:
   phase6:
     runs-on: ubuntu-latest
+    environment: preview
     # A stalled step must fail on its own budget instead of blocking merges for hours (#1266).
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Refuse production identity
         run: |
@@ -107,11 +108,14 @@ jobs:
       - name: Resolve job + apply mode
         if: env.skip != 'true'
         id: plan
+        env:
+          INPUT_JOB: ${{ inputs.job }}
+          INPUT_APPLY: ${{ inputs.apply }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            JOB="${{ inputs.job }}"
-            APPLY="${{ inputs.apply }}"
+            JOB="$INPUT_JOB"
+            APPLY="$INPUT_APPLY"
           else
             # Exact match on github.event.schedule (the cron expression that fired).
             # NEVER use wall-clock date/hour — delayed runners must not pick the wrong lane.
@@ -134,7 +138,7 @@ jobs:
 
       - name: Setup Node
         if: env.skip != 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -152,11 +156,9 @@ jobs:
             tools/evaluate-coldlion-licensor-property-cutover-readiness.test.mjs \
             tools/dispatch-coldlion-taxonomy-alerts.test.mjs
 
-      - name: Setup Supabase CLI
+      - name: Install the verified Supabase CLI
         if: env.skip != 'true' && steps.plan.outputs.apply == 'true'
-        uses: supabase/setup-cli@v1
-        with:
-          version: latest
+        run: python3 scripts/install_database_tools.py supabase
 
       - name: Link preview project only
         if: env.skip != 'true' && steps.plan.outputs.apply == 'true'
@@ -173,8 +175,8 @@ jobs:
             echo "Missing secret SUPABASE_DB_PASSWORD_PREVIEW" >&2
             exit 1
           fi
-          supabase login --token "$SUPABASE_ACCESS_TOKEN"
-          supabase link --project-ref "$PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase login
+          supabase link --project-ref "$PREVIEW_PROJECT_REF"
           LINKED=$(cat supabase/.temp/project-ref)
           if [ "$LINKED" != "$PREVIEW_PROJECT_REF" ]; then
             echo "Linked project $LINKED is not preview $PREVIEW_PROJECT_REF" >&2

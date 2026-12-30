@@ -13,14 +13,14 @@ read-when: changing character identity or style-guide licensing resolution rules
 > **2026-07-29 — two of the three open questions are answered.**
 >
 > 1. **The `MU` answer is confirmed wrong and corrected.** Owner: *"MU for Marvel was a typo
->    from Laura. MU is MUPPETS, under Disney. MV is Marvel Assorted Styles."* The Marvel Universe
+>    from Laura. MU is DY/MU, under Disney. MV is MV/MV."* The MV/MV
 >    style guide now resolves to `MV`, recorded as an authorized correction in
 >    `authorized-licensing-corrections.csv`. The original licensing answer is untouched in
 >    `../style-guide-licensing-review-20260727/`.
 > 2. **A cross-licensor validation rule now exists**, because "is this a real Coldlion code" was
 >    never enough to catch this. It found **4 more defective rows** — see §4a.
 > 3. **Likeness and movie detail do not split a character, but the detail is now KEPT** on the
->    bridge row's `metadata` — see §4b. Batman is one character resolving to `BM` regardless.
+>    bridge row's `metadata` — see §4b. WB/BM is one character resolving to `BM` regardless.
 >
 > **Still open, still blocking the backfill:** the 154 combination rows (§3) and the remaining
 > 36 property tie-breaks (§4).
@@ -80,37 +80,37 @@ Applied in this order. Each rule is deterministic, unit-tested
 | 1 | `SENTINEL` / `LOGO_LABEL` / `GENERAL_ROYALTY_LABEL` / `DO_NOT_USE_LABEL` / `GROUPING_LABEL` / `SELF_NAMED_GUIDE` | 573 | Rows that are not characters at all. |
 | 2 | `STRIP_LIKENESS` | 91 | Removes `(non-likeness)`, `(non talent likeness)`. Likeness is a property of the **file**, never the character (model doc §2.2), so it cannot split an identity. |
 | 3 | `STRIP_PORTRAYAL` | 1,036 | Removes `as portrayed by <actor>`. An actor is a rendition of one character. |
-| 4 | `STRIP_TITLE_YEAR` | 58 | Removes a trailing `(Batman Begins 2005)`. A film is a style, not an identity. |
-| 5 | `STRIP_GUIDE_CONTEXT` | 2,133 | Removes a trailing parenthetical that repeats the appearance's own style guide (`Ant-Man ( Avengers )`). The bridge row already carries the guide. |
+| 4 | `STRIP_TITLE_YEAR` | 58 | Removes a trailing `(WB/BM Begins 2005)`. A film is a style, not an identity. |
+| 5 | `STRIP_GUIDE_CONTEXT` | 2,133 | Removes a trailing parenthetical that repeats the appearance's own style guide (`property 79a34691-42b3-4092-a7c9-2cc7b6009cc7 ( MV/AV )`). The bridge row already carries the guide. |
 | 6 | `INVERT_SURNAME_FIRST` | 229 | `Rogers, Steve` → `Steve Rogers`, only for a plain two-token personal name. |
-| 7 | `SPLIT_SLASH_ALIAS` | 96 | `Batman/Bruce Wayne` → primary + alias. |
+| 7 | `SPLIT_SLASH_ALIAS` | 96 | `WB/BM/Bruce Wayne` → primary + alias. |
 | 8 | `SPLIT_AKA` | 484 | `Robin aka Dick Grayson` → primary + alias. |
 | 9 | `ALIAS_UNIQUE_MERGED` | 319 | The primary has **one** secondary name in the whole corpus, so that name is a known alias of the same identity — merged. (`Harley Quinn` + `Harley Quinn aka Dr. Harleen Francis Quinzel` = one character.) |
 | 10 | `ALIAS_DISAMBIGUATED` | 165 | The primary has **several** distinct secondary names, so the alias is a disambiguator, not decoration — kept apart. (`Robin aka Dick Grayson` ≠ `Robin aka Damian Wayne` ≠ `Robin aka Duke Thomas`.) |
 | 11 | `BARE_PRIMARY_KEPT` | 84 | The unqualified name under a polysemous primary stays its own identity and is never silently folded into one of the variants. |
 | 12 | `PRIMARY_ONLY` | 8,310 | No alias structure; identity is the normalized name, scoped to the legacy licensor. |
-| 13 | `COMBINATION_COVERED` | 17 | A combination row (`BATMAN & ROBIN`) where **every** named component already resolved under the same licensor. It adds no identity, so it is dropped without loss. |
+| 13 | `COMBINATION_COVERED` | 17 | A combination row (`WB/BM & ROBIN`) where **every** named component already resolved under the same licensor. It adds no identity, so it is dropped without loss. |
 
 Two supporting details:
 
 - **Alias clustering.** Two alias tails are the same secondary identity when one is a
   token-prefix of the other (`clark kent` ⊂ `clark kent kal el`), when they differ by a
   single-character typo (`komand r` / `kommand r`), or after abbreviation expansion
-  (`Dr.` = `Doctor`). This is what keeps Superman one character instead of five.
+  (`Dr.` = `Doctor`). This is what keeps WB/SM one character instead of five.
 - **Scope.** Identity is keyed by `(legacy licensor, normalized primary [, alias
   cluster])`. Only 3 normalized names occur under more than one licensor, so the
   scope costs almost nothing and prevents cross-licensor collisions.
 
-### Batman spot-check — 1 character, but **17** bridge rows, not 15
+### WB/BM spot-check — 1 character, but **17** bridge rows, not 15
 
 The plan's exit check expects 15. The rules give **20 appearances across 17 style
-guides**, all one identity. The extra two are real Batman rows that the plan's
+guides**, all one identity. The extra two are real WB/BM rows that the plan's
 earlier exact-name count missed because they carry a qualifier:
 
-- `Batman As Portrayed By Christian Bale` in *Batman Begins (2005)*
-- `Batman (non-talent likeness)` in *Dark Knight Rises, The (2012)*
+- `WB/BM As Portrayed By Christian Bale` in *WB/BM Begins (2005)*
+- `WB/BM (non-talent likeness)` in *WB/DK2*
 
-Both are Batman by the owner's own likeness rule (model doc §2.2). **This is the one
+Both are WB/BM by the owner's own likeness rule (model doc §2.2). **This is the one
 place the proposal deliberately exceeds a stated exit number, and it needs the owner's
 yes before the backfill runs.** If the owner prefers the literal 15, rules 2 and 3
 must not apply to bare-primary merging — which would also split ~1,100 other
@@ -125,12 +125,12 @@ invent character names.
 
 | Style guide | Appearances | Example row |
 |---|---:|---|
-| Pirates of the Caribbean 3: At Worlds End | 33 | `Pirates 3: At Worlds End - Barbossa & Will` |
-| Pirates of the Caribbean 2: Dead Man's Chest | 25 | `Pirates: DMC - Jack, Will, Pintel, D Jones, B Bill & Palifico` |
-| Toy Story 3 | 25 | |
-| Looney Tunes Core | 13 | `Bugs Bunny & Harley Davidson` |
-| Pixar Collection | 7 | |
-| 25 further style guides | 51 | Camp Rock, High School Musical, Disney Zombies, Cars 2/3, Mickey Mouse, … |
+| property 62fd2358-41a3-46de-9fed-10ff99e21521 | 33 | `Pirates 3: At Worlds End - Barbossa & Will` |
+| property e06f5fd0-a056-459c-b0ce-3139ca122826 | 25 | `Pirates: DMC - Jack, Will, Pintel, D Jones, B Bill & Palifico` |
+| property b8375195-4d22-44b4-aa91-26747c358c5e | 25 | |
+| WB/LT | 13 | `Bugs Bunny & Harley Davidson` |
+| DY/PX | 7 | |
+| 25 further style guides | 51 | DY/CR1, DY/HSM, DY/Z1, property cade6ab2-d287-48e1-82f9-d1655c33030b/3, DY/MM, … |
 
 **Why no rule can decide these.** Splitting `Pirates: DMC - Jack, Will, Pintel, D
 Jones, B Bill & Palifico` would create characters called `b bill`, `d jones`, `t
@@ -142,7 +142,7 @@ character with a **brand**, not a second character.
 **This is one policy question, not 154.** The owner can answer it once:
 
 - **(A) Exclude them** as royalty combination rows — the same class as the 31 already
-  excluded `… grp of 4` rows. Cost: the Pirates and Toy Story 3 style guides then
+  excluded `… grp of 4` rows. Cost: the Pirates and property b8375195-4d22-44b4-aa91-26747c358c5e style guides then
   contribute no characters at all, because those guides only ever recorded
   combinations. **Recommended** — it invents nothing, and the guides themselves still
   land in `core.style_guide`.
@@ -153,8 +153,8 @@ character with a **brand**, not a second character.
 
 Axis 1 requires exactly one `property_id` per character (model doc §1.0), but a
 canonical character appears in several style guides, and those guides carry
-**different** property codes. Iron Man appears under *Avengers* (`AV`), *Marvel Games*
-(`GM`), *Marvel Universe* (`MU`) and *Marvel's Spidey and His Amazing Friends* (`SX`).
+**different** property codes. MV/RM appears under *MV/AV* (`AV`), *MV/GM*
+(`GM`), *MV/MV* (`MU`) and *MV/SX* (`SX`).
 
 Resolution rules, in order (`resolvePropertyForIdentity`). **No code is ever created,
 and no code outside the captured Coldlion MG06 list is ever used** — these rules only
@@ -172,7 +172,7 @@ choose among codes already assigned by the licensing review.
 `property-decisions-for-owner.csv` holds those 36 (98 appearances), each with its
 candidate codes, their Coldlion descriptions, and the style guides they came from.
 Typical cases: `Steve Rogers → AV / CA` and two genuine same-name-different-character
-collisions (`Judy → A9 Annabelle Comes Home / C3 The Conjuring 2`).
+collisions (`Judy → A9 WB/A9 / C3 The WB/C6`).
 
 ## 4a. Cross-licensor validation — the general fix for the `MU` defect
 
@@ -193,13 +193,13 @@ decisions). **Five failures, 34 appearances** — full detail in
 
 | Style guide | Answer | What that code actually is | Appearances | Source | Failure |
 |---|---|---|---:|---|---|
-| Lost Boys, The (1987) | `LB` | valid in Coldlion, **absent from `core.property`** | 20 | automatic name match | `CODE_NOT_IN_CORE_PROPERTY` |
-| Black Adam (2022) | `BP` | `BLACK PANTHER`, licensor **MARVEL** — Black Adam is DC | 10 | licensing review | `LICENSOR_MISMATCH` |
-| Exorcist, The (1973) | `EX` | valid in Coldlion, **absent from `core.property`** | 2 | automatic name match | `CODE_NOT_IN_CORE_PROPERTY` |
-| Big Hero 6 TV | `BK` | `BIG LEBOWSKI`, licensor **NBC** | 1 | licensing review | `LICENSOR_MISMATCH` |
-| Coco | `CC` | `COCO`, but licensor **`ZZ` DTR - NO LICENSE** | 1 | automatic name match | `LICENSOR_MISMATCH` |
+| WB/LB | `LB` | valid in Coldlion, **absent from `core.property`** | 20 | automatic name match | `CODE_NOT_IN_CORE_PROPERTY` |
+| Black Adam (2022) | `BP` | `MV/BP`, licensor **MARVEL** — Black Adam is DC | 10 | licensing review | `LICENSOR_MISMATCH` |
+| WB/EX | `EX` | valid in Coldlion, **absent from `core.property`** | 2 | automatic name match | `CODE_NOT_IN_CORE_PROPERTY` |
+| property c4a9d702-9956-4c9b-9d3f-9500faf75c47 | `BK` | `NB/BK`, licensor **NBC** | 1 | licensing review | `LICENSOR_MISMATCH` |
+| DY/CC | `CC` | `DY/CC`, but licensor **`ZZ` DTR - NO LICENSE** | 1 | automatic name match | `LICENSOR_MISMATCH` |
 
-So the `MU` typo was **not** the only one. `BP` for Black Adam and `BK` for Big Hero 6 are the
+So the `MU` typo was **not** the only one. `BP` for Black Adam and `BK` for property c4a9d702-9956-4c9b-9d3f-9500faf75c47 are the
 same class of mistake from the same review sheet, and two automatic matches point at codes that
 have no `core.property` row and would have produced dangling foreign keys.
 
@@ -208,11 +208,11 @@ appears here because the owner authorized its correction; the other five are not
 
 ## 4b. Preserved rendition detail — one character, but the movie fact is kept
 
-Owner, 2026-07-29: *"For Batman, with likeness we still use code `BM`. We don't separate the
+Owner, 2026-07-29: *"For WB/BM, with likeness we still use code `BM`. We don't separate the
 movies from comics when it comes to MG06. But we do add the fact that it's movie to the
 description."*
 
-Identity and property are unchanged: one canonical `Batman`, property `BM`, whatever the movie or
+Identity and property are unchanged: one canonical `WB/BM`, property `BM`, whatever the movie or
 actor. But the stripped text is **no longer discarded** — it is captured and lands on the
 appearance, which is where the rendition actually varies.
 
@@ -224,17 +224,17 @@ Proposed key shape, keys present only when there is something to record:
 
 ```json
 {
-  "source_character_name": "Batman aka Bruce Wayne as portrayed by Christian Bale (Batman Begins 2005)",
+  "source_character_name": "WB/BM aka Bruce Wayne as portrayed by Christian Bale (WB/BM Begins 2005)",
   "source_character_id": "d34589c0-3a64-4f1a-9937-a79a1490e7d4",
   "identity_rules": ["STRIP_PORTRAYAL", "STRIP_TITLE_YEAR", "SPLIT_AKA", "ALIAS_UNIQUE_MERGED"],
   "rendition": {
-    "title_year": "Batman Begins 2005",
+    "title_year": "WB/BM Begins 2005",
     "portrayed_by": "Christian Bale",
     "likeness_label": "Non-Likeness",
-    "guide_context": "Avengers",
+    "guide_context": "MV/AV",
     "alias": "Bruce Wayne"
   },
-  "rendition_description": "Batman Begins 2005 · as portrayed by Christian Bale · non-likeness"
+  "rendition_description": "WB/BM Begins 2005 · as portrayed by Christian Bale · non-likeness"
 }
 ```
 
@@ -245,11 +245,11 @@ back to the legacy text. `rendition_description` is the human phrase the owner a
 
 | Preserved as | Appearances | Stripped from |
 |---|---:|---|
-| `guide_context` | 2,132 | trailing parenthetical repeating the style guide (`Ant-Man ( Avengers )`) |
+| `guide_context` | 2,132 | trailing parenthetical repeating the style guide (`property 79a34691-42b3-4092-a7c9-2cc7b6009cc7 ( MV/AV )`) |
 | `portrayed_by` | 1,036 | `as portrayed by Christian Bale` |
 | `alias` | 319 | a merged secondary name (`Harley Quinn aka Dr. Harleen Francis Quinzel`) |
 | `likeness_label` | 91 | `(non-likeness)`, `(non talent likeness)` |
-| `title_year` | 58 | trailing `(Batman Begins 2005)` |
+| `title_year` | 58 | trailing `(WB/BM Begins 2005)` |
 
 A **disambiguating** alias is deliberately *not* duplicated into `rendition` — for
 `Robin aka Damian Wayne` the alias is part of the identity, not a rendition of it.

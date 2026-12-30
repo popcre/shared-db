@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226181500",
+  "migration_sha256": "c799d819de8a7d0969f6ce0139e6cb98df021598c00d914bd899d0bbe9b79805",
+  "checks": [
+    {
+      "id": "merch_group_master_retired",
+      "kind": "catalog_contract",
+      "contract": "merch_group_master_retired_v1",
+      "expected_count": 1
+    }
+  ]
+}

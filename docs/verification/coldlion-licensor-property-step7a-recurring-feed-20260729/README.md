@@ -64,8 +64,8 @@ activate. A new ColdLion record is never auto-created.**
 
 `coldlion_source_name_normalized_equivalent_v1` — apply ColdLion's name over the curated display
 name **only when the two are the same name presented differently** (identical after casefold,
-accent fold, `&`→`and`, punctuation/whitespace collapse). So `BATMAN` → `Batman` and
-`TOM AND JERRY` → `Tom & Jerry` are applied.
+accent fold, `&`→`and`, punctuation/whitespace collapse). So `WB/BM` → `WB/BM` and
+`WB/TJ` → `WB/TJ` are applied.
 
 A normalized-**different** name quarantines as `source_name_divergence`. That is the deliberate
 hard line: from the payload alone, a genuine ERP rename is indistinguishable from a re-pointed
@@ -204,7 +204,7 @@ promotion refused.** That is unplanned but genuine proof of the breaker chain.
 
 Both clean cycles returned identically — **560 source rows, 542 linked, 542 unchanged, 18
 quarantined (`new_source_record`, the deliberately unapproved ColdLion-only candidates such as
-NASA / ZAG / FRIDA KAHLO), 0 curated name changes, 0 protected violations** — which is the
+NASA / ZAG / FR/FK), 0 curated name changes, 0 protected violations** — which is the
 idempotency proof. The SQL result matched the independent JavaScript planner exactly; the
 promotion function aborts if the two ever disagree.
 

@@ -12,6 +12,10 @@
 -- stale copy.
 begin;
 
+-- #8162 dropped this copy of sample_import_row_import_job_id_row_number_key. The two-pass
+-- replay rebuilds it, so drop it here too.
+drop index if exists dflow_prod.sample_import_row_job_idx;
+
 create temporary table t2875_rel(name text primary key) on commit drop;
 insert into t2875_rel values ('sample_approval_event'), ('sample_approval_current'), ('sample_balance_by_location'), ('sample_carrier'), ('sample_creation_batch'), ('sample_factory_visit'), ('sample_factory_visit_event'), ('sample_global_status'), ('sample_import_job'), ('sample_import_row'), ('sample_inventory_balance'), ('sample_inventory'), ('sample_in_transit'), ('sample_movement'), ('sample_open_stop_work'), ('sample_path_revision'), ('sample_piece_lineage'), ('sample_receipt_discrepancy'), ('sample_remote_request'), ('sample_remote_request_history'), ('sample_remote_request_item'), ('sample_reservation'), ('sample_shipment'), ('sample_shipment_line'), ('sample_stop_closeout'), ('sample_visit_plan'), ('sample_workflow');
 -- Relations and sub-objects dflow_prod held before #2875 (read from production).
@@ -439,7 +443,8 @@ insert into t2875_expected values
   ('constraint', 'sample_approval_event.sample_approval_event_sample_id_fk_idempotency_key_key', '51ea4ac902fea71b6c692d72631f5618'),
   ('constraint', 'sample_approval_event.sample_approval_rejection_reason_check', '544485885aa56f50e37af3df869812cd'),
   ('constraint', 'sample_box.sample_box_custody_pair_check', 'ff14c37ba29e89bc35198ef4ecd58f73'),
-  ('constraint', 'sample_box.sample_box_owner_factory_fkey', '743c00d1a95f4bbb1c0866a1e8e4d700'),
+  -- Verified on dflow_prod by 20261226165403 (#8165); the canonical copy still reads NOT VALID.
+  ('constraint', 'sample_box.sample_box_owner_factory_fkey', '5c24f4724d2e4bbb1a56a396d6442544'),
   ('constraint', 'sample_box.sample_box_ownership_state_check', 'e4a254e1c429800412b4174014850af0'),
   ('constraint', 'sample_carrier.sample_carrier_carrier_code_check', 'd176b32b21574d11e662db924b616429'),
   ('constraint', 'sample_carrier.sample_carrier_carrier_code_key', '332e1b7108526faa849858124e2d9534'),
@@ -701,7 +706,6 @@ insert into t2875_expected values
   ('index', 'sample_import_job.sample_import_job_state_idx', 'd8678b3546524ff23cb0976284ae97ef'),
   ('index', 'sample_import_job.sample_import_job_uploader_user_content_hash_key', '04d335b79f06c861c92d46759e552a7b'),
   ('index', 'sample_import_row.sample_import_row_import_job_id_row_number_key', '40df762fbe671803999fb58b1514164b'),
-  ('index', 'sample_import_row.sample_import_row_job_idx', 'be19116ec8125a81c8686cfbca6d21d8'),
   ('index', 'sample_import_row.sample_import_row_pkey', '0b27f48f11d37f4772e677ae307e92d4'),
   ('index', 'sample_inventory_balance.sample_inventory_balance_pkey', '3819e651eb31358145521b1dd426ebc2'),
   ('index', 'sample_inventory_balance.sample_inventory_balance_screen_idx', '49a65e80861b26c63862edc602825eb8'),
@@ -953,7 +957,7 @@ begin
   -- Definitional parity: every canonical definition has an identical dflow_prod
   -- twin, and dflow_prod has no Tracking definition canonical dflow lacks.
   select count(*) into v_count from t2875_expected;
-  if v_count <> 707 then raise exception '#2875 expected 707 canonical fingerprints, found %', v_count; end if;
+  if v_count <> 706 then raise exception '#2875 expected 706 canonical fingerprints, found %', v_count; end if;
   select string_agg(e.k || ' ' || e.nm, ', ' order by e.k, e.nm) into v_missing
   from pg_temp.t2875_bad() e;
   if v_missing is not null then

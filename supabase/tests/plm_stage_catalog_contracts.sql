@@ -76,6 +76,14 @@ begin
         and pg_get_expr(polqual, polrelid) = 'true'
         and polroles is not distinct from array[(select oid from pg_roles where rolname = 'tracking_query_reader')]
       )
+      or (
+        -- #8257: Oracle's read-only login, SELECT-only using(true), on the stage times.
+        polrelid = any (array['plm.stage_list'::regclass, 'plm.stage'::regclass, 'plm.stage_duration'::regclass])
+        and polcmd = 'r'
+        and polname = 'oracle_directory_reader_read'
+        and pg_get_expr(polqual, polrelid) = 'true'
+        and polroles is not distinct from array[(select oid from pg_roles where rolname = 'oracle_directory_reader')]
+      )
       )
   ) then
     raise exception 'stage catalog tables must have no RLS policy except the authorized tracking/item_master runtime role policies';

@@ -128,6 +128,8 @@ Coldlion's own field names (snake_cased). No renaming to our vocabulary at this 
 - **Current-state (masters):** customers, vendors, merch groups, items, item details, images,
   prepacks, seasons, salespersons. Upsert on the natural key; bump `last_seen_at`; write a row
   to `coldlion.change_log` when `source_hash` changes. Latest truth, with a change trail.
+  Exception (#8158): an unchanged `item_merch_group` slot is not rewritten; its presence is its
+  item row's `last_seen_at`.
 - **Append-only (transactions, history, snapshots):** both history feeds, pickticket, receiving,
   production tracking, inventory. Never updated. Identity key plus `source_hash` prevents
   double-loading the same row; a re-pull of the same window is a no-op, not a duplicate.
@@ -165,11 +167,11 @@ exactly 7 days (`toDate = fromDate + 6`); overlap duplicates rows.
 | `/salespersons` | `coldlion.salesperson` | company_code, salesperson_code |
 
 **Name-to-code rule (2026-11-16).** Many MG06 names repeat across several codes
-(18 codes are named "A New Hope (Episode 4)"; only `SW` is active). When turning a
+(18 codes are named "SW/SW"; only `SW` is active). When turning a
 property name into a code, choose only a row with `active = 'Y'` in the item's own
 division; never the first match. A 2026-11-06 review picked retired `CB` this way;
 see `u2giants/licensor-source-data#185`. If no active code exists (e.g. `RG`
-RUGRATS), the code must be turned back on in ColdLion before use.
+VM/RG), the code must be turned back on in ColdLion before use.
 
 `merch_group_detail` holds licensors, properties, sizes, style guides, artists and every other
 merch-group value in **one** table, because Coldlion serves them from one endpoint and the

@@ -87,7 +87,7 @@ test('destructive SQL guard scans the queued group against merge_group.base_sha,
   assert.match(step, /git cat-file -e "\$\{BASE_SHA\}\^\{commit\}"/)
   assert.match(step, /exit 1/)
   assert.match(step, /node scripts\/check-destructive-analysis\.mjs --diff-base "\$\{BASE_SHA\}"/)
-  assert.match(job, /^ {6}- uses: actions\/checkout@v4\n {8}with:\n {10}fetch-depth: 0$/m, 'the group base must be fetchable (full history)')
+  assert.match(job, /^ {6}- uses: actions\/checkout@[0-9a-f]{40} # v\S+\n {8}with:\n {10}fetch-depth: 0$/m, 'the group base must be fetchable (full history)')
 })
 
 test('the emitter check matches exact job names, not substrings or comments', () => {
@@ -303,7 +303,7 @@ test('SQL migration guards fetch the base ref explicitly on merge_group (#3280 g
   const fetchStep = /- name: Fetch the base branch ref explicitly on merge queue runs\n {8}if: github\.event_name == 'merge_group'\n {8}run: git fetch --no-tags origin main/
   assert.match(validate, fetchStep, 'the validate job does not fetch origin/main explicitly on merge_group')
   // The fetch is worthless unless it runs BEFORE every origin/main consumer.
-  for (const consumer of ['run: bash scripts/check-sql.sh', 'check-production-verification-sidecars.mjs --base', 'check-applied-migration-edit.mjs --base']) {
+  for (const consumer of ['run: bash scripts/check-sql.sh', 'check-production-verification-sidecars.mjs --base', 'applied-migration-verdict.mjs --require --base']) {
     assert.ok(validate.includes(consumer), `the validate job no longer contains expected base consumer "${consumer}"`)
     assert.ok(
       validate.search(fetchStep) < validate.indexOf(consumer),
@@ -551,7 +551,7 @@ test('the production run ends its promotion freeze even when the apply job is sk
   // ended the freeze. The CLI must be on disk first, gated on its only user.
   const checkout = stepBlock(job, 'Check out the coordination CLI for the run-end freeze release')
   assert.ok(checkout, 'the run-end freeze release has no checkout of the coordination CLI')
-  assert.match(checkout, /uses: actions\/checkout@v4/)
+  assert.match(checkout, /uses: actions\/checkout@[0-9a-f]{40} # v/)
   assert.match(checkout, /^ {8}if: always\(\) && inputs\.target == 'production' && inputs\.mode == 'apply' && inputs\.source_pr != ''$/m)
   assert.ok(job.indexOf(checkout) < job.indexOf(backstop), 'the checkout must precede the release that needs it')
 })

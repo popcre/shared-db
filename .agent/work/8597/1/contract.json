@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "work_issue": 8597,
+  "generation": 1,
+  "evidence_parent": null,
+  "work_type": "structural",
+  "route": "claim-first",
+  "goal": "Add nullable sessions_valid_from timestamptz on dflow_prod.users and dflow_prod.vendor, plus column-level SELECT grants on dflow_prod.vendor for designflow_prod_tracking_grants and designflow_prod_item_master_grants, and column-level SELECT on both tables for ai_readonly_reader, for popcre/designflow-backend#1198. The sandbox half (20261227172635, PR #8599) is already applied (dry-run 52143980583, apply 52144290953).",
+  "base_sha": "38512fb9e31328c09579ce0a582b8f7d32e23e39",
+  "dispatcher": "Antigravity chat \"DesignFlow Best-Practices Coordinator Run\" (1b2fcb96) on edge-dev",
+  "worker": "antigravity",
+  "branch": "feat/dflow-prod-sessions-valid-from",
+  "worktree": "C:/repos/shared-db-worktrees/dflow-prod-sessions-valid-from",
+  "allowed_paths": [
+    "supabase/migrations/20261227175355_dflow_prod_sessions_valid_from.sql",
+    "supabase/tests/dflow_prod_factory_status_reads_contracts.sql",
+    "supabase/tests/dflow_prod_contract.sql",
+    "supabase/tests/dflow_prod_sessions_valid_from_contracts.sql",
+    ".agent/work/8597/1/contract.json",
+    ".agent/work/8597/1/completion.json"
+  ],
+  "file_writes": [
+    "supabase/migrations/20261227175355_dflow_prod_sessions_valid_from.sql",
+    "supabase/tests/dflow_prod_factory_status_reads_contracts.sql",
+    "supabase/tests/dflow_prod_contract.sql",
+    "supabase/tests/dflow_prod_sessions_valid_from_contracts.sql",
+    ".agent/work/8597/1/contract.json",
+    ".agent/work/8597/1/completion.json"
+  ],
+  "db_reads": [],
+  "db_writes": [
+    "table dflow_prod.users",
+    "table dflow_prod.vendor"
+  ],
+  "prohibited_actions": [
+    "Do not write, change or remove any existing row.",
+    "Do not drop or rewrite any existing object.",
+    "Do not apply migrations directly to production."
+  ],
+  "required_checks": [
+    "bash scripts/check-sql.sh"
+  ],
+  "assumptions": [
+    "Version 20261227175355 is not applied anywhere; neither dflow_prod.users nor dflow_prod.vendor has sessions_valid_from yet.",
+    "designflow_prod_backend_grants already holds table-level SELECT/INSERT/UPDATE on both tables; designflow_prod_item_master_grants and designflow_prod_tracking_grants hold table-level SELECT on dflow_prod.users and column-level SELECT on dflow_prod.vendor."
+  ],
+  "stop_conditions": [
+    "Stop if sessions_valid_from already exists in production with an incompatible type.",
+    "Stop if another open claim covers dflow_prod.users or dflow_prod.vendor."
+  ]
+}

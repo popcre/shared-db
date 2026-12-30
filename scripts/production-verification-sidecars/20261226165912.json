@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226165912",
+  "migration_sha256": "5ac1a9cc258a84aa08e278b2f8429639f1b16d975beda3d695ff584a548483f4",
+  "marker_schema_version": 1,
+  "marker_reviews": [
+    {
+      "line_start": 50,
+      "line_end": 50,
+      "disposition": "no_durable_target",
+      "reason": "This line only locks or counts a table that is about to be moved, inside the same transaction. It creates, changes and grants nothing, so no durable object can come from it."
+    },
+    {
+      "line_start": 51,
+      "line_end": 51,
+      "disposition": "no_durable_target",
+      "reason": "This line only locks or counts a table that is about to be moved, inside the same transaction. It creates, changes and grants nothing, so no durable object can come from it."
+    },
+    {
+      "line_start": 101,
+      "line_end": 101,
+      "disposition": "checks",
+      "check_ids": [
+        "leftover_backups_archived_8167"
+      ],
+      "reason": "This line counts, closes, grants or comments one of the eight archived tables. The named contract asserts their final rights and comments, and that every old name is gone."
+    },
+    {
+      "line_start": 107,
+      "line_end": 107,
+      "disposition": "checks",
+      "check_ids": [
+        "leftover_backups_archived_8167"
+      ],
+      "reason": "This line counts, closes, grants or comments one of the eight archived tables. The named contract asserts their final rights and comments, and that every old name is gone."
+    },
+    {
+      "line_start": 109,
+      "line_end": 109,
+      "disposition": "checks",
+      "check_ids": [
+        "leftover_backups_archived_8167"
+      ],
+      "reason": "This line counts, closes, grants or comments one of the eight archived tables. The named contract asserts their final rights and comments, and that every old name is gone."
+    },
+    {
+      "line_start": 111,
+      "line_end": 111,
+      "disposition": "checks",
+      "check_ids": [
+        "leftover_backups_archived_8167"
+      ],
+      "reason": "This line counts, closes, grants or comments one of the eight archived tables. The named contract asserts their final rights and comments, and that every old name is gone."
+    }
+  ],
+  "checks": [
+    {
+      "id": "leftover_backups_archived_8167",
+      "kind": "catalog_contract",
+      "contract": "leftover_backups_archived_8167_v1",
+      "expected_count": 1
+    }
+  ]
+}

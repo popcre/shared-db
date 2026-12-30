@@ -417,6 +417,100 @@ Albert's exact words, about 5:16 PM EST:
 
 Source record: [shared-db#7926](https://github.com/popcre/shared-db/issues/7926).
 
+### Short internal names are not customs names — Settled, owner ruling by Albert Hazan, 2026-12-25
+
+Albert was asked whether short names made by ScaleDown could fill the blank customs search phrases on live items. His exact words:
+
+> "no. scaledown's shortened name works for us internally, but is not customs-friendly. "glass shadowbox" is how we refer to a framed piece of art in shadowbox (as opposed to flat) frame. but for customs purposes it is "framed wall art with lithographic print"."
+
+- ScaleDown's short names do not bulk-fill the customs search phrases on live items. The later answer below does not authorize that fill either.
+- Some internal names are still enough for customs: see [when a Customs name is needed](#internal-customs-and-licensor-core-product-type--settled-owner-ruling-by-albert-hazan-2026-12-25).
+- This overrides the 2026-11-27 and 2026-12-10 lines below only where they treat one Core Product Type wording as enough for customs. Everything else in them stands.
+- "Framed wall art with lithographic print" is his example for a glass shadowbox. It does not prove how every glass shadowbox is printed.
+
+### Internal, Customs and Licensor Core Product Type — Settled, owner ruling by Albert Hazan, 2026-12-25
+
+Albert raised the idea in the same message:
+
+> "maybe we should have an Internal Core Product Type (like this, a Customs Core Product Type (like "framed wall art with lithographic print"), and a Licensor Core Product Type where necessary (it wouldn't be necessary here because wall art is explicitly in the contract but for a Trinket Tray we'd need to call it 'Jewelry Storage' in licensor submissions and royalty reports)."
+
+He then adopted it, about 9:01 AM EST, as answer A to question 134:
+
+> "Q134: A. but know that sometimes a customs name is not needed. what we internally call a "nonwoven storage cube" is (probably) enough for our HTS ai classification to make it's determination. what we call "molded shadowbox" is definitely not usable for customs purposes."
+
+Answer A, as he was shown it: "Yes. Each item keeps one real product type, with a Customs name and, only where a contract needs it, a Licensor name linked to it. Sourcing approves Customs names. The licensor names also go into submissions and royalty reports. You see a short plan before anything is built, and it covers the app's automatic short names."
+
+| Name | Used for | When it is blank |
+|---|---|---|
+| **Internal Core Product Type** | The item's one real product type, today's Core Product Type. Internal grouping, reporting and merchandise groups. Example: glass shadowbox. | Follows today's Core Product Type rules |
+| **Customs Core Product Type** | Customs purposes, where the internal name is not usable. Approved by Sourcing. Example: framed wall art with lithographic print. | Either **not needed** or **needed but missing**; the two must be told apart |
+| **Licensor Core Product Type** | Item Descriptions, licensor submissions and royalty reports, only where a contract needs it. Example: a Trinket Tray called "Jewelry Storage". | Normal: the internal name is used |
+
+**The "POP internal product name" is the Core Product Type, not a separate field (Settled, Albert Hazan, December 25, 2026, about 2:45 PM EST, answer to question 160):** "i guess you're right, Core Product Type is POP's internal name for it". No sixth name field is added.
+
+#### The Core Product Type includes the embellishment — Settled, owner ruling by Albert Hazan, 2026-12-25
+
+Albert's words, about 3:42 PM EST, answering question 159:
+
+> "we need to change the strategy and this needs to be documented. since we're separating customs product type from core product type, we need to include embellishment in the (pop internal) Core Product Type. so for example "Framed Flush Mount MDF W High Gloss One Piece Group Image Map Background 6x36"" (BRG631P1P01)"" needs to be "Flush mount framed MDF wall art Hi Gloss", not "Flush mount framed MDF wall art". The Customs Product Type would be "framed MDF wall art" - because those are the details that are relevant for customs purposes."
+
+| Name | His example for item BRG631P1P01 |
+|---|---|
+| Core Product Type (internal) | Flush mount framed MDF wall art Hi Gloss |
+| Customs Core Product Type | framed MDF wall art |
+
+- The embellishment is part of the internal Core Product Type name. This replaces the 2026-11-27 line that kept finishes and embellishments out of it.
+- The Customs name keeps only the details that matter for customs. In his example both the embellishment and "flush mount" drop out.
+- His example shows the wording he wants. It does not change who approves: Sourcing approves Customs names, and the named approvers approve Core Product Types.
+- **Not settled yet:** how existing approved plain types without an embellishment are adjusted. A separate session works on this.
+- **Embellished Core Product Types inherit the plain Customs Core Product Type by default — Settled, owner ruling by Albert Hazan, 2026-12-28 (Q19):** `"Inherit the plain type's Customs Core Product Type by default — decorative finishes rarely change tariff classification, avoiding repeat reviews while keeping manual overrides for exceptions like LED."` Embellished Core Product Types inherit their plain Core Product Type's Customs Core Product Type by default until Sourcing manually overrides exceptions (such as LED lighting) that affect tariff classification.
+- **Which embellishments split a Core Product Type — Settled, owner ruling by Albert Hazan, 2026-12-26 (6:28 PM EST, answer to Q6):** `"option A."` Only standard coded Product Sub-Sub-Type (MG03) embellishments split into their own Core Product Type (each mapping to one exact MG01 › MG02 › MG03 path). Secondary or rare un-coded finishes do not create separate Core Product Types; they go in the Description Builder's optional extra embellishment / free-form detail field.
+
+**When a Customs name is needed:** only where the internal name is not usable for customs.
+
+- **Not needed:** the internal name is enough for the HTS AI classification. Albert's example is "nonwoven storage cube", which he said is "(probably)" enough.
+- **Needed:** "molded shadowbox" is "definitely not usable for customs purposes". Until Sourcing approves a Customs name, it is missing, and the internal name does not stand in for it.
+- **Needed:** "faux book" (Settled, Albert Hazan, December 25, 2026, about 11:09 AM EST): "\"mdf faux books\" is an internal Core Product Type. definitely not for customs. \"faux book\" means it's book-shaped, but it's certainly not a book. it is a storage box." This settles what the product is. It does not approve a finished Customs name; Sourcing still does that.
+
+The Licensor name uses the existing per-Licensor exceptions in [Licensor-compatible product description](#licensor-compatible-product-description-for-licensed-products--settled-owner-ruling-by-albert-hazan-2026-12-10), now also in submissions and royalty reports.
+
+**Building it, who decides, and one shared list (Settled, Albert Hazan, December 25, 2026, about 10:24 AM EST, answer to question 142):**
+
+> "Q142: A. and there should be a way to map it to an existing Customs Product Type. And during HTS classification, if there is trouble classifying or the HTS system as questions to ask, the user gets to choose a customs product type or create a new one."
+
+Answer A, as he was shown it: "Yes, build it. Sourcing decides when a Customs name is needed and approves it. This also approves the live database changes in this plan, including clearing the automatic short names. Each is first rehearsed on the sandbox and checked by a second AI."
+
+- **Who decides:** Sourcing decides, once per Core Product Type, whether a Customs name is needed, and approves the name.
+- **One list, reused:** Customs names form a list. Several Core Product Types can map to the same Customs Product Type.
+- **Checked facts only:** every fact in a Customs name comes from the tech pack or signed spec sheet, the factory in writing, or POP staff who examined the real sample. AI may suggest, never approve.
+- **During HTS classification:** when the system has trouble or has questions, the user can choose a Customs Product Type from the list or create a new one there. Since December 26, 2026 this means only the users named in the next rule.
+- **Automatic short names stop** for new items and quote lines. Those already stored are no longer used and are cleared. Names typed by staff stay.
+
+**Who may see and edit Customs Product Types (Settled, Albert Hazan, December 26, 2026, 7:23 PM EST):**
+
+> "Customs Product Types is only visible/editable by admins and production/sourcing users."
+
+- **Allowed:** admins, Production and Sourcing.
+- **Everyone else** (Design, Sales, Licensing, factories) does not see the list, an item's Customs name, or the Customs name in an HTS lookup, and cannot choose or create one.
+- This narrows "the user gets to choose" in question 142 to these users.
+
+**Settled — owner ruling by Albert Hazan, 2026-12-28 (Q20):** `"Keep Sourcing and administrators as the only approvers"`. Production stays limited to viewing and editing draft Customs Core Product Types (choosing, creating, renaming, and retiring), while only Sourcing and administrators decide whether a name is needed and approve it.
+
+**One list, separate customs and licensor fields, and who fills in each (Settled, Albert Hazan, December 30, 2026, 12:28 PM EST, answer to question 98):** asked "Should one list hold the special product wording for both licensors and customs, and who fills it in?", his exact words:
+
+> "one list, but different fields for customs and for licensor. licensor filled in by licensing or design team members and admins. customs filled in by production team members and admins."
+
+- **One list:** the Core Product Type list. Each Core Product Type has its own Customs field and its own Licensor field. The wording in one never stands in for the other.
+- **Licensor field, what changes:** any licensing or design team member, and admins, may now fill it in. Before, it was the licensing team and named people only.
+- **Customs field, unchanged:** Production and admins fill it in. Read with the two rulings above, which this answer did not withdraw: Sourcing keeps its access, and only Sourcing and admins approve. Design and Licensing still do not see customs names.
+- **Nobody loses access:** Carlos, Marcel and Maria keep the licensor access they were given on December 10, 2026.
+
+**Assumption, not Albert's words:** a Customs Product Type created during a classification awaits Sourcing's approval, and no other item can use it until then. These rules do not say whether it may count for that one classification meanwhile, so that result is shown as provisional.
+
+**Proposed, advice from Claude and Codex, not an owner ruling:** a Customs name is never chosen to reach a duty rate, and one Customs name serves a whole Core Product Type only when it is true of every item of that type.
+
+Source record: [designflow-item-master#564](https://github.com/popcre/designflow-item-master/issues/564).
+
 ## Assembled item descriptions (designers pick parts)
 
 Work issue: popcre/designflow-item-master#194. Built and running on the sandbox (switched off in production until the approval pass); these are the business rules it follows.
@@ -429,7 +523,7 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 - **Scope:** Applies to **licensed products only**. Non-licensed products continue using the Core Product Type wording directly in the Item Description.
 - **Mapping and builder rule:** Each Core Product Type maps to a licensor-compatible product description for licensed products. The designer and/or Carlos chooses the actual Core Product Type (the real internal and customs product description), and the product description builder uses the mapped licensor-compatible product description in the Item Description.
 - **Per-licensor, many-to-one mapping (Settled, 2026-12-10):** The mapping is **per licensor** — each `(Core Product Type, Licensor)` pair maps to that licensor's contract-compliant product description. Multiple Core Product Types may map to the **same** licensor-compatible product description.
-- **Mapping list and maintainers (Settled, 2026-12-10):** **Carlos**, **the licensing team**, **Marcel**, and **Maria** (in addition to admins) can all view and maintain the Core Product Type → licensor-compatible product description mapping list. This section identifies its maintainers but gives no storage location for the mapping list.
+- **Mapping list and maintainers (Settled, 2026-12-10):** **Carlos**, **the licensing team**, **Marcel**, and **Maria** (in addition to admins) can all view and maintain the Core Product Type → licensor-compatible product description mapping list. This section identifies its maintainers but gives no storage location for the mapping list. Since December 30, 2026, any design team member may also maintain it: [one list, separate fields](#internal-customs-and-licensor-core-product-type--settled-owner-ruling-by-albert-hazan-2026-12-25).
 - **Contract-specific product lists:** Confidential contract-specific product lists stay in approved private repositories and never enter this public library. This instruction concerns the contract lists. It does not say where the description mapping is stored.
 - **Unmapped licensed types are explicitly licensed (Settled, 2026-12-11):** Most licensed Core Product Types should **not** have a mapping — that is expected and desirable because it means POP is explicitly licensed for that item under the contract and does not need to substitute a closest contract-worded product type. Mappings are **per-licensor exception overrides** added only for ambiguous products requiring contract-compliant wording. When no mapping exists for a licensed `(Core Product Type, Licensor)` pair, the product description builder uses the actual Core Product Type wording directly with **no error, no block, and no warning**, and an unmapped pair is never flagged as a defect.
 
@@ -438,10 +532,17 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 - Clarifies the 2026-11-09..12 and 2026-11-27 assembled-description rules below: the actual Core Product Type continues to govern internal grouping/reporting, MG01–MG03 resolution, and U.S. Customs (HTS) classification, while on **licensed products** the Item Description's product-type slot uses the mapped contract-compliant licensor-compatible wording when an exception override exists, and otherwise uses the actual Core Product Type wording directly.
 - Connects this taxonomy to [`licensing-master-data.md`](licensing-master-data.md) (licensor contract compliance) and [`tariff-and-hts-classification.md`](tariff-and-hts-classification.md) (HTS classification continues reading the actual Core Product Type, never the licensor-facing wording).
 
+**Settled — owner ruling by Albert Hazan, 2026-12-26 (6:00 PM EST):**
+- **Second free-form detail field in the Description Builder:** in addition to the free-form artwork field, the Description Builder includes a second optional free-form field placed directly after the embellishment dropdown to capture a second embellishment or rare product detail that does not need a dropdown value. Albert's exact words:
+  > "i think we need a 2nd free-form field (in addition to the one for describing the artwork) right after embellishment dropdown in order to capture a detail that may not be in the dropdowns (a 2nd embellishment or some other rare detail that doesn't need a dropdown value)"
+- This supersedes the 2026-11-26 pick-list-only restriction that cleared typed free text from the extra embellishment slot.
+- **Dynamic character budget for free-form fields (Settled, owner ruling by Albert Hazan, 2026-12-26, 6:28 PM EST):** `"the free-form fields have to be limited with the full description character limit in mind. if a designer chooses a primary embellishment then they have less rooom for the free-form one."` Both free-form fields (extra detail and artwork description) share the remaining space inside the 100-character Item Description limit and shrink dynamically as the Core Product Type (including any primary embellishment), optional embellishment dropdown, Licensor/Property, and Size consume characters.
+- **Settled character ceilings (owner ruling by Albert Hazan, 2026-12-26, 6:50 PM EST — rejecting 50-char artwork cap after 1,500-item / 1,167-clean-item study):** `"50 characters for Artwork description is way overkill. and our past data doesn't support it"` → `"Looks good."` Ceilings inside the 100-character Item Description limit: **Core Product Type ≤ 45 chars** (target ≤ 36 for licensed divisions), **Extra Detail ≤ 22 pure chars** (prints as `"with <text>"` when alone or `"and <text>"` beside a printed main embellishment), **Artwork Description ≤ 35 chars max with a 15-character protected floor** (uniform 35 default; 30 licensed / 40 generic split optional later).
+
 **Settled later (Albert, 2026-11-25 to 2026-11-27):**
 - Every item-creation path uses the builder, including the PDF item-sheet upload (2026-11-26); the signed-sheet exemption was withdrawn.
 - In a description the product type is one unbroken span and the artwork is one unbroken span; a type is never pieced together from two places (2026-11-25).
-- Core product types serve two purposes: internal grouping and reporting, and customs (HTS) lookup. Finishes and embellishments stay out of the type name (2026-11-27).
+- Core product types serve two purposes: internal grouping and reporting, and customs (HTS) lookup. ~~Finishes and embellishments stay out of the type name (2026-11-27).~~ Replaced on 2026-12-25: [the Core Product Type includes the embellishment](#the-core-product-type-includes-the-embellishment--settled-owner-ruling-by-albert-hazan-2026-12-25).
 - No core product type exists without a material. When the description leaves it out, the item's tech pack is read; if that does not state it either, the item is held, never given a material-less type (2026-11-27).
 
 **Settled (Albert, 2026-11-09 to 2026-11-12):**
@@ -453,7 +554,7 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 - The system sets MG01, MG02 and MG03 from the chosen product type and embellishment; designers do not pick them. "one product type should only sit under one MG01+MG02"; many product types may share one MG01+MG02. Material is part of the product type.
 - The embellishment choices "follow its parent-child relationship with MG01 and MG02" (MG03 children of the type's MG02). Carlos spot-checks the system-built list per product type; that spot-check is the acceptance. An optional free-text extra embellishment goes into the name only and is never reviewed.
 - Size: "the exact size typed, with depth"; the system picks MG04.
-- Licensor and property wording: our own display name and short form, kept by Marcel for licensed divisions (Carlos for non-licensed). A licensor is left out of the name when it is obvious, has only one or two properties, or shares the property's name. Viacom is shown as "Paramount" everywhere. Star Wars is a licensor; Harry Potter and DC are properties, not licensors. Property groups never print in the name (2026-11-12).
+- Licensor and property wording: our own display name and short form, kept by Marcel for licensed divisions (Carlos for non-licensed). A licensor is left out of the name when it is obvious, has only one or two properties, or shares the property's name. Viacom is shown as "Paramount" everywhere. Star Wars is a licensor; WB/HP and DC are properties, not licensors. Property groups never print in the name (2026-11-12).
 - ColdLion stays authoritative for every MG code; none of this writes merchandise groups.
 
 **Proposed (planner, awaiting Albert):** depth is printed only when greater than zero; when the parts exceed 100 characters the designer shortens the artwork text (never cut automatically); existing item descriptions are not rewritten.

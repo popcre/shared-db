@@ -78,10 +78,25 @@ Plain restatement:
   customers and contacts in POP CRM.
 - Everyone else with CRM access, licensing included, may see them but not add or
   change them.
-- Archiving a customer and archiving or merging contacts were not part of the
-  question. They keep their own limits.
 - Switching a Potential Customer on or off follows the section above, which names
   the same people.
+
+**Updated by Albert Hazan, 2026-12-28 (Questions for Albert, Q14):** "Allow Sales Assistants to merge, and mark contacts defunct in POP CRM"
+
+- Administrators, sales, and sales assistants may merge duplicate contacts and
+  mark or unmark contacts defunct in POP CRM.
+- Archiving (deleting) a contact stays limited to administrators and sales only.
+- Archiving a customer keeps its own limits.
+
+## Who may use Data Admin and the admin settings in CRM
+
+**Settled by Albert Hazan, 2026-11-18:** "Yes, admins only"
+
+- The whole Data Admin page in POP CRM is for administrators. That includes
+  deleting departments and renaming divisions.
+- The not-customer email rules and the AI model settings are for administrators
+  too. Others with CRM access may see the AI model settings.
+- Adding or editing a department on other CRM screens is not part of this ruling.
 
 ## Who gets CRM access automatically
 
@@ -91,6 +106,9 @@ only popcre.com addresses get CRM automatically.
 - An administrator may let in anyone else by hand.
 - An invitation to another POP application, such as PopDAM, is not permission to
   use CRM. It does not change that person's access to the other application.
+- **One approved exception (Albert Hazan, 2026-12-25, Q84, "A"):** the AI's own
+  test login, used to check changes on the live CRM, keeps its CRM access. It is
+  the only one. Any other test login outside popcre.com needs its own approval.
 
 ## Named customers stated by the owner
 
@@ -112,6 +130,7 @@ only popcre.com addresses get CRM automatically.
 
 - Shoppers World and Forman Mills are one customer, Forman Mills. Customer rates are kept in the shared customer list, not here.
 - HomeSense Canada is separate from TJX. It belongs to TJX Canada, which also covers Winners (his earlier customer-list decisions, `docs/coldlion-customer-dedupe-review.md`).
+- Homegoods is its own customer, separate from TJX (Albert Hazan, 2026-12-25, Questions for Albert Q138: "A", which linked every PopDAM file in a Homegoods folder to Homegoods). The spellings "Homegoods" and "Home Goods" mean Homegoods. TJ Maxx and Marshalls stay under TJX.
 - Every app, including the DesignFlow RFQ customer list, follows this.
 
 ## What the ColdLion customer list is and is not

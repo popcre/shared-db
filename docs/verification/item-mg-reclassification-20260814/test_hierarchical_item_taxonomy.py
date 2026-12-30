@@ -17,9 +17,9 @@ from product_type_dictionary import SemanticSignature, classify_semantic_signatu
 
 class DescriptionParsingTests(unittest.TestCase):
     def test_five_chunks(self):
-        parsed = parse_description('Disney Printed Glass Shadowbox Stitch wink blue 12x12"', ["Disney"], ["Stitch"])
+        parsed = parse_description('Disney Printed Glass Shadowbox DY/LS wink blue 12x12"', ["Disney"], ["DY/LS"])
         self.assertEqual((parsed.product_type, parsed.construction_shape), ("Framed Glass Shadowbox", "Glass Shadowbox"))
-        self.assertEqual((parsed.size, parsed.licensor, parsed.property), ('12x12"', "Disney", "Stitch"))
+        self.assertEqual((parsed.size, parsed.licensor, parsed.property), ('12x12"', "Disney", "DY/LS"))
 
     def test_canvas_treatments_are_separate(self):
         foil = parse_description("Printed Canvas w Holofoil_Mamba 16x20", [], [])
@@ -41,7 +41,7 @@ class DescriptionParsingTests(unittest.TestCase):
     def test_placeholder_and_unknown_are_not_accepted(self):
         self.assertEqual(classify_semantic_signature("Created for Testing").status, "placeholder")
         self.assertFalse(usable_description("Created for Testing"))
-        self.assertEqual(classify_semantic_signature("Marvel Thor Blue").status, "needs_review")
+        self.assertEqual(classify_semantic_signature("Marvel MV/TH Blue").status, "needs_review")
 
     def test_generic_noun_is_rejected(self):
         self.assertTrue(validate_signature(SemanticSignature("Wall Decor", "", "", "Art", "accepted")))
@@ -142,7 +142,7 @@ class ThreeAxisRepairTests(unittest.TestCase):
 
     def test_08_zero_weight_words_do_not_change_axes(self):
         base = self.signature("Printed Canvas")
-        decorated = self.signature("Disney Stitch blue Printed Canvas 16x20")
+        decorated = self.signature("DY/LS blue Printed Canvas 16x20")
         self.assertEqual((base.form, base.subtype, base.embellishment_state), (decorated.form, decorated.subtype, decorated.embellishment_state))
 
     def test_09_explicit_plain_with_two_later_rows_reaches_zero(self):
@@ -239,8 +239,8 @@ class ThreeAxisRepairTests(unittest.TestCase):
         self.assertEqual(len(answers), 1, f"name matching is seed dependent: {sorted(answers)}")
 
     def test_25_longer_name_still_beats_the_tie_break(self):
-        index = _index_names({"AAAAAA", "DISNEY PRINCESS"})
-        self.assertEqual(find_name("DISNEY PRINCESS AAAAAA", index), "DISNEY PRINCESS")
+        index = _index_names({"AAAAAA", "DY/PN"})
+        self.assertEqual(find_name("DY/PN AAAAAA", index), "DY/PN")
 
 
 if __name__ == "__main__":

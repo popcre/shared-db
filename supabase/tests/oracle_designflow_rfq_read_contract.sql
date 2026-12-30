@@ -1,12 +1,11 @@
 -- Contract for migration 20261225172445 (#7658): oracle_directory_reader has
--- SELECT, no write, and exactly one SELECT-only policy on the two DesignFlow
--- RFQ tables. Tables absent on this target are skipped.
+-- SELECT and no write on the two DesignFlow RFQ tables, and no policy: row
+-- security is off there, so 20261226233948 removed them (#8171). Tables absent
+-- on this target are skipped.
 
 do $contract$
 declare
   v_rel text;
-  v_total int;
-  v_matching int;
 begin
   if not exists (select 1 from pg_roles where rolname = 'oracle_directory_reader') then
     raise exception 'oracle_directory_reader is missing';
@@ -22,20 +21,8 @@ begin
     if has_table_privilege('oracle_directory_reader', v_rel, 'INSERT,UPDATE,DELETE') then
       raise exception 'oracle_directory_reader can write %', v_rel;
     end if;
-    select count(*), count(*) filter (
-             where p.policyname = 'oracle_directory_reader_read'
-               and p.cmd = 'SELECT'
-               and p.permissive = 'PERMISSIVE'
-               and p.roles = array['oracle_directory_reader']::name[]
-               and p.qual = 'true'
-           )
-      into v_total, v_matching
-      from pg_policies p
-     where p.schemaname = 'plm'
-       and p.tablename = replace(split_part(v_rel, '.', 2), '"', '')
-       and 'oracle_directory_reader' = any(p.roles);
-    if v_total <> 1 or v_matching <> 1 then
-      raise exception 'expected exactly one unrestricted SELECT policy for oracle_directory_reader on %', v_rel;
+    if exists (select 1 from pg_policy where polrelid = to_regclass(v_rel)) then
+      raise exception '% has row security off, so it must carry no policy', v_rel;
     end if;
   end loop;
 end

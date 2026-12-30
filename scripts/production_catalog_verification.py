@@ -1404,6 +1404,47 @@ select (select count(*) from actor_characters)=98
 """
 
 CATALOG_CONTRACTS = {
+    "merch_group_master_retired_v1": r"""
+(select count(*) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where c.relkind = 'r' and n.nspname in ('core', 'dflow_prod')
+       and c.relname in ('merchGroupMaster_retired_20261224', 'merchGroupRelations_retired_20261224')) = 4
+and (select count(*) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where n.nspname in ('core', 'dflow_prod') and c.relname in ('merchGroupMaster', 'merchGroupRelations')) = 0
+and (select array_agg(p.proname::text order by p.proname::text collate "C") from pg_catalog.pg_proc p
+     where p.pronamespace = to_regnamespace('dflow_prod') and p.proname ~ '^get_(child|parent)_id') =
+    array['get_child_id_retired_20261224', 'get_parent_id_retired_20261224']
+and to_regclass('dflow_prod."merchGroup"') is not null
+""",
+    "oracle_sample_factory_read_v1": r"""
+(select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."itemHeader"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['created_time_date', 'item_descr_name', 'item_id_pk', 'item_num_id', 'lic_licensorcode', 'lic_vendor_sent_date', 'ref_num', 'udf_merchgroup01_id', 'udf_merchgroup02_id']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."itemHeader"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."merchGroup"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['mgCategory', 'mg_desc', 'mg_id']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."merchGroup"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."ProdOrderDetail"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['itemNo', 'prodOrderNo']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."ProdOrderDetail"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."ProdOrderHeader"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['prodOrderNo', 'vendorCode']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."ProdOrderHeader"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
+     where attrelid = to_regclass('dflow_prod."externalVendor"') and attnum > 0 and not attisdropped
+       and has_column_privilege('oracle_directory_reader', attrelid, attnum, 'SELECT')) =
+    array['companyCode', 'vendorCode', 'vendorDesc']
+and not has_table_privilege('oracle_directory_reader', 'dflow_prod."externalVendor"', 'INSERT,UPDATE,DELETE,TRUNCATE')
+and (select count(*) from pg_catalog.pg_policies
+     where schemaname = 'dflow_prod' and tablename in ('itemHeader', 'merchGroup', 'ProdOrderDetail', 'ProdOrderHeader', 'externalVendor')
+       and policyname = 'oracle_directory_reader_read' and cmd = 'SELECT' and qual = 'true') = 5
+""",
     "oracle_designflow_live_licensing_read_v1": r"""
 (select array_agg(attname::text order by attname::text collate "C") from pg_catalog.pg_attribute
      where attrelid = to_regclass('dflow_prod."licensingStatus"') and attnum > 0 and not attisdropped
@@ -7019,6 +7060,209 @@ CATALOG_CONTRACTS["trigger_execute_revoke_6658_v1"] = """
      where p.prorettype = 'trigger'::regtype
        and n.nspname not in ('auth', 'extensions', 'pg_catalog', 'storage', 'realtime', 'cron', 'repack'))
 """
+
+
+# Issue #8165: the ten rules once left NOT VALID are verified, and the repaired rows' originals are kept.
+CATALOG_CONTRACTS["data_rules_verified_8165_v1"] = _shape_contract(
+    relations=("archive.taxonomy_source_ref_dates_8165", "archive.art_piece_attachment_relink_8165"),
+    constraints=(
+        ("dam.asset", "dam_asset_seen_order"),
+        ("dam.asset", "dam_asset_missing_after_first_seen"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_seen_order"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_missing_after_first_seen"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_first_seen_present"),
+        ("core.taxonomy_source_ref", "taxonomy_source_ref_last_seen_present"),
+        ("plm.wb_capture", "wb_capture_target_chk"),
+        ("app.user_notification", "user_notification_workflow_action_id_fkey"),
+        ("dflow_prod.sample_box", "sample_box_owner_factory_fkey"),
+        ("plm.art_piece_attachment", "art_piece_attachment_art_piece_id_fkey"),
+    ),
+)
+
+# Issue #8170: one item holds one file once, from the first row after the last old repeat.
+CATALOG_CONTRACTS["attachment_once_8170_v1"] = _shape_contract(
+    relations=('dflow_prod."itemAttachment"',),
+) + ''' and exists (select 1 from pg_index i where i.indexrelid=to_regclass('dflow_prod."itemAttachment_one_file_once_uidx"')
+    and i.indrelid=to_regclass('dflow_prod."itemAttachment"') and i.indisunique and i.indisvalid and i.indisready and i.indnullsnotdistinct
+    and pg_get_expr(i.indpred,i.indrelid)='(item_attachment_id > 17012)')'''
+
+
+# Issue #8167: the hand-made backups are out of public and their own schema, and the
+# archived copies are closed to application roles and readable by the checking login.
+# Preview never held them, so there "none of the eight" is the correct final state.
+CATALOG_CONTRACTS["leftover_backups_archived_8167_v1"] = """
+    (to_regclass('public._bak_subq_fix_20261203') is null
+     and to_regclass('public._bak_functional_wall_20261204') is null
+     and to_regnamespace('ep001_backup_20261124') is null
+     and (select count(*) in (0, 8)
+             and coalesce(bool_and(
+                 not has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+                 and not has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+                 and not has_table_privilege('service_role', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+                 and has_table_privilege('ai_readonly_reader', c.oid, 'SELECT')
+                 and not has_table_privilege('ai_readonly_reader', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')
+                 and obj_description(c.oid, 'pg_class') like 'BACKUP (#8167).%May be dropped from 2027-%'), true)
+            from pg_class c
+            join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'archive'
+             and c.relname in (
+               'ep001_item_header_20261124', 'ep001_item_detail_20261124', 'ep001_item_order_links_20261124',
+               'ep001_merch_group_20261124', 'ep001_merch_group_headers_20261124', 'ep001_season_code_20261124',
+               'product_category_before_ruling_20261203', 'product_category_before_ruling_20261204')))
+"""
+
+
+# Issue #8160: every rule named here runs its role check once per query. Removing the
+# "( SELECT app.helper(constants) AS helper)" form must leave no helper call behind.
+# The migration itself aborts unless wrapping is the only change to any rule.
+ROLE_CHECKS_ONCE_8160 = {
+    "core": """
+        company_source_ref/admin_only
+        contact/admin_write
+        contact_company/admin_write
+        contact_source_ref/admin_only
+        customer/admin_write
+        customer_alias/admin_write
+        factory/admin_write
+        factory_alias/admin_write
+        factory_approval/approval_manage
+        factory_approval/approval_read
+        factory_approval_form/form_read
+        factory_approval_form/form_upload
+        factory_approval_site/approval_site_manage
+        factory_approval_site/approval_site_read
+        factory_product_category/admin_write
+        factory_rep/admin_write
+        factory_representation/admin_write
+        factory_source_ref/admin_only
+        factory_vendor_login/admin_write
+        licensor/admin_write
+        merch_group/admin_write
+        product_category/admin_write
+        product_material/admin_write
+        product_subtype/admin_write
+        product_type/admin_write
+        property/admin_write
+        sku_ref/admin_write
+        style_guide/admin_write
+        style_guide_character/admin_write
+        taxonomy_source_ref/admin_only
+        vendor_contact/admin_write
+    """,
+    "pim": """
+        ai_activity_triage/pm_ai_activity_triage_admin_audit
+        ai_activity_triage/pm_ai_activity_triage_select_own
+        ai_activity_triage_eligibility/pm_ai_activity_triage_eligibility_admin_audit
+        ai_activity_triage_eligibility/pm_ai_activity_triage_eligibility_select_own
+        customer_ext/pm_read
+        customer_ext/pm_write
+        factory_ext/pm_read
+        factory_ext/pm_write
+    """,
+    "app": """
+        app_access/admin_only
+        notification/notification_insert_own
+        notification/notification_select_own
+        notification/notification_update_own_read_state
+        profile/profile_admin_write
+        profile/profile_select_self_or_admin
+        profile/profile_select_staff
+        user_role/admin_only
+    """,
+}
+_HELPERS_8160 = "has_role|has_any_role|has_app_access|has_explicit_app_access|current_profile_id"
+for _schema, _rules in ROLE_CHECKS_ONCE_8160.items():
+    _names = _rules.split()
+    CATALOG_CONTRACTS["role_checks_once_%s_8160_v1" % _schema] = (
+        "(select count(*) from pg_policies p"
+        " cross join lateral (select concat_ws(' ', p.qual, p.with_check) as body) t"
+        " where p.schemaname='" + _schema + "'"
+        " and p.tablename || '/' || p.policyname = any (array[" + ",".join("'%s'" % name for name in _names) + "])"
+        " and t.body ~ '\\( SELECT app\\.(" + _HELPERS_8160 + ")\\('"
+        " and regexp_replace(t.body, '\\( SELECT app\\.(" + _HELPERS_8160 + ")\\([^()]*\\) AS \\1\\)', '', 'g')"
+        " !~ 'app\\.(" + _HELPERS_8160 + ")\\(') = " + str(len(_names))
+    )
+
+
+# POP CRM #207 (shared-db #8160): only the email read rule is part of this batch.
+CATALOG_CONTRACTS["crm_email_read_checks_once_v1"] = (
+    "exists (select 1 from pg_policies p"
+    " where p.schemaname='crm' and p.tablename='email_message' and p.policyname='crm_read'"
+    " and p.cmd='SELECT' and p.permissive='PERMISSIVE' and p.roles=array['authenticated']::name[]"
+    " and p.with_check is null"
+    " and p.qual='(( SELECT app.has_app_access(''crm''::app.app_name) AS has_app_access)"
+    " OR ( SELECT app.has_role(''administrator''::app.app_role) AS has_role))')"
+)
+
+
+# Issue #8477: the crm_write policy on each listed table holds the CRM access check and
+# that table's role list, both once per query, in USING and WITH CHECK alike.
+_CRM_WRITE_8477 = {
+    "ARRAY['administrator'::app.app_role, 'sales'::app.app_role]": "contact_ext",
+    "ARRAY['administrator'::app.app_role, 'sales'::app.app_role, 'licensing'::app.app_role]": """
+        customer_ext department email_message factory_ext ingested_domain
+        licensor_approval_thread meeting_note note opportunity opportunity_product task
+    """,
+    # Final state after #8579.
+    "ARRAY['administrator'::app.app_role]": "ai_model_config ignore_rule",
+}
+CATALOG_CONTRACTS["crm_write_policies_8477_v1"] = " and ".join(
+    "(select count(*) from pg_policies p where p.schemaname='crm' and p.policyname='crm_write'"
+    " and p.cmd='ALL' and p.permissive='PERMISSIVE' and p.roles=array['authenticated']::name[]"
+    " and p.tablename = any (array[" + ",".join("'%s'" % name for name in _names.split()) + "])"
+    " and p.with_check=p.qual and p.qual='" + (
+        "(( SELECT app.has_app_access('crm'::app.app_name) AS has_app_access)"
+        " AND ( SELECT app.has_any_role(" + _roles + ") AS has_any_role))"
+    ).replace("'", "''") + "') = " + str(len(_names.split()))
+    for _roles, _names in _CRM_WRITE_8477.items()
+)
+
+
+# Issue #8579: Data Admin and the admin settings are for administrators. The crm_write policies
+# hold their final role lists, deleting a department has its own rule, and both commands match.
+CATALOG_CONTRACTS["crm_data_admin_8579_v1"] = (
+    CATALOG_CONTRACTS["crm_write_policies_8477_v1"]
+    + " and exists (select 1 from pg_policies p where p.schemaname='crm' and p.tablename='department'"
+    " and p.policyname='crm_admin_delete' and p.cmd='DELETE' and p.permissive='RESTRICTIVE'"
+    " and p.roles=array['authenticated']::name[] and p.with_check is null"
+    " and p.qual='( SELECT app.has_any_role(ARRAY[''administrator''::app.app_role]) AS has_any_role)')"
+    " and exists (select 1 from pg_proc p where p.oid=to_regprocedure('api.crm_rename_division(text, text)')"
+    " and md5(p.prosrc)='27e7cd25f06ef88a5f6901dda7994840')"
+    " and exists (select 1 from pg_proc p where p.oid=to_regprocedure('api.crm_delete_department(uuid)')"
+    " and md5(p.prosrc)='d8630e530cb57acf4a166bb24f223082')"
+)
+
+
+# Issue #8171: row security is off on these tables, so the Oracle reader's rule had no
+# effect and is gone. Its read permissions, the only thing that ever gave it access, stay.
+_ORACLE_READS_8171 = {
+    'dflow_prod."ProdOrderDetail"': "itemNo prodOrderNo",
+    'dflow_prod."ProdOrderHeader"': "prodOrderNo vendorCode",
+    'dflow_prod."RFQItem"': "",
+    'dflow_prod."RFQVendor"': "",
+    'dflow_prod."itemHeader"': """
+        item_id_pk item_num_id created_time_date ref_num lic_licensorcode item_descr_name
+        udf_merchgroup01_id udf_merchgroup02_id lic_vendor_sent_date
+    """,
+    'dflow_prod."licensingFeedbackReply"': "id licensing_status_id_fk",
+    'dflow_prod."licensingMilestone"': "id itemheader_id_fk stage milestone_date",
+    'dflow_prod."licensingStatus"': "id status date from package itemheader_id_fk",
+    'dflow_prod."merchGroup"': "mg_id mg_desc mgCategory",
+    "dflow_prod.prod_order_milestone_schedule": "",
+    'plm."RFQItem"': "",
+    'plm."RFQVendor"': "",
+}
+CATALOG_CONTRACTS["inert_oracle_reader_rules_removed_8171_v1"] = " and ".join(
+    ["(select count(*) from pg_class c where c.relkind='r' and not c.relrowsecurity"
+     " and not exists (select 1 from pg_policy p where p.polrelid=c.oid)"
+     " and c.oid in (" + ",".join("to_regclass('%s')" % name for name in _ORACLE_READS_8171)
+     + ")) = " + str(len(_ORACLE_READS_8171))]
+    + ["has_%s_privilege('oracle_directory_reader', to_regclass('%s'), %s'SELECT')"
+       % ("column" if column else "table", name, "'%s', " % column if column else "")
+       for name, columns in _ORACLE_READS_8171.items() for column in (columns.split() or [""])]
+    + ["not has_any_column_privilege('oracle_directory_reader', to_regclass('%s'), 'INSERT,UPDATE')" % name
+       for name in _ORACLE_READS_8171]
+)
 
 
 if __name__ == "__main__":

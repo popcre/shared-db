@@ -14,7 +14,7 @@
 --   ruling_codes (code, role)         codes are read by ruling, or by chapter through
 --                                     hts_rag_ruling_codes_held_chapter_idx.
 --
--- Evidence and the indexes that stay: docs/verification/database-efficiency/20261230T1523Z/.
+-- Evidence and the indexes that stay: docs/verification/database-efficiency/20261230T152309Z/.
 --
 -- The migration runner is transactional, so the drops are not CONCURRENTLY (precedent
 -- 20261226170012). A drop is a catalog change that needs its table for a moment; lock_timeout

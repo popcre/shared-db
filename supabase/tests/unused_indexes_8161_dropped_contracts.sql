@@ -45,6 +45,8 @@ begin
       ('hts_rag.hts_rag_ruling_products', 'hts_rag.hts_rag_ruling_products_fts_idx', 'product word search'),
       ('hts_rag.hts_rag_ruling_sentences', 'hts_rag.hts_rag_ruling_sentences_pkey', 'sentences of a ruling'),
       ('plm.nbcu_asset', 'plm.sku_sg_nbcu_asset_file_idx', 'file name match'),
+      ('plm.dcp_asset', 'plm.sku_sg_dcp_asset_file_idx', 'Disney file name match'),
+      ('hts_rag.hts_rag_ruling_codes', 'hts_rag.hts_rag_ruling_codes_held_chapter_idx', 'codes by chapter'),
       ('plm.dcp_metadata_asset', 'plm.idx_dcp_metadata_asset_asset', 'runs of one asset')
     ) t(tbl, idx, job)
    where to_regclass(t.tbl) is not null

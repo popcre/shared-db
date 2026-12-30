@@ -3,8 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { manifestDigest } from './lib/designflow-db-release.mjs';
-import { runObserver, reportOutcome, redactedMessage, isSettled, releasePolicy, OperationalError, BASIS_TREES } from './designflow-db-release.mjs';
+import { runObserver, reportOutcome, redactedMessage, isOwnAlarm, isSettled, releasePolicy, OperationalError, BASIS_TREES } from './designflow-db-release.mjs';
 import { alarmPlan, applyAlarmPlan, URGENT_AFTER_MS } from './lib/designflow-release-alarm.mjs';
 
 const head = 'a'.repeat(40), moved = 'b'.repeat(40), pr = 'f'.repeat(40);
@@ -162,4 +163,19 @@ test('the alarm plan becomes exact issue commands', () => {
   const calls = [];
   applyAlarmPlan([{ action: 'open', title: 't', body: 'b' }, { action: 'update', number: 9, body: 'c', urgent: true }, { action: 'close', number: 9, body: 'd' }], args => calls.push(args.join(' ')), 'o/r');
   assert.deepEqual(calls, ['issue create --repo o/r --title t --body b', 'issue edit 9 --repo o/r --body c --add-label now', 'issue close 9 --repo o/r --comment d']);
+});
+
+test('the checker recognises its own alarms and no stranger\'s issue', () => {
+  const row = (login, author_association, extra = {}) => ({ user: { login }, author_association, ...extra });
+  assert.equal(isOwnAlarm(row('popcre-shared-db-automation[bot]', 'NONE')), true);
+  assert.equal(isOwnAlarm(row('u2giants', 'MEMBER')), true);
+  assert.equal(isOwnAlarm(row('popcre-shared-db-automation', 'NONE')), false);
+  assert.equal(isOwnAlarm(row('stranger', 'CONTRIBUTOR')), false);
+  assert.equal(isOwnAlarm(row('u2giants', 'MEMBER', { pull_request: {} })), false);
+});
+
+test('no workflow but the mirror fallback may use the owner\'s key', () => {
+  const dir = new URL('../.github/workflows/', import.meta.url);
+  const users = readdirSync(dir).filter(name => /secrets\.SYNC_TOKEN/.test(readFileSync(new URL(name, dir), 'utf8')));
+  assert.deepEqual(users, ['sync.yml']);
 });

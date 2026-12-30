@@ -48,7 +48,7 @@ test('the workflow asks first, never skips the hourly full recheck, and skips ev
   assert.match(observe, /id: answered\n\s+if: github\.event\.schedule != '17 \* \* \* \*'\n/)
   assert.equal(observe.split(`- name: ${CHECK_STEP}\n        if: steps.answered.outputs.answered != 'true'\n`).length, 2)
   const steps = observe.slice(observe.indexOf('id: answered')).split('\n      - name: ').slice(1)
-  assert.equal(steps.length, 5)
+  assert.equal(steps.length, 6)
   for (const step of steps) assert.match(step, /\n {8}if: (always\(\) && )?steps\.answered\.outputs\.answered != 'true'\n/)
   assert.match(text.slice(text.indexOf('\n  contract-sync:')), /needs\.observe\.outputs\.answered != 'true'/)
 })

@@ -141,7 +141,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The repack proposer pushes its branch with SYNC_TOKEN; no persisted GITHUB_TOKEN header.
+          # The repack proposer pushes its branch with its own App token; no persisted GITHUB_TOKEN header.
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -153,12 +153,25 @@ jobs:
         run: |
           node --test scripts/db-bloat-weekly.test.mjs scripts/db-repack-proposer.test.mjs
           python -c "import sys; sys.path.insert(0,'scripts'); import table_repack_maintenance as r; r.load_allowlist()"
+      # A pull request opened by the workflow's own token would never start its checks.
+      - name: Mint the repack token, for this repository only
+        id: repack
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          owner: popcre
+          repositories: shared-db
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-merge-queues: write
       - name: Test mode (preview only, one allowlisted table)
         if: github.event_name == 'workflow_dispatch' && inputs.test_table != ''
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
-          REPACK_GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          REPACK_GH_TOKEN: ${{ steps.repack.outputs.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TEST_TABLE: ${{ inputs.test_table }}
         run: |
@@ -169,7 +182,7 @@ jobs:
       - name: Read table health (production, read-only)
         if: github.event_name == 'schedule' || inputs.test_table == ''
         env:
-          REPACK_GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          REPACK_GH_TOKEN: ${{ steps.repack.outputs.token }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

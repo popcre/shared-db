@@ -144,9 +144,9 @@ test('every later step uses the guarded source PR, and recovery re-proves the li
   // and both must name the SAME guarded source PR the always() release
   // releases for.
   assert.equal((afterGuard.match(/SOURCE_PR: \$\{\{ steps\.source_guard\.outputs\.source_pr \|\| steps\.train_source_guard\.outputs\.source_pr \}\}/g) ?? []).length, 7)
-  assert.ok(afterGuard.includes('python3 scripts/main_lineage.py "$RECOVERED_MERGE_SHA" "$MAIN_SHA"'))
+  assert.match(afterGuard, /! python3 scripts\/main_lineage\.py "\$RECOVERED_MERGE_SHA" "\$MAIN_SHA"; then/)
   assert.ok(!afterGuard.includes('--authorization-state'), 'promotion still reads the retired guarded-merge authorization')
-  for (const gate of ['python3 scripts/main_lineage.py "$SOURCE_MERGE_SHA" "$MAIN_SHA"', '--resolve-admitted-issue-for-pr']) assert.ok(afterGuard.includes(gate), `shared gate ${gate} is absent`)
+  for (const gate of ['! python3 scripts/main_lineage.py "$SOURCE_MERGE_SHA" "$MAIN_SHA"', '--resolve-admitted-issue-for-pr']) assert.ok(afterGuard.includes(gate), `shared gate ${gate} is absent`)
 })
 
 test('Windows executes the workflow shell through supported Git Bash', () => {

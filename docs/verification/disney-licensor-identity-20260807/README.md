@@ -32,7 +32,7 @@ tables holding tens of thousands of rows — and was not used anywhere.
 
 ## Why this document exists
 
-Phase 1 (`docs/verification/opa-characters-20260806/DESIGN.md`, merged in PR
+Phase 1 (the earlier design document, merged in PR
 #476) designed a landing table for Disney's OPA property/character extract. It
 could not say which licensor the data belongs to, because our database appears to
 hold **two Disney identities**: `DISNEY` code `DY` in `core.licensor`, and

@@ -21,6 +21,7 @@ from main_lineage import require_on_main
 
 ROOT=Path(__file__).resolve().parents[1]
 POLICY=ROOT/'config/nontransactional-index-maintenance.json'
+RENAMED_COMMITS=ROOT/'config/renamed-main-commits.json'
 TABLE='public.style_guide_search_documents'
 INDEX='idx_sg_search_documents_embedding_hnsw'
 PROD='qsllyeztdwjgirsysgai'
@@ -268,9 +269,14 @@ class Receipts:
         dispatch_ref=f"refs/db-index-maintenance-operations/{record['operation_id']}/{record['target']}/{record['execution_sha']}"
         title=f"INDEX {record['target']} {dispatch_ref} {record['execution_sha']}"
         jobs=gh(f"actions/runs/{record['run_id']}/jobs?per_page=100")
+        # GitHub keeps a run's original commit ids; the receipts follow the
+        # renumbering of main on 2026-12-30. Only an exact list entry is translated.
+        renamed=json.loads(RENAMED_COMMITS.read_text())
+        current=lambda sha:renamed.get(sha,sha)
+        run_title=re.sub('[a-f0-9]{40}',lambda found:current(found.group()),run.get('display_title') or '')
         if (run.get('conclusion')!='success' or run.get('path')!='.github/workflows/'+WORKFLOW
-            or not same_governed_source(record['execution_sha'],run.get('head_sha')) or run.get('event')!='workflow_dispatch'
-            or run.get('display_title')!=title
+            or not same_governed_source(record['execution_sha'],current(run.get('head_sha'))) or run.get('event')!='workflow_dispatch'
+            or run_title!=title
             or not any(j.get('name')=='Exact concurrent index maintenance' and j.get('conclusion')=='success' for j in jobs.get('jobs',[]))):
             raise Refusal('preview workflow-run proof refused')
 
@@ -283,6 +289,7 @@ def gh(endpoint):
 # Everything that decides whether, how and on what an operation runs.
 GOVERNED_PATHS=frozenset({
     'config/nontransactional-index-maintenance.json','config/table-repack-allowlist.json',
+    'config/renamed-main-commits.json',
     'config/health-initial-index-definitions.json','.github/workflows/'+WORKFLOW,
     'scripts/nontransactional_index_maintenance.py','scripts/table_repack_maintenance.py',
     'scripts/health_initial_index_maintenance.py','scripts/index-maintenance-receipt.mjs',

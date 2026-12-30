@@ -93,7 +93,7 @@ export function verifyHealthInitialClaim(request,io=githubIo){
 // Same list and rule as GOVERNED_PATHS and same_governed_source in nontransactional_index_maintenance.py
 // (a test compares them): a newer main is fine while nothing that steers the operation changed (#5886).
 export const GOVERNED_PATHS=[
- 'config/nontransactional-index-maintenance.json','config/table-repack-allowlist.json',
+ 'config/nontransactional-index-maintenance.json','config/table-repack-allowlist.json','config/renamed-main-commits.json',
  'config/health-initial-index-definitions.json','.github/workflows/shared-supabase-migrations.yml',
  'scripts/nontransactional_index_maintenance.py','scripts/table_repack_maintenance.py',
  'scripts/health_initial_index_maintenance.py','scripts/index-maintenance-receipt.mjs',

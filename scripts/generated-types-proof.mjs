@@ -202,11 +202,20 @@ function argValue(argv, flag) {
   return argv[index + 1]
 }
 
+// Names the one application the workflow may mint a read token for (#8190). This
+// repository is public and needs none; any other owner gets none and fails closed.
+export function applicationTokenOutputs(repository) {
+  const [owner, name] = repository.toLowerCase().split('/')
+  if (repository.toLowerCase() === GENERATED_TYPES_PRODUCER || !['popcre', 'u2giants'].includes(owner) || !/^[a-z0-9_.-]+$/.test(name ?? '')) return ''
+  return `application_owner=${owner}\napplication_name=${name}\n`
+}
+
 async function main(argv) {
   const [command, ...args] = argv
   if (command === 'validate-issue') {
     const issue = readIssue(argValue(args, '--issue'))
-    validateIssueScope(issue, argValue(args, '--issue'))
+    const scope = validateIssueScope(issue, argValue(args, '--issue'))
+    if (process.env.GITHUB_OUTPUT) writeFileSync(process.env.GITHUB_OUTPUT, applicationTokenOutputs(scope.application_repository), { flag: 'a' })
     process.stdout.write(`Issue scope verified: #${issue.number}\n`)
     return
   }

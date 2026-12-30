@@ -135,7 +135,7 @@ export function api(endpoint, body, { token, bypassReadToken = false, env = proc
   return output.trim() ? JSON.parse(output) : null;
 }
 export function assertOperatorApiReserve({ env = process.env, read = api } = {}) {
-  const operatorToken = env.GH_TOKEN || env.SYNC_TOKEN;
+  const operatorToken = env.GH_TOKEN;
   const remaining = read('rate_limit', undefined, {
     ...(operatorToken ? { token: operatorToken } : { bypassReadToken: true }),
     env,
@@ -1188,11 +1188,16 @@ export async function main() {
   try {
     const open = pages(`repos/${CANONICAL}/issues?state=open`, 10)
       // This repository is public: only our own issues can be an alarm.
-      .filter(row => !row.pull_request && ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(row.author_association));
+      .filter(isOwnAlarm);
     applyAlarmPlan(alarmPlan(results, faults, open, { digest: value => hash(value).slice(0, 16), url }), command, CANONICAL);
   } catch (error) { faults.push({ repository: CANONICAL, error: error.name, message: `alarm: ${redactedMessage(error)}` }); }
   reportOutcome(results, faults);
 }
+
+// The checker opens alarms as its own App (#8190); GitHub calls an App's
+// association NONE, so it is known by its login, which nobody else can hold.
+export const isOwnAlarm = row => !row.pull_request &&
+  (row.user?.login === 'popcre-shared-db-automation[bot]' || ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(row.author_association));
 
 // Green means every application has a published verdict, blocked ones included.
 // Red means the checker itself needs repair.

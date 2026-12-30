@@ -2,6 +2,7 @@
 // Active migration coordination after #5426: lock ownership, recovery and
 // promotion transport live here. Author/reviewer lifecycle commands were retired
 // by #5409; this is not an author-lane allocator.
+import { compareOnMain } from './lib/renamed-main-commits.mjs'
 import {hostname, homedir} from 'node:os'
 import { contractStorageRef, contractLogicalRef } from './lib/contract-storage.mjs'
 import {parseStrictJson} from './proofs/shared-db-2870-observation.mjs'
@@ -1257,7 +1258,7 @@ export const githubIo = {
     if(!match||!isThisRepositoryOrHistorical(match[1],REPO))return false
     const run=ghJson(['api',`repos/${REPO}/actions/runs/${match[2]}`])
     if(run?.conclusion!=='success'||run?.event!=='workflow_dispatch'||run?.path!=='.github/workflows/shared-supabase-migrations.yml'||String(run?.head_sha??'').toLowerCase()!==String(evidence.production_commit_sha).toLowerCase())return false
-    const ancestry=ghJson(['api',`repos/${REPO}/compare/${evidence.merge_sha}...${evidence.production_commit_sha}`])
+    const ancestry=compareOnMain((b,h)=>ghJson(['api',`repos/${REPO}/compare/${b}...${h}`]),evidence.merge_sha,evidence.production_commit_sha)
     if(!['identical','ahead'].includes(ancestry?.status)||Number(ancestry?.behind_by)!==0)return false
     const artifacts=ghJson(['api',`repos/${REPO}/actions/runs/${match[2]}/artifacts`])?.artifacts
     const artifact=Array.isArray(artifacts)?artifacts.find((row)=>Number(row.id)===Number(evidence.production_artifact_id)):null

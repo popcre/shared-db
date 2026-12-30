@@ -2,7 +2,7 @@
 -- Work issue #8725, claim #8726 (popcre/designflow-backend#1238).
 -- An item comment may be up to 500 characters. The application already accepts
 -- that, but the live column holds 50, so a longer comment is refused.
--- Sandbox half: 20261230205611 (schema dflow).
+-- Sandbox half: 20261230213711 (schema dflow).
 -- Owner approval (GATEKEEPER Rule 1), Albert Hazan, 2026-12-30 3:24 PM EST:
 --   asked "May item comments in live DesignFlow be up to 500 characters long,
 --   instead of 50?", choice A "Yes, make both changes", answered "Q218: A"

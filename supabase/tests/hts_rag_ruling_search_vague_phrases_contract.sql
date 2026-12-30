@@ -19,15 +19,6 @@ begin
     raise exception 'partial GiST trigram index hts_rag_rulings_subject_trgm_gist_idx missing or malformed';
   end if;
 
-  if not exists (
-    select 1 from pg_indexes
-    where schemaname = 'hts_rag'
-      and tablename = 'hts_rag_rulings'
-      and indexname = 'hts_rag_rulings_subject_trgm_active_idx'
-  ) then
-    raise exception 'existing index hts_rag_rulings_subject_trgm_active_idx must remain intact';
-  end if;
-
   select provolatile, proisstrict, proparallel
     into v_proc
   from pg_proc

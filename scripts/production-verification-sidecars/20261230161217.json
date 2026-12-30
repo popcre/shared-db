@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261230161217",
+  "migration_sha256": "e6671868556bbc234c8106bf2f9236a41eec6bce20c779219e954865d7019391",
+  "checks": [
+    {
+      "id": "unused_index_8161_hts_rag_gone_01",
+      "kind": "catalog_absence",
+      "object": "hts_rag.hts_rag_ruling_sentences_hash_idx",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_hts_rag_gone_02",
+      "kind": "catalog_absence",
+      "object": "hts_rag.hts_rag_rulings_subject_trgm_active_idx",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_hts_rag_gone_03",
+      "kind": "catalog_absence",
+      "object": "hts_rag.hts_rag_ruling_products_phrase_trgm_idx",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_hts_rag_gone_04",
+      "kind": "catalog_absence",
+      "object": "hts_rag.hts_rag_ruling_codes_code_role_idx",
+      "expected_count": 1
+    }
+  ]
+}

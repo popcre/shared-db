@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261230161221",
+  "migration_sha256": "9944c1d06e29fbf87aa081fef8dbe3637f82c617d5ad80fc73737e5bc6e34f72",
+  "checks": [
+    {
+      "id": "unused_index_8161_plm_gone_01",
+      "kind": "catalog_absence",
+      "object": "plm.idx_nbcu_asset_raw_gin",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_plm_gone_02",
+      "kind": "catalog_absence",
+      "object": "plm.idx_nbcu_asset_file_name",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_plm_gone_03",
+      "kind": "catalog_absence",
+      "object": "plm.idx_dcp_metadata_asset_normalized_hash",
+      "expected_count": 1
+    },
+    {
+      "id": "unused_index_8161_plm_gone_04",
+      "kind": "catalog_absence",
+      "object": "plm.idx_dcp_asset_file_name_lower",
+      "expected_count": 1
+    }
+  ]
+}

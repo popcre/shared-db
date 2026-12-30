@@ -84,8 +84,8 @@ AA, CB, CC, DC, DY, FR, HP, MV, NB, PN, PP, SE, SM, SS, SW, VM, WB, WW, ZZ, 1P).
 |---|---|---|
 | **NASA** | ColdLion returns it as a lapsed license with no inactive marker | Now a **canonical licensor** `X-NASA`, **active**, 0 source refs (added by #198). A ColdLion pull matching on name would collide with this curated row — must match without resurrecting/duplicating. |
 | **ZAG** | lapsed license still returned by ColdLion | **Not present** in `core.licensor`. If a pull creates it, that is a *new-record* decision (Phase 5), not a match. |
-| **FRIDA KAHLO** | lapsed license still returned by ColdLion | **Not present** in `core.licensor`. Same as ZAG. |
-| **`FR` / FRIENDS TV** | `FR` is a Supabase licensor (FRIENDS TV) but a ColdLion **property** code (1ST ORDER TROOPER) in CW001 | Confirmed: `core.licensor` has `FR` = **FRIENDS TV**, active, 1 DesignFlow ref. The collision is real and live — reinforces the plan's `(divisionCode, mgTypeCode, mgCode)` keying rule. |
+| **FR/FK** | lapsed license still returned by ColdLion | **Not present** in `core.licensor`. Same as ZAG. |
+| **`FR` / FRIENDS TV** | `FR` is a Supabase licensor (FRIENDS TV) but a ColdLion **property** code (SW/FR) in CW001 | Confirmed: `core.licensor` has `FR` = **FRIENDS TV**, active, 1 DesignFlow ref. The collision is real and live — reinforces the plan's `(divisionCode, mgTypeCode, mgCode)` keying rule. |
 
 ## ColdLion side (re-confirmed 2026-07-23, unchanged)
 

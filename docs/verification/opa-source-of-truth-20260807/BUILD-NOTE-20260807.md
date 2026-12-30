@@ -298,7 +298,7 @@ README asserting the name pair is **stale**):
 | `(property, character)` display names — **rejected** | 10,240 — **22 collisions** |
 
 Keying on names would have **silently dropped 22 rows**. Two distinct
-`licensedPropertyID`s share one property display name (`Davy Crockett` is both
+`licensedPropertyID`s share one property display name (`property b07dfdc5-498e-4203-8bd1-2cf018122b92` is both
 `216` and `425` — two genuinely distinct Disney properties).
 
 ID-keying also handles, without any special case, the **21 OPA character names
@@ -965,7 +965,7 @@ Both are narrower than what was fixed and are recorded in the session handoff.
 - Check whether `api.coldlion_*_reconciliation` are definer- or invoker-security
   views (README §7.5). If definer, that is a **pre-existing** finding to raise
   separately — not something to copy.
-- Raise the Morbius block (README §5.3 — 30 Disney+ TV characters mis-filed under
+- Raise the property dc302db2-dbf5-413f-abe2-d57e0c692924 block (README §5.3 — 30 Disney+ TV characters mis-filed under
   a film **in Disney's own portal**) with Laura or Disney. It is the clearest
   counter-example to "Disney is always right".
 

@@ -36,7 +36,7 @@ All returned MG06 codes exist in the captured Coldlion MG06 dictionary.
 | **Total** | **338** |
 
 Specific rules use the closest existing MG06 franchise. Characters without a narrower current
-Marvel or DC property use the existing `MV` or `DC` assorted-styles property. The licensing
+Marvel or DC property use the existing `MV` or `WB/DC property. The licensing
 follow-up now contains **0 character names**.
 
 The retired 305-row licensing workbook was removed. `character-franchise-rule-audit.xlsx` is

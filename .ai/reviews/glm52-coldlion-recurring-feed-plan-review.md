@@ -92,7 +92,7 @@ Note `COLDLION_API_KEY` is **not** a gap ΓÇö the runner self-resolves via `op
 - **Circuit breaker** auto-trips from the detection path (the team openly corrected its own earlier false safety claim ΓÇö phase6 README ┬º4.8:391-419), with anti-disarm, DELETE/linked-INSERT gap closure, and a 9-trigger enforcement watchdog that readiness blocks on.
 - **Rollback** is operational (no schema drop, no canonical delete), bound to the **exact frozen 542**, re-arms the breaker, and the SQL was **actually executed** on preview ΓÇö which is how it caught the `resolution_status` null bug.
 - **Honest non-claims:** preview holds zero rows for `plm.item`/CRM/PM, recorded as "not exercised, not passed"; DAM screens not driven (no read-only role); the inactive-visibility rule wasn't genuinely exercised (no inactive licensors exist).
-- **High-risk cases excluded:** NASA, FRIDA KAHLO (cross-entity), ZAG, ColdLion-only, canonical-only, and FRIENDS TV/`FR` are all outside the 542; lapsed-license resurrection is blocked by rule; the many-to-one division collapse is within the safe set (CW001+SP001 only).
+- **High-risk cases excluded:** NASA, FR/FK (cross-entity), ZAG, ColdLion-only, canonical-only, and FRIENDS TV/`FR` are all outside the 542; lapsed-license resurrection is blocked by rule; the many-to-one division collapse is within the safe set (CW001+SP001 only).
 - **No secret created** (the GitHub-secret request was correctly withdrawn); secrets referenced by name only.
 - **Rehearsal harness** (`tools/rehearse-coldlion-cutover-sequence.mjs`) runs the entire ┬º4 sequence on preview (18/18) ΓÇö "run it, don't review it."
 

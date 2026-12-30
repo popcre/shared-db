@@ -60,7 +60,7 @@ Per the cutover plan, Phase 5 exists **only if** reconciliation finds legitimate
 
 These are the **only** Phase 5 create candidates carried forward from Phase 3 Tier C/D/E and the Phase 4 explicit exclusions. **None were approved. None were created. None were linked as new canonical rows.**
 
-### 3.1 FRIDA KAHLO licensor — 2 ColdLion source rows (not created)
+### 3.1 FR/FK licensor — 2 ColdLion source rows (not created)
 
 | Field | Value |
 |---|---|
@@ -68,7 +68,7 @@ These are the **only** Phase 5 create candidates carried forward from Phase 3 Ti
 | Code | `FK` |
 | Source rows | **2** (CW001 + SP001) |
 | Disposition | Cross-entity quarantine — never match across entity types by code |
-| Why not automatic | Canonical `FK` is a **property**, not a licensor; there is no same-entity canonical FRIDA KAHLO licensor |
+| Why not automatic | Canonical `FK` is a **property**, not a licensor; there is no same-entity canonical FR/FK licensor |
 | Phase 5 action | **No create** (not approved) |
 | Note | The ColdLion **property** `FK` (mgTypeCode 06) was already an exact-compatible Phase 4 link candidate and is **not** a Phase 5 create |
 
@@ -88,12 +88,12 @@ Twelve ColdLion property source rows (mgTypeCode 06), each present in **both** C
 
 | Code | Name | Divisions | Source rows | Phase 5 action |
 |---|---|---|---:|---|
-| `55` | Shrek 5 | CW001, SP001 | 2 | **No create** |
+| `55` | NB/55 | CW001, SP001 | 2 | **No create** |
 | `75` | Peanuts 75th | CW001, SP001 | 2 | **No create** |
-| `CHR` | Cheers | CW001, SP001 | 2 | **No create** |
-| `EX` | The Exorcist | CW001, SP001 | 2 | **No create** |
-| `LB` | The Lost Boys | CW001, SP001 | 2 | **No create** |
-| `SGT` | Supergirl Theatrical 2026 | CW001, SP001 | 2 | **No create** |
+| `CHR` | VM/CHR | CW001, SP001 | 2 | **No create** |
+| `EX` | WB/EX | CW001, SP001 | 2 | **No create** |
+| `LB` | The WB/LB | CW001, SP001 | 2 | **No create** |
+| `SGT` | WB/SGT Theatrical 2026 | CW001, SP001 | 2 | **No create** |
 | **Total** | **6 names** | | **12** | **0 approved** |
 
 Each property would require an **approved `licensor_id` parent** before any app visibility. That parent decision was never made, and no create was approved.
@@ -102,7 +102,7 @@ Each property would require an **approved `licensor_id` parent** before any app 
 
 | Class | Source rows | Canonical creates approved | Canonical creates performed |
 |---|---:|---:|---:|
-| FRIDA KAHLO licensor | 2 | 0 | 0 |
+| FR/FK licensor | 2 | 0 | 0 |
 | ZAG licensor | 2 | 0 | 0 |
 | ColdLion-only properties | 12 | 0 | 0 |
 | **All Phase 5 candidates** | **16** | **0** | **0** |
@@ -133,9 +133,9 @@ These exist only on the canonical side (or as curated/DesignFlow-only identity).
 
 | Class | Codes / names | Disposition |
 |---|---|---|
-| FRIENDS TV licensor | Canonical `FR` = FRIENDS TV (active); ColdLion `FR` is property "1ST ORDER TROOPER" | **Preserve** curated/DesignFlow-only (recommended option 1); never cross-link to the ColdLion property |
+| FRIENDS TV licensor | Canonical `FR` = FRIENDS TV (active); ColdLion `FR` is property "SW/FR" | **Preserve** curated/DesignFlow-only (recommended option 1); never cross-link to the ColdLion property |
 | Other `X-` licensors | `X-NCAA`, `X-FORD`, `X-MILLERCOORS`, `X-NFL`, `X-ANHEUSERBUSCH` (provenance-free PopSG backfill; `potential`) | **Preserve** UUID/status; absence of ColdLion never deletes/inactivates |
-| Canonical-only properties | `ADT` Adventure Time, `OGW` Over the Garden Wall, `RS` Regular Show, `SFS` Smiling Friends | **Preserve**; no ColdLion source |
+| Canonical-only properties | `ADT` WB/ADT, `OGW` WB/OGW, `RS` WB/RS, `SFS` WB/SFS | **Preserve**; no ColdLion source |
 
 Final FRIENDS TV option 1/2/3 remains an owner decision that does **not** open Phase 5 and does **not** block Phase 6 entry when the owner starts that phase.
 
@@ -180,7 +180,7 @@ Phase 5 may **only** reopen under **all** of the following. Partial or bulk “c
 1. **Per-record owner approval.** Albert Hazan must explicitly approve **each** specific ColdLion-only record to create (licensor and/or property). Approval of Phase 4 linking, Phase 6 parallel run, or production promotion **does not** authorize creates.
 2. **Property parent required first.** Every approved property create must include an explicit approved `licensor_id` parent (canonical UUID). Parent may be an existing licensor or a create that itself is approved and applied **before** the property is exposed. `core.property.licensor_id` is `NOT NULL` with `ON DELETE RESTRICT`.
 3. **Conservative lifecycle status.** Every new row must have an explicit approved status (default recovery posture: inactive/unexposed — not delete). Lapsed licenses (e.g. ZAG) must not be activated without separate approval.
-4. **No cross-entity code match.** Codes are unique only within `(division, mgTypeCode)`. Never create or link a licensor solely because a property shares the code (FRIDA KAHLO `FK` is the standing example).
+4. **No cross-entity code match.** Codes are unique only within `(division, mgTypeCode)`. Never create or link a licensor solely because a property shares the code (FR/FK `FK` is the standing example).
 5. **Preview-first, new phase package.** Any reopened Phase 5 is a **new** work package: new timestamped migration(s) under `supabase/migrations/`, branch + PR per AGENTS §2/§5, apply and prove on preview `rjyboqwcdzcocqgmsyel` first, app visibility reviewed, then production only in a separately approved window (AGENTS §5/§5.1 — never `--include-all`). Do not edit already-applied migrations.
 6. **Fresh session + re-read.** Start from `AGENTS.md`, the cutover plan §Phase 5, this closeout, the Phase 4 handoff, and Phase 3 dispositions. Serialize with any other in-flight schema change (AGENTS §4/§6).
 7. **Exit gate if re-entered.** Every new row traces to a written approval; no unresolved parent/status; recovery defaults to inactive/unexposed; evidence folder dated and hashed; no silent promotion of unapproved mirror rows.
@@ -188,7 +188,7 @@ Phase 5 may **only** reopen under **all** of the following. Partial or bulk “c
 **Candidate set that remains eligible only under the gates above** (unchanged list):
 
 - ZAG licensor (`ZG`) — 2 source rows  
-- FRIDA KAHLO licensor (`FK`) — 2 source rows (recommended default remains: do not create)  
+- FR/FK licensor (`FK`) — 2 source rows (recommended default remains: do not create)  
 - 12 ColdLion-only property source rows / 6 names: `55`, `75`, `CHR`, `EX`, `LB`, `SGT` across CW001/SP001  
 
 NASA stays on the **pending-link** path (`2edf77b7…`), not this list.

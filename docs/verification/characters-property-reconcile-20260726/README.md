@@ -54,19 +54,19 @@ does not use fuzzy or prefix inference.
 The confirmed Disney Classics rule accounts for five appearance rows in this
 exact-name sample:
 
-- `101 Dalmatians`, `Aristocats`, `Bambi`, `Jungle Book`, and `Lion King`
+- `DY/1D`, `DY/AC`, `DY/BMB`, `DY/JB`, and `property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`
   each have one appearance and must map to canonical `CP` ("CLASSIC
   PROPERTIES"), not to separate canonical properties.
 
 The confirmed no-code examples account for four appearance rows:
 
-- `Luca` has two; `Kim Possible` and `Inside Out` have one each.
+- `DY/LC` has two; `DY/KPB` and `property bd3152c3-ec56-4f8e-968e-4a37d77cf064` have one each.
 - They must not create placeholder properties. They remain unresolved until the
   business assigns a Coldlion code.
 
 These examples explain part of the residual, but not enough to make direct DAM
-promotion safe. Most residual rows are style-guide variants such as `Batman
-Core`, individual Harry Potter films, Marvel likeness variants, and collection
+promotion safe. Most residual rows are style-guide variants such as `WB/BM
+Core`, individual WB/HP films, Marvel likeness variants, and collection
 names that require the family/bucket mapping already represented in the
 licensing-team review sheet.
 

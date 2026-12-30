@@ -78,7 +78,7 @@ corrected a PostgreSQL `max(uuid)` cursor incompatibility through additive migra
 - Visual evidence: `docs/verification/db-data-admin-step10-licensor-tree.png` shows the
   active Licensors tab, the reconciliation bar with counts and a dated snapshot, the
   feeder-unavailable notice, the loud orphan alert, and an expanded licensor (Marvel)
-  with nested properties (Avengers, Spider-Man), status badges, and division/type
+  with nested properties (MV/AV, MV/SP), status badges, and division/type
   source-context chips. No edit/reparent controls are present.
 
 ## What was not done

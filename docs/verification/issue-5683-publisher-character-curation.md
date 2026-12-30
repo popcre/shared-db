@@ -38,7 +38,7 @@ Four hash-bound native typed sidecar checks assert each exact character singleto
 - [ ] Qualified ordered preview and automatic promotion through the canonical workflow; no manual production SQL.
 - [ ] Native production catalog proof: all four sidecar checks pass; parents, unrelated identities, aliases and property edges remain unchanged.
 - [ ] Rebuild the bounded historical relink packet from current live canonical state using the actual application resolver; preserve genuine AI source, NULL models and original timestamps.
-- [ ] Ordinary authenticated PopDAM examples show Chase and Cheer Bear, alongside Chucky, Michael Myers and Dwight on the same application issue. No model calls or blanket retagging establish that proof.
+- [ ] Ordinary authenticated PopDAM examples show Chase and Cheer Bear, alongside NB/CK, Michael Myers and Dwight on the same application issue. No model calls or blanket retagging establish that proof.
 
 ## Exact admission barrier — source preparation only
 

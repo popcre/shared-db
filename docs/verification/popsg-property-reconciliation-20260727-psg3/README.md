@@ -35,7 +35,7 @@ PopDAM now has the pending-only PSG-3 UI/fixture shell backed by the frozen PSG-
 - proposals remain in browser memory and export as a stable JSON decision set with SHA-256;
 - designer and viewer roles cannot prepare or export proposals;
 - create candidates remain locked and route to the existing ColdLion Phase 5 gate;
-- `the lion king` remains ambiguous with no target;
+- `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` remains ambiguous with no target;
 - no activation action or backend adapter exists.
 
 ## Phase-boundary resolution
@@ -65,10 +65,10 @@ client. Playwright CLI used a real headed Chromium browser. Console errors: zero
 | `psg3-admin-overview.png` | owner hash, exclusions, totals, queues, filters, and mapped rows |
 | `psg3-admin-prepare-dialog.png` | same-parent target and 6,887-file impact preview before preparation |
 | `psg3-admin-pending-export.png` | browser-memory pending count and exported SHA-256 after the action |
-| `psg3-cross-licensor-locked.png` | Looney Tunes locks after the pending set starts with Disney |
+| `psg3-cross-licensor-locked.png` | WB/LT locks after the pending set starts with Disney |
 | `psg3-designer-locked.png` | designer cannot prepare |
-| `psg3-lion-king-open.png` | `the lion king`, 521 files, remains ambiguous and locked |
-| `psg3-create-candidates-locked.png` | CHEERS and THE EXORCIST remain locked behind ColdLion Phase 5 |
+| `psg3-property-54c265cf-open.png` | `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`, 521 files, remains ambiguous and locked |
+| `psg3-create-candidates-locked.png` | VM/CHR and WB/EX remain locked behind ColdLion Phase 5 |
 
 ## Verification
 
@@ -115,13 +115,13 @@ Shared-db:
   words. It was narrowed to executable source, where the prohibited adapter scan passes.
 - The first designer visual check inherited one administrator memory proposal in the dev role
   switcher. The component now clears pending memory on role downgrade and disables export.
-- The first create-candidate screenshot retained the Lion King search filter. The filter was
+- The first create-candidate screenshot retained the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09 search filter. The filter was
   cleared and the screenshot was retaken with both locked candidates visible.
 - The first Grok review required corrections for the phase-status claim, ambiguity filter,
   mixed-Licensor export, signed-key enforcement, security tests, and hidden rows. Those items and
   its medium findings were corrected before the second review.
 - The second Grok review found that the prepare screenshot showed the wrong already-started row.
-  It was retaken from an empty set on Winnie the Pooh / 6,887 files.
+  It was retaken from an empty set on DY/WP / 6,887 files.
 - The second review also requested signed-key enforcement on prepare/export, conditional parent
   proof text, and immediate locking of other Licensors after a set starts. All three are now
   implemented and covered by tests or browser proof.

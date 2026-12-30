@@ -867,6 +867,7 @@ PREVIEW_PRODUCER_PATHS = (
     # separately demands run head == exact main; pinned so that coupling cannot
     # silently loosen later.
     "scripts/historical_preview_recovery.py",
+    "scripts/main_lineage.py",
     # Writes the instance binding INTO the evidence artifact. If this file could
     # differ from exact main, the applied commit and the preview project ref in
     # the evidence would be whatever a doctored checkout chose to write.
@@ -1565,7 +1566,17 @@ def prove_preview_producer_matches_main(
                 f"exact main {main_sha} being promoted"
             )
     else:
-        prove_applied_commit_is_main_line(target.sha, main_sha, api)
+        try:
+            prove_applied_commit_is_main_line(target.sha, main_sha, api)
+        except RiskGateError as original_error:
+            # Only a proven rename can change the merge tree we pin against.
+            try:
+                resolved = require_on_main(target.sha, main_sha, repo_root or Path.cwd())
+            except (subprocess.CalledProcessError, ValueError) as exc:
+                raise original_error from exc
+            if resolved == target.sha:
+                raise
+            target = authored_merge(resolved)
     if ref == target.sha:
         return
     independent = independent_sidecar_paths(promoted_versions, repo_root)

@@ -72,8 +72,10 @@ that exists), and that TODAY'S machinery produced the evidence.
 import argparse, json, re, subprocess
 from pathlib import Path
 try:  # run as scripts/<name>.py or imported as scripts.<name>
+    from main_lineage import require_on_main
     from repository_identity import current_repository
 except ImportError:  # pragma: no cover
+    from scripts.main_lineage import require_on_main
     from scripts.repository_identity import current_repository
 
 REPO = current_repository()  # never hard-coded (#2530)
@@ -158,7 +160,8 @@ def prove_pr_authored(source_pr, main_sha, versions, repo, api):
     pr = api(f"repos/{REPO}/pulls/{source_pr}")
     if pr.get("merged") is not True or not re.fullmatch(r"[0-9a-f]{40}", str(pr.get("merge_commit_sha"))):
         raise ValueError(f"historical source PR {source_pr} is not merged")
-    subprocess.run(["git", "merge-base", "--is-ancestor", pr["merge_commit_sha"], main_sha], cwd=repo, check=True)
+    # Keep GitHub's original id in the record for the live PR comparison.
+    require_on_main(pr["merge_commit_sha"], main_sha, repo)
     files = {}
     page = 1
     while True:

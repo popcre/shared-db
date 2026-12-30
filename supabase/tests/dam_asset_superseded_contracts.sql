@@ -11,11 +11,18 @@ declare
   v_before record;
   v_call text;
 begin
-  insert into auth.users (id, email) values
-    (v_admin, 'zz-superseded-admin@fixture.invalid'), (v_plain, 'zz-superseded-plain@fixture.invalid')
-  on conflict (id) do nothing;
-  delete from public.user_roles where user_id in (v_admin, v_plain);
-  insert into public.user_roles (user_id, role) values (v_admin, 'admin'::public.app_role);
+  -- Signing up needs an invitation, and gives the new user an ordinary role.
+  insert into public.invitations (email) values
+    ('zz-superseded-admin@fixture.invalid'), ('zz-superseded-plain@fixture.invalid');
+  insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values
+    (v_admin, 'zz-superseded-admin@fixture.invalid', '{}', '{"provider":"email"}'),
+    (v_plain, 'zz-superseded-plain@fixture.invalid', '{}', '{"provider":"email"}');
+  insert into public.user_roles (user_id, role) values (v_admin, 'admin'::public.app_role)
+  on conflict (user_id, role) do nothing;
+  if not public.has_role(v_admin, 'admin'::public.app_role)
+     or public.has_role(v_plain, 'admin'::public.app_role) then
+    raise exception '#8696: the test needs one administrator and one ordinary user';
+  end if;
   insert into public.assets (id, relative_path, filename, file_type, quick_hash, modified_at)
   select a[i], 'ZZ2748/f' || i || '.psd', 'f' || i || '.psd', 'psd', 'zz2748-' || i, now()
     from generate_series(1, 8) i;

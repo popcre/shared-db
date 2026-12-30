@@ -115,7 +115,7 @@ He gave the reason: Claude has called things by "a different term than we use in
 - **What is settled:** the wording. The meanings are a plain reading of how staff use the word. They are not new business rules. If a topic page says otherwise, the topic page wins.
 - **Used** is how often the term turned up in staff emails, Teams messages and ClickUp comments from July 1 to December 30, 2026. Each spelling counts once per message. Claude's own Teams messages and mail from outside companies are left out. Only the opening part of each message was counted, and some emails quote earlier ones, so read the numbers as a comparison, not an exact count.
 - The bold term is the one staff use most. **Also fine** lists other words staff use for the same thing, and they are equally correct. Never correct a person for using one.
-- **Do not use** lists words staff do not use for that thing, or that mean something else here.
+- **Do not use** lists words checked against the same messages: staff do not use them for that thing, or use them for something else. "None" means no wrong word is listed, not that any word will do.
 
 ### Approvals
 
@@ -124,14 +124,14 @@ Always say which approval it is and who gives it. In the same period staff wrote
 | Term | Meaning | Also fine | Do not use | Used |
 |---|---|---|---|---|
 | **Concept approval** | The Licensor's approval of the design. The statuses are Concept Submitted, Concept Needs Revisions, Concept Approved w Comments and Concept Approved. | concept approved | "go-ahead", "sign-off", "green light", "design approval" | 398 |
-| **PPS** | Pre-production sample: the sample the factory makes before mass production. | pre-production sample | "prototype" | counted in the next two rows |
+| **PPS** | Pre-production sample: the sample the factory makes before mass production. | pre-production sample | "prototype", which staff use for an early 3D model | counted in the next two rows |
 | **PPS approval** | The Licensor's approval of the PPS, usually given from PPS photos. | PPS approved | "go-ahead", "sign-off" | 188 |
 | **Pre-production approval** | The Licensor's approval at the pre-production stage. The Licensed lists show it as its own step after PPS approval, so do not swap the two names. | prepro approval, pre-pro approved | "go-ahead", "sign-off" | 47 |
 | **Production approval** | The Licensor's approval at the production stage, after pre-production approval. | production approved | "final sign-off" | 45 |
 | **Licensor approval** | Any approval the Licensor gives. Name the stage when it is known. | licensor approved | "go-ahead", "sign-off", "clearance" | 428 |
 | **Buyer approval** | The customer's Buyer approving a design or sample. It is separate from Licensor approval. | buyer approved | "customer sign-off" | 251 |
 | **Internal approval** | POP's own approval, issued by Licensing while the Licensor's is still pending. It is never the Licensor's approval, and alone it [does not authorize production](product-development-workflow.md#starting-production-before-licensor-approval). | internal PPS approval | "licensor approval", "go-ahead" | 332 |
-| **Revisions** | Changes the Licensor or Buyer asks for before approving. | needs revisions | "rejection", when only changes were asked for | 660 |
+| **Revisions** | Changes the Licensor or Buyer asks for before approving. | needs revisions, rejection | none | 660 |
 | **Resubmit** | Send a revised design or sample to the Licensor again. | resubmitted | "refile" | 338 |
 
 ### Design files and documents
@@ -140,13 +140,13 @@ Always say which approval it is and who gives it. In the same period staff wrote
 |---|---|---|---|---|
 | **Tech pack** | The product specification file sent to the factory for sampling and production. | techpack | "spec sheet", which staff use for a customer's vendor form | 2,476 |
 | **Licensing sheet** | The sheet for a SKU that is submitted to the Licensor for approval. | none | "submission sheet", "submission form" | 409 |
-| **Sales sheet** | The sheet of designs shown to a customer. | sell sheet | "brochure" | 186 |
+| **Sales sheet** | The sheet of designs shown to a customer. | sell sheet | none | 186 |
 | **Costing sheet** | The sheet used to get a product costed. | quote sheet, cost sheet | "pricing form" | 260 |
-| **Art file** | The working artwork file for a design. | none | "design asset" | 499 |
-| **Mockup** | A picture showing the design on the product. | mock up, comp view | "visualization" | 1,082 |
-| **CAD** | The drawing of the product, often sent by the factory for a check before sampling. | none | "blueprint", "schematic" | 233 |
+| **Art file** | The working artwork file for a design. | none | none | 499 |
+| **Mockup** | A picture showing the design on the product. | mock up, comp view | none | 1,082 |
+| **CAD** | The drawing of the product, often sent by the factory for a check before sampling. | none | none | 233 |
 | **Style guide** | The Licensor's official artwork and rules for a Property. | styleguide | "brand guide" | 472 |
-| **Legal line** | The Licensor's legal wording printed on the product or packaging. | none | "copyright line", "legal text" | 871 |
+| **Legal line** | The Licensor's legal wording printed on the product or packaging. | none | "copyright line" | 871 |
 | **Trend board** | The collected references that set a design direction. | mood board | "concept board" | 120 |
 
 ### Packaging
@@ -164,28 +164,28 @@ Always say which approval it is and who gives it. In the same period staff wrote
 
 | Term | Meaning | Also fine | Do not use | Used |
 |---|---|---|---|---|
-| **Sample request** | The message asking a factory to make samples. | none | "sample order" | 1,439 |
+| **Sample request** | The message asking a factory to make samples. | none | "sample order", which staff use for an order of contractual samples | 1,439 |
 | **PPS photos** | The factory's photos of the PPS, sent for approval. | none | "proof photos" | 576 |
-| **Sample ready date** | When the factory says the sample will be finished. | sample ready time | "sample ETA" | 1,033 |
+| **Sample ready date** | When the factory says the sample will be finished. | sample ready time, sample ETA | none | 1,033 |
 | **Revised sample** | A new sample made after changes were asked for. | resample | "second prototype" | 236 |
 | **Top sample** | A finished piece sent to the Buyer for approval before the order ships. | none | "golden sample" | 91 |
 | **Mass production** | The factory making the full order. | bulk production | "manufacturing run" | 554 |
 | **Factory** | The company that makes the product. | vendor, supplier, manufacturer | "vendor" where the reader could think it means POP, which is its customers' vendor | 4,341 |
-| **Reorder** | A customer ordering an existing item again. | re-order, repeat order | "replenishment" | 185 |
+| **Reorder** | A customer ordering an existing item again. | re-order, repeat order | "replenishment", which staff use for a customer's ongoing restock program | 185 |
 
 ### Sales, items and systems
 
 | Term | Meaning | Also fine | Do not use | Used |
 |---|---|---|---|---|
-| **SKU** | POP's code for one item. | style number, item number | "product ID" | 3,778 |
+| **SKU** | POP's code for one item. | style number, item number | none | 3,778 |
 | **Picks** | The designs a Buyer chose. | selections | "chosen assortment" | 393 |
-| **RFQ** | The request to price a product, kept in DesignFlow. | none | "quote request", "bid" | 1,029 |
-| **On-shelf date** | When the customer wants the product in its stores. | on shelf | "launch date" | 135 |
+| **RFQ** | The request to price a product, kept in DesignFlow. | none | none | 1,029 |
+| **On-shelf date** | When the customer wants the product in its stores. | on shelf | none | 135 |
 | **Order List** | POP's working list of orders, by line number. | orderlist | "order log", "PO tracker" | 141 |
 | **POG** | The customer's plan of which products go where on a shelf. | planogram | "shelf map" | 53 |
-| **DesignFlow** | POP's product system. | Dflow | "the portal" | most common full spelling |
+| **DesignFlow** | POP's product system. | Dflow | "the portal", which staff use for a customer's vendor site | most common full spelling |
 | **ColdLion** | POP's ERP. | Coldlion, Cold Lion | "the accounting system" | 410 |
-| **NY office** and **Ningbo office** | POP's offices in New York and in Ningbo, China. | New York office | "headquarters", "the China branch" | NY 216 |
+| **NY office** and **Ningbo office** | POP's offices in New York and in Ningbo, China. | New York office, China office | "headquarters", "the China branch" | NY 216 |
 
 ## Adding or changing a term
 

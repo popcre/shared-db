@@ -69,10 +69,10 @@ with Disney OPA integers:
 
 | Sega property | Sega ID | Falsely joins to Disney OPA property |
 | --- | --- | --- |
-| Sonic the Hedgehog: Classic | 126 | Goofy Movie |
-| Sonic the Hedgehog: Modern | 127 | Great Mouse Detective |
-| Retro: SEGA Saturn | 115 | Cinderella |
-| Retro: SEGA Master System | 112 | Brother Bear |
+| SE/SC | 126 | property a913a351-9741-4d80-aad5-6448d9d4a7f2 |
+| SE/SR | 127 | Great Mouse Detective |
+| Retro: SEGA Saturn | 115 | property 44809937-39ab-4ea8-8354-ed25b2d00f3f |
+| Retro: SEGA Master System | 112 | property 3baad71e-a232-46ae-aefb-0d94d861dce7 |
 
 A fifth collision exists between a DS integer and an NBCU integer in the same way.
 
@@ -90,7 +90,7 @@ key for the same rows:
 - **NBCU** — the scrape keys properties by integer (e.g. `2 FAST 2 FURIOUS` = `1498`), while
   Universe B holds a UUID for the same row (`77d386da-d103-49bb-bd46-8ee1aaa578f7`).
   Matched by normalised name: **123 of 123 NBCU property rows (100%)**.
-- **Paramount** — Universe B holds a slug (`footloose_1984`), the scrape holds an integer.
+- **Paramount** — Universe B holds a slug (`vmfe`), the scrape holds an integer.
   Matched by normalised name: **19 of 34 Paramount property rows (55.9%)**.
 
 Both name-matched sets are committed as
@@ -113,28 +113,28 @@ Universe B row `10055` and Warner STARLABS agree on the key
 
 | Side | Label |
 | --- | --- |
-| Universe B (`core.properties_and_characters` id 10055) | `Mortal Kombat 2 (2025)` |
-| Warner STARLABS | `Mortal Kombat II (2026)` |
+| Universe B (`core.properties_and_characters` id 10055) | `WB/MB 2 (2025)` |
+| Warner STARLABS | `property 68d489ac-7568-4e17-b027-ffa0a71b6ce3` |
 
 Both the numeral style and the year differ. Per §6.4-C matched-row abstention, nothing was written.
 This is a lookup-key disagreement on a matched row: it is a quarantine item for the owner, not
 something an ad-hoc session resolves.
 
 **(b) 15 of 34 Paramount property rows have no name match in the extract.**
-Named in full: `90210 (2008)`, `Beverly Hills 90210 (1990)`, `Footloose (1984)`,
-`Anchorman 2: The Legend Continues`, `Avatar: The Last Airbender (2005 Animated Series)`,
-`Garfield - Retro/Classic`, `Garfield Theatrical 2024`, `It's A Wonderful Life (B/W)`,
-`Scream 6 (2023)`, `Scream 7 (2026)`, `Tales of the Teenage Mutant Ninja Turtles (2024 Series)`,
-`Teenage Mutant Ninja Turtles Classic`, `The Brady Bunch`, `The Twilight Zone (2019)`,
-`Twilight Zone (1959 Series)`.
+Named in full: `VM/90`, `VM/BH`, `VM/FE`,
+`VM/AM2`, `VM/AT`,
+`VM/GE`, `VM/GE1`, `It's A Wonderful Life (B/W)`,
+`VM/SM6`, `VM/SM7`, `VM/TNT`,
+`VM/NT`, `VM/BB`, `VM/TZ2`,
+`VM/TZ3`.
 
 **Caveat, and it is a large one:** the Paramount Creative Library extract is the thinnest of the
 four (134 property rows loaded, against Disney 1,518 / Warner 525 / NBCU 249). Absence from the
 thinnest extract is the weakest possible evidence of absence from the licensor's catalogue. These 15
 titles are **not** established as unlicensed. Settling it requires a complete Paramount extract, not
 a deeper join against the one we have. Note also that several of the 15 look like sibling titles of
-rows that *did* match (`Anchorman` matched, `Anchorman 2` did not; `Scream 2022` matched, `Scream 6`
-and `Scream 7` did not), which is the pattern a partial capture produces.
+rows that *did* match (`VM/AM1` matched, `VM/AM2` did not; `VM/SCM` matched, `VM/SM6`
+and `VM/SM7` did not), which is the pattern a partial capture produces.
 
 ## 6. Other verified facts from this run
 
@@ -147,7 +147,7 @@ and `Scream 7` did not), which is the pattern a partial capture produces.
   `information_schema.tables` enumeration of the `core` schema). The #1684 restore has not landed.
 - **Universe B is not fully source-keyed.** The `WWE` and `Strawberry Shortcake` property rows carry
   a NULL `source_licensed_property_id`, so they cannot be reconciled by key in either direction.
-- **Blaze and Peanuts are not Disney claims.** `plm.opa_property_studio_resolution` marks both
+- **VM/BZ and Peanuts are not Disney claims.** `plm.opa_property_studio_resolution` marks both
   `unresolved` under `owner-ruling:2026-08-26:opa-studio-classification-rule`.
 
 ## 7. Issue #933 evidence correction
@@ -162,7 +162,7 @@ more than one parent**, so no junction table is required and no schema change is
 ## 8. What this document does not do
 
 - It authorizes no write, load, backfill, or migration. It is a record, not a plan.
-- It does not resolve the `Coco` studio question or the five candidate insertions; those remain
+- It does not resolve the `DY/CC` studio question or the five candidate insertions; those remain
   owner decisions.
 - It does not open the licensor-grain question, which concerns `core.licensor` and sits outside this
   reconciliation's target.

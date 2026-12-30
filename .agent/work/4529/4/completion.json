@@ -38,7 +38,7 @@
  ],
  "assumptions_resolved": [
   "Claim #4542 covers all four function objects",
-  "Production EXPLAIN ANALYZE (generic plan): spider-man 2.2s, stitch 1.8s; page and summary probes stop at their Limit",
+  "Production EXPLAIN ANALYZE (generic plan): MV/SP 2.2s, stitch 1.8s; page and summary probes stop at their Limit",
   "wall-art-canvas 9.7-11.2s remains over 8s (pre-existing trigram substring leg); not claimed",
   "Totals exact below a 1000-asset probe, flagged lower_bound above it"
  ],

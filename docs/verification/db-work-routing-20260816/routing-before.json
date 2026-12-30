@@ -11,7 +11,7 @@
   },
   {
     "number": 506,
-    "title": "Promote migration 20260807030000 (the Coco ruling) to production",
+    "title": "Promote migration 20260807030000 (the DY/CC ruling) to production",
     "before": "```db-work-scope\nstate: non-structural\npriority: 250\ndepends_on: \nobjects:\n```"
   },
   {
@@ -61,7 +61,7 @@
   },
   {
     "number": 521,
-    "title": "Which CC property row should the Disney Coco style guide point at?",
+    "title": "Which CC property row should the Disney DY/CC style guide point at?",
     "before": "```db-work-scope\nstate: owner-decision\npriority: 600\ndepends_on: \nobjects:\n```"
   },
   {
@@ -106,7 +106,7 @@
   },
   {
     "number": 541,
-    "title": "PopDAM data quality: 8 Exorcist assets filed under the wrong licensor",
+    "title": "PopDAM data quality: 8 WB/EX assets filed under the wrong licensor",
     "before": "```db-work-scope\nstate: data-only\npriority: 300\ndepends_on: \nobjects:\n```"
   },
   {
@@ -351,7 +351,7 @@
   },
   {
     "number": 817,
-    "title": "HANDOVER: [ALBERT] the Paramount capture is incomplete — Garfield, Invader Zim, The Garfield Movie (~8,076 assets)",
+    "title": "HANDOVER: [ALBERT] the Paramount capture is incomplete — VM/GE, VM/ZM, VM/GE1 (~8,076 assets)",
     "before": "```db-work-scope\nstate: owner-decision\npriority: 600\ndepends_on: \nobjects:\n```"
   },
   {

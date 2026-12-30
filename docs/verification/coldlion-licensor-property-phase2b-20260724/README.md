@@ -65,7 +65,7 @@ Every one of the 560 ColdLion rows and 282 canonical rows is represented in
 - exact normalized-name match: 2 (NASA in both divisions)
 - ColdLion-only candidate: 14
 - canonical-only curated/legacy record: 10
-- true unmatched entity-type collision: 2 (FRIDA KAHLO Licensor in both divisions)
+- true unmatched entity-type collision: 2 (FR/FK Licensor in both divisions)
 
 This ledger flags 28 rows for Phase 3 review. It is evidence, not an approval ledger, and
 does not write mirror links, source references, canonical rows, statuses, names, or parents.
@@ -80,9 +80,9 @@ Named cases:
 
 - NASA: ColdLion `NA`, canonical `X-NASA`; normalized-name evidence only, no link.
 - ZAG: ColdLion-only Licensor in both divisions; no canonical activation or creation.
-- FRIDA KAHLO: ColdLion Licensor `FK` collides with canonical Property `FK`; quarantined.
+- FR/FK: ColdLion Licensor `FK` collides with canonical Property `FK`; quarantined.
 - FRIENDS TV: canonical-only Licensor `FR`; preserved.
-- `FR` / 1ST ORDER TROOPER: typed Property match; never cross-linked to FRIENDS TV.
+- `FR` / SW/FR: typed Property match; never cross-linked to FRIENDS TV.
 
 ## DesignFlow comparison
 

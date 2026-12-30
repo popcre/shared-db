@@ -127,7 +127,7 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(job['timeout-minutes'],5)
     def test_one_fixed_dispatch_per_completion_and_failure_is_visible(self):
         job=self.job();self.assertEqual(len(job['steps']),1)
-        step=job['steps'][0];self.assertEqual(step['env'],{'GH_TOKEN':'${{ secrets.SYNC_TOKEN }}'})
+        step=job['steps'][0];self.assertEqual(step['env'],{'GH_TOKEN':'${{ github.token }}'});self.assertEqual(job['permissions'],{'actions':'write'})
         for status in ['success','failure','cancelled','skipped']:
             with tempfile.TemporaryDirectory() as directory:
                 root=pathlib.Path(directory);gh=root/'gh';gh.write_text(FAKE_GH);gh.chmod(0o755)

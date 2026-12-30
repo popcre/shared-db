@@ -785,6 +785,12 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261230213711": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8725",
+        "note": "Sandbox half of item comments up to 500 characters (popcre/designflow-backend#1238): widens dflow.comments.comment on the DesignFlow non-production project. Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261230213853, which promotes normally. This is target scope, not retirement.",
+    },
     "20261227192340": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

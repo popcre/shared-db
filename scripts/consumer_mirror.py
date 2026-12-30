@@ -40,6 +40,18 @@ def rules(path):
     return kept
 
 
+def checked_list_path(source, relative):
+    path = source
+    relative_path = pathlib.PurePosixPath(relative)
+    if relative_path.is_absolute() or '..' in relative_path.parts or '\\' in relative or ':' in relative:
+        raise MirrorError(f'{relative} leaves the source repository. Nothing was copied.')
+    for part in relative_path.parts:
+        path /= part
+        if path.is_symlink():
+            raise MirrorError(f'{relative} uses a link in the source repository. Nothing was copied.')
+    return path
+
+
 def removal_limit(path):
     found = re.findall(r'^# removal-limit: (\d+)$', path.read_text(encoding='utf-8'), re.M)
     if len(found) != 1:
@@ -77,10 +89,9 @@ def plan(source, destination):
     return sent, {path for path in removed if not path.endswith('/')}
 
 
-def check(source, sent, removed):
+def check(source, required, sent, removed):
     """Refuse a list that breaks a promise. Returns the files the list removes."""
-    for wanted in rules(source / MUST_ARRIVE):
-        path = source / wanted
+    for wanted, path in required:
         if wanted.endswith('/'):
             present = {wanted + name for name in files_below(path)}
         else:
@@ -104,10 +115,15 @@ def mirror(source, destination, dry_run=False):
     """Check, then copy. Returns the report lines."""
     if destination.is_symlink():
         raise MirrorError(f'{destination} is a link; copying would change files somewhere else. Nothing was copied.')
-    rules(source / EXCLUDE)
+    for rule in rules(checked_list_path(source, EXCLUDE)):
+        pattern = rule[2:] if rule.startswith(('+ ', '- ')) else rule
+        if '..' in pathlib.PurePosixPath(pattern).parts:
+            raise MirrorError(f'{pattern} leaves the source repository. Nothing was copied.')
+    required = [(wanted, checked_list_path(source, wanted))
+                for wanted in rules(checked_list_path(source, MUST_ARRIVE))]
     before = {entry.name for entry in destination.iterdir()} if destination.is_dir() else set()
     sent, removed = plan(source, destination)
-    withheld = check(source, sent, removed)
+    withheld = check(source, required, sent, removed)
     report = [f'{"Would send" if dry_run else "Sent"} {len(sent)} files; '
               f'{len(withheld)} removed by the list, {len(removed) - len(withheld)} deleted at the source.']
     new = sorted({path.split('/', 1)[0] for path in sent} - before) if before else []

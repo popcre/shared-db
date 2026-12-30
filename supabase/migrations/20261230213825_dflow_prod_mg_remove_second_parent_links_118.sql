@@ -76,9 +76,6 @@ begin
     raise exception '#118 undo second links: a required reference table is absent; refusing';
   end if;
 
-  -- itemHeader has no foreign key to merchGroup: block new uses while we check and delete.
-  lock table dflow_prod."itemHeader", dflow_prod."merchGroup" in share row exclusive mode;
-
   for spec in
     select * from (values
       (6067, 'CW001', 2493, 'N4', 'N', 'Natural', 'Wall', 2672),
@@ -97,7 +94,8 @@ begin
     perform 1 from dflow_prod."merchGroup" m
      where m.mg_id = spec.id and m."createdUser" = mark and m."companyCode_fk" = 'EDGEHOME'
        and m."divisionCode_fk" = spec.div and m."mgTypeCode" = '03' and m."mgCategory" = spec.cat
-       and m.mg_code = spec.code and trim(m.mg_desc) = spec.descr and m.parent_id = spec.pid;
+       and m.mg_code = spec.code and trim(m.mg_desc) = spec.descr and m.parent_id = spec.pid
+       for update of m;
     if not found then
       raise exception '#118 undo second links: row % is no longer % % % under %; refusing',
         spec.id, spec.div, spec.code, spec.descr, spec.pid;
@@ -106,13 +104,15 @@ begin
      where t.mg_id = spec.tpl_id and t."companyCode_fk" = 'EDGEHOME' and t."divisionCode_fk" = spec.div
        and t."mgTypeCode" = '03' and t."mgCategory" = spec.cat and t.mg_code = spec.code
        and trim(t.mg_desc) = spec.descr and t.is_active is true
-       and t.parent_id is not null and t.parent_id <> spec.pid;
+       and t.parent_id is not null and t.parent_id <> spec.pid
+       for share of t;
     if not found then
       raise exception '#118 undo second links: original row % of % % is not active under its own parent; refusing',
         spec.tpl_id, spec.div, spec.code;
     end if;
   end loop;
 
+  -- itemHeader has no foreign key to merchGroup, so every referencing column is counted here.
   select count(*) into ref_cnt from (
     select 1 from dflow_prod."itemHeader" h where h.udf_merchgroup01_id = any(ids)
       or h.udf_merchgroup02_id = any(ids)

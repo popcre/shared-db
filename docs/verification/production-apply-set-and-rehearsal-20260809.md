@@ -138,7 +138,7 @@ are not a technical judgement at all — they are an owner ruling, and the guard
 | 30 | `20260802150000` | below | APPLY | `taxonomy_alert_actor_heuristic_word_anchors.sql` |
 | 31 | `20260802160000` | below | APPLY | `taxonomy_alert_ack_effective_role_is_current_user.sql` |
 | **32** | **`20260802170000`** | below | **HELD (§6.5)** | `plm_import_preserve_curated_licensor_property_status.sql` |
-| **33** | **`20260802171000`** | below | **HELD (§6.5)** | `owner_ruling_friends_tv_frida_kahlo.sql` |
+| **33** | **`20260802171000`** | below | **HELD (§6.5)** | `owner_ruling_friends_tv_frfk.sql` |
 | 34 | `20260803150000` | above | APPLY | `itemdetail_coldlion_item_identity_and_upc_contract.sql` |
 | 35 | `20260803200000` | above | APPLY | `temp_status_watch_snapshot_and_change_log.sql` |
 | 36 | `20260803201000` | above | APPLY | `temp_status_watch_hardening.sql` |

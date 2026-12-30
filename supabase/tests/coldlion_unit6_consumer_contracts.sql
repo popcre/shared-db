@@ -136,7 +136,7 @@ do $invited_signup$ begin
    or (select count(*) from app.profile where email in (select 'unit6-'||i||'@fixture.invalid' from generate_series(1,5) i))<>5
    or exists(select 1 from auth.users u where u.email in (select 'unit6-'||i||'@fixture.invalid' from generate_series(1,5) i)
      and (not exists(select 1 from public.user_roles r where r.user_id=u.id and r.role='user'::public.app_role)
-       or not exists(select 1 from public.app_access a where a.user_id=u.id and a.app='popdam'::public.app_name)))
+       or not exists(select 1 from app.app_access a join app.profile p on p.id=a.profile_id where p.auth_user_id=u.id and a.app='dam'::app.app_name and a.revoked_at is null)))
  then raise exception 'unit6 invited signup did not consume invitations and provision actual profiles/default access'; end if;
 end $invited_signup$;
 delete from app.profile where auth_user_id='ac217600-0000-0000-0001-000000000005';

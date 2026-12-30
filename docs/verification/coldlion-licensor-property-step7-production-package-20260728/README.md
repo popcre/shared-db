@@ -466,7 +466,7 @@ very small — but it is not zero, and it should not be described as if it were.
 - It does **not** enable any production schedule.
 - It does **not** start Phase 7, or Phase 8 (DesignFlow deprecation).
 - It does **not** promote `20260727230000_core_style_guide_axis.sql`.
-- It does **not** create Phase 5 canonical rows, link NASA, or touch the FRIDA KAHLO or ZAG
+- It does **not** create Phase 5 canonical rows, link NASA, or touch the FR/FK or ZAG
   exclusions.
 
 **Next gate:** Step 8 — Albert's explicit, durable approval naming the exact project, the exact

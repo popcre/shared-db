@@ -32,16 +32,16 @@ separately authorized PSG-5 work.
 
 | Licensor | Observed value | Existing Property | Files |
 |---|---|---|---:|
-| DISNEY | winnie the pooh | WP / WINNIE THE POOH | 6,887 |
-| WARNER BROS | looney tunes | LT / LOONEY TUNES | 3,402 |
-| VIACOM MULTI | spongebob | SB / SPONGEBOB | 2,868 |
-| DISNEY | frozen | FZ / FROZEN | 2,692 |
-| AARDMAN ANIMATIONS | shaun the sheep | SSE / SHAUN THE SHEEP | 2,657 |
-| DISNEY | cars | CAR / CARS | 2,594 |
-| NBC | gabbys dollhouse | GD / GABBY'S DOLLHOUSE | 1,902 |
-| NBC | shrek | SH / SHREK | 1,692 |
-| NBC | kung fu panda | KP / KUNG-FU PANDA | 1,325 |
-| NBC | minions | MN / MINIONS | 1,284 |
+| DISNEY | DY/WP | WP / DY/WP | 6,887 |
+| WARNER BROS | WB/LT | LT / WB/LT | 3,402 |
+| VIACOM MULTI | VM/SB | SB / VM/SB | 2,868 |
+| DISNEY | frozen | FZ / DY/FZ | 2,692 |
+| AARDMAN ANIMATIONS | AA/SSE | SSE / AA/SSE | 2,657 |
+| DISNEY | cars | CAR / property cade6ab2-d287-48e1-82f9-d1655c33030b,594 |
+| NBC | NB/GD | GD / NB/GD | 1,902 |
+| NBC | NB/SH | SH / NB/SH | 1,692 |
+| NBC | NB/KP | KP / NB/KP | 1,325 |
+| NBC | minions | MN / NB/MN | 1,284 |
 
 ## Parent proof
 

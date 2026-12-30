@@ -359,14 +359,6 @@
       "reason": "Application data."
     },
     {
-      "family": "samples",
-      "licensor": "POP Creations application data",
-      "business_purpose": "Sample tracking",
-      "disposition": "not_applicable_no_source_property_vocabulary",
-      "table_prefixes": ["sample"],
-      "reason": "Application data."
-    },
-    {
       "family": "style_tracker",
       "licensor": "POP Creations application data",
       "business_purpose": "Style tracker bridges and value resolution",

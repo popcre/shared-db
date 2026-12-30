@@ -53,7 +53,7 @@ begin
       values ('zq1037s6-' || i || '.pdf', 'zq1037s6/' || i || '.pdf', 'pdf', 'zq1037s6-' || i, now(), now(),
               'https://example.invalid/s6-' || i || '.png', gid) returning id into aid;
     if i in (1, 2) then
-      insert into public.asset_licensor_characters (asset_id, character_id) values (aid, ch1);
+      insert into public.asset_characters (asset_id, character_id) values (aid, ch1);
     end if;
     insert into public.dam_search_documents (document_type, entity_id, asset_id, style_group_id, title, path, embedding, embedding_model)
     values ('style_group', gid, null, gid,

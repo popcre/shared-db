@@ -16,7 +16,7 @@ First written December 24, 2026 by the Claude chat "Database audit with Supabase
 **Recoverable, not blocking:**
 
 - How long must DesignFlow change history be kept ([popcre/shared-db#8166](https://github.com/popcre/shared-db/issues/8166))? Recommendation: keep all of it, which is the default in the plan.
-- Can the same vendor validly appear twice on one quote item ([popcre/shared-db#8170](https://github.com/popcre/shared-db/issues/8170))? Recommendation: do not ask yet. Step 1 looks for the answer in the data and the business rules.
+- Answered: a factory may quote one item more than once, so `RFQVendor` has no unique rule ([popcre/shared-db#8170](https://github.com/popcre/shared-db/issues/8170); `docs/business-rules/rfq-pricing.md`, "Duplicate factory rule").
 
 **Not part of this work, and nobody is on it:** none that needs a business ruling. Backup retention and the last restore test were not visible to the audit; that is a technical check for an AI session.
 
@@ -43,13 +43,16 @@ Read on December 24, 2026 at 4:13 PM EST; `main` was [4b05dae2c](https://github.
 - **Someone else is on finding 3** ([popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154)): the Claude chat "Search and database speed issues (8 issues)" (96cb4a46) on edge-dev4 claimed it at 3:02 PM and has [popcre/shared-db#8233](https://github.com/popcre/shared-db/pull/8233) open. That pull request changes the ColdLion loader files that finding 7 also changes.
 - **Finding 6 has better evidence now** ([popcre/shared-db#8157](https://github.com/popcre/shared-db/issues/8157)): the DesignFlow performance review commented with heavier callers, a better index order for `licensingStatus`, an existing index name to reuse for `user_notification`, and a fifth table, `itemDetail`. Read that comment before step 1.
 
-**Coordinator update, December 24, 2026, 6:45 PM EST** (chat edac47be). This replaces the lines above where they differ.
+**Coordinator update, December 26, 2026, 5:45 PM EST** (chat edac47be). This replaces the lines above where they differ.
 
-- **Finished:** finding 1.
-- **Released, waiting only for the live proof.** The exact re-check is the last comment on each issue: finding 4 ([popcre/shared-db#8155](https://github.com/popcre/shared-db/issues/8155), due December 25, 5:10 PM), finding 6 ([popcre/shared-db#8157](https://github.com/popcre/shared-db/issues/8157), December 25, 6:15 to 10:15 PM), finding 21 ([popcre/shared-db#8172](https://github.com/popcre/shared-db/issues/8172), December 25, 6:35 PM).
-- **Half released:** finding 5 ([popcre/shared-db#8156](https://github.com/popcre/shared-db/issues/8156)). The item lookup is live, proof due December 25, 6:37 PM. The read access for art and style-review text waits on the owner's answer to Q76, because DesignFlow's `GATEKEEPER.md` rule 1 needs prior approval.
-- **Releasing:** finding 2 ([popcre/shared-db#8153](https://github.com/popcre/shared-db/issues/8153)).
-- **Freeze:** the owner approved one production restart on December 25 between 10:20 and 11:20 PM ([popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154)). Merge and promote nothing in that hour, and save the index-use counters for findings 10 and 11 before it.
+- **Finished:** findings 1, 2, 4, 5, 6, 8, 11, 13, 14, 16, 19, 20 and 21. (5, 6, 13 and 19 were proven December 28, by 4:30 PM, earlier than planned: the owner ruled that day to verify at once, without multi-day waits.) Left from 16, on [popcre/shared-db#8412](https://github.com/popcre/shared-db/issues/8412): only removing the eight archived backups, from February 22, 2027. The permanent status history is live and the temporary watch schema was removed December 25, 8:02 PM.
+- **Released, one step left:** finding 15 ([popcre/shared-db#8166](https://github.com/popcre/shared-db/issues/8166)). The old copy is archived and locked. It may be dropped from January 24, 2027, after the three checks in the last comment there; until then its 407 MB is not returned.
+- **Released, proof running:** finding 7 ([popcre/shared-db#8158](https://github.com/popcre/shared-db/issues/8158)), due December 28, 9:30 AM, after three nightly loads and the three-day look-back; the first night passed. Then the same change is still to be built for the other three ColdLion tables; the design is in the release comment there.
+- **Partly released:** finding 9 ([popcre/shared-db#8160](https://github.com/popcre/shared-db/issues/8160)). `core` and `pim` are live and proven. `app`, one `plm` table and `crm` are left for the December 28 task; start from [the hand-over](https://github.com/popcre/shared-db/issues/8160#issuecomment-8098710742).
+- **Finished December 28:** finding 20 ([popcre/shared-db#8171](https://github.com/popcre/shared-db/issues/8171)). Finding 17 ([popcre/shared-db#8168](https://github.com/popcre/shared-db/issues/8168)), next in lane D, may start.
+- **Order for finding 9:** leave the `crm` rules until the coordinator of popcrm-web#147 says its changes are live; see [popcre/shared-db#8160](https://github.com/popcre/shared-db/issues/8160).
+- **Restart:** done December 25, 9:07 AM ([popcre/shared-db#8154](https://github.com/popcre/shared-db/issues/8154)). Production was then upgraded to Postgres 17.12 on December 26 (last start 6:30:36 PM), which reset the use counters: never compare a counter with a value from before that. Those for findings 10 and 11 are also saved in `docs/verification/database-efficiency/20261224T200848Z/run1/indexes.csv`.
+- **Scheduled on edge-dev (desktop app, all times EST).** Each task holds its own full brief and runs once; if the app is closed, it runs at the next start: December 28, 9:40 AM, finding 7 ([popcre/shared-db#8158](https://github.com/popcre/shared-db/issues/8158)), `audit-fix-7-coldlion-final`; December 28, 2:10 PM, finding 9 ([popcre/shared-db#8160](https://github.com/popcre/shared-db/issues/8160)), `audit-fix-9-access-checks-rest`; December 30, 10:20 AM, finding 10 ([popcre/shared-db#8161](https://github.com/popcre/shared-db/issues/8161)), `audit-fix-10-unused-indexes`: two counting periods together reach 14 days then ([how](https://github.com/popcre/shared-db/issues/8161)); January 24, 10:00 AM, finding 15 ([popcre/shared-db#8166](https://github.com/popcre/shared-db/issues/8166)), `shared-db-8166-drop-archived-audit-copy`; March 4, 9:40 AM, finding 16 ([popcre/shared-db#8412](https://github.com/popcre/shared-db/issues/8412)), `audit-fix-16-remove-archived-backups`. If a date passed and its issue shows nothing new, do that step by hand from the issue.
 
 ## 4. Everything we tried that did not work
 
@@ -80,42 +83,42 @@ One nested session per issue. Run lanes side by side. Inside a lane, run the iss
 
 ### Lane B: Oracle
 
-- [ ] **2.** Oracle AI health reports open unlimited database connections; about 20,000 a day are refused (High; [popcre/shared-db#8153](https://github.com/popcre/shared-db/issues/8153)).
+- [x] **2.** Oracle AI health reports open unlimited database connections; about 20,000 a day are refused (High; [popcre/shared-db#8153](https://github.com/popcre/shared-db/issues/8153)). Proven live December 25, 2026: 0 refusals in 24 hours (19,782 the day before); every report since the last start was saved.
 
 ### Lane C: DesignFlow code
 
-- [ ] **4.** DesignFlow item page asks for a column that does not exist, silently disabling a cutover check (Medium; [popcre/shared-db#8155](https://github.com/popcre/shared-db/issues/8155)).
-- [ ] **5.** DesignFlow HTS preparation queries name tables without their schema and fail (Medium; [popcre/shared-db#8156](https://github.com/popcre/shared-db/issues/8156)).
+- [x] **4.** DesignFlow item page asks for a column that does not exist, silently disabling a cutover check (Medium; [popcre/shared-db#8155](https://github.com/popcre/shared-db/issues/8155)). Proven live December 25, 2026: 38 item pages compared, no lookup error in 24 hours (403 in the day before).
+- [x] **5.** DesignFlow HTS preparation queries name tables without their schema and fail (Medium; [popcre/shared-db#8156](https://github.com/popcre/shared-db/issues/8156)).
 
 ### Lane D: DesignFlow tables
 
-- [ ] **6.** DesignFlow notification, attachment, licensing and product-code lookups scan whole tables (Medium; [popcre/shared-db#8157](https://github.com/popcre/shared-db/issues/8157)). Read the new comment first.
-- [ ] **19.** DesignFlow "find or create" saves are slow and have already allowed duplicates (Low; [popcre/shared-db#8170](https://github.com/popcre/shared-db/issues/8170)).
-- [ ] **20.** Nine access rules have no effect because row security is off on their tables (Low; [popcre/shared-db#8171](https://github.com/popcre/shared-db/issues/8171)).
+- [x] **6.** DesignFlow notification, attachment, licensing and product-code lookups scan whole tables (Medium; [popcre/shared-db#8157](https://github.com/popcre/shared-db/issues/8157)). Read the new comment first.
+- [x] **19.** DesignFlow "find or create" saves are slow and have already allowed duplicates (Low; [popcre/shared-db#8170](https://github.com/popcre/shared-db/issues/8170)).
+- [x] **20.** Nine access rules have no effect because row security is off on their tables (Low; [popcre/shared-db#8171](https://github.com/popcre/shared-db/issues/8171)). Twelve rules removed December 26, 2026, 7:33 PM EST; the 24-hour check [passed](https://github.com/popcre/shared-db/issues/8171#issuecomment-8160706995).
 - [ ] **17.** DesignFlow stores some prices as approximate numbers and many dates as text (Low; [popcre/shared-db#8168](https://github.com/popcre/shared-db/issues/8168)).
 
 ### Lane E: PopDAM and large indexes
 
-- [ ] **21.** An idle PopDAM worker asks for style-guide work every second and never finds any (Medium; [popcre/shared-db#8172](https://github.com/popcre/shared-db/issues/8172)).
+- [x] **21.** An idle PopDAM worker asks for style-guide work every second and never finds any (Medium; [popcre/shared-db#8172](https://github.com/popcre/shared-db/issues/8172)). Proven live December 25, 2026: about 2,380 idle checks a day, new pictures searchable in 12 seconds. A slow large load is separate: [u2giants/popdam3#2600](https://github.com/u2giants/popdam3/issues/2600).
 - [ ] **10.** About 5 GB of indexes were never used in 10 days, including 2.6 GB behind AI search (Medium; [popcre/shared-db#8161](https://github.com/popcre/shared-db/issues/8161)). Save the index counters before any restart. Remove nothing before December 28 at 5:42 PM; if a restart resets the counters, the 14 days start again.
 - [ ] **12.** A few customer and factory links have no index, so changes to a customer scan large tables (Low; [popcre/shared-db#8163](https://github.com/popcre/shared-db/issues/8163)).
 - [ ] **18.** The main PopDAM assets table does too many jobs, making every update expensive (Medium; [popcre/shared-db#8169](https://github.com/popcre/shared-db/issues/8169)). Last: fewer indexes change its case.
 
 ### Lane F: rules and access
 
-- [ ] **14.** Ten data rules were added but never verified; three of them are already broken (Medium; [popcre/shared-db#8165](https://github.com/popcre/shared-db/issues/8165)).
+- [x] **14.** Ten data rules were added but never verified; three of them are already broken (Medium; [popcre/shared-db#8165](https://github.com/popcre/shared-db/issues/8165)).
 - [ ] **9.** 410 access rules re-check the user's role for every row instead of once per query (Medium; [popcre/shared-db#8160](https://github.com/popcre/shared-db/issues/8160)).
 
 ### Lane G: independent small work
 
-- [ ] **13.** Most application logins have no query time limit, and some have no connection limit (Medium; [popcre/shared-db#8164](https://github.com/popcre/shared-db/issues/8164)).
-- [ ] **11.** Twelve exact-duplicate indexes and about sixty overlapping ones add write cost for no benefit (Low; [popcre/shared-db#8162](https://github.com/popcre/shared-db/issues/8162)). Save the index counters before any restart.
-- [ ] **8.** PopDAM heartbeat and crawl-tracking rows are rewritten constantly (Low; [popcre/shared-db#8159](https://github.com/popcre/shared-db/issues/8159)).
+- [x] **13.** Most application logins have no query time limit, and some have no connection limit (Medium; [popcre/shared-db#8164](https://github.com/popcre/shared-db/issues/8164)).
+- [x] **11.** Twelve exact-duplicate indexes and about sixty overlapping ones add write cost for no benefit (Low; [popcre/shared-db#8162](https://github.com/popcre/shared-db/issues/8162)). Twelve duplicates and six covered indexes dropped December 25, 2026; the 24-hour check [passed December 26, 11:33 AM EST](https://github.com/popcre/shared-db/issues/8162#issuecomment-8097946667).
+- [x] **8.** PopDAM heartbeat and crawl-tracking rows are rewritten constantly (Low; [popcre/shared-db#8159](https://github.com/popcre/shared-db/issues/8159)). Live December 25, 2026; the 24-hour check [passed December 26, 5:41 PM EST](https://github.com/popcre/shared-db/issues/8159#issuecomment-8105208604).
 
 ### Lane H: history and leftovers
 
 - [ ] **15.** The audit history has no lifecycle, and an old frozen copy takes another 407 MB (Medium; [popcre/shared-db#8166](https://github.com/popcre/shared-db/issues/8166)).
-- [ ] **16.** Temporary backup tables and an overdue watch schema are still in production (Low; [popcre/shared-db#8167](https://github.com/popcre/shared-db/issues/8167)).
+- [x] **16.** Temporary backup tables and an overdue watch schema are still in production (Low; [popcre/shared-db#8167](https://github.com/popcre/shared-db/issues/8167)). Eight backups archived; their later removal and the watch decision are in [popcre/shared-db#8412](https://github.com/popcre/shared-db/issues/8412).
 
 ### Lane I: ColdLion loader
 

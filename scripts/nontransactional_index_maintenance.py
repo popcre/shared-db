@@ -247,20 +247,28 @@ class Database:
             self.execute('ROLLBACK');raise
 
 
+def receipt_script(arguments,record=None):
+    result=subprocess.run(['node',str(ROOT/'scripts/index-maintenance-receipt.mjs'),*arguments],input=json.dumps(record) if record is not None else None,text=True,capture_output=True)
+    if result.returncode:
+        # Its own refusal names the rule; the script never touches a database.
+        said=re.findall(r'^maintenance receipt refused: [ -~]{1,300}',result.stderr or '',re.M)
+        raise Refusal(said[-1] if said else 'maintenance receipt script failed without a reason')
+    return json.loads(result.stdout)
+
+
 class Receipts:
     def exclusive(self,mode,request):return self.bridge(mode,'unused',request)
     def read(self,ref):return self.bridge('read',ref)
     def create(self,ref,record):return self.bridge('create',ref,record)
     def bridge(self,mode,ref,record=None):
-        result=subprocess.run(['node',str(ROOT/'scripts/index-maintenance-receipt.mjs'),mode,ref],input=json.dumps(record) if record is not None else None,text=True,capture_output=True,check=True)
-        return json.loads(result.stdout)
+        return receipt_script([mode,ref],record)
     def verify_run(self,record):
         run=gh(f"actions/runs/{record['run_id']}")
         dispatch_ref=f"refs/db-index-maintenance-operations/{record['operation_id']}/{record['target']}/{record['execution_sha']}"
         title=f"INDEX {record['target']} {dispatch_ref} {record['execution_sha']}"
         jobs=gh(f"actions/runs/{record['run_id']}/jobs?per_page=100")
         if (run.get('conclusion')!='success' or run.get('path')!='.github/workflows/'+WORKFLOW
-            or run.get('head_sha')!=record['execution_sha'] or run.get('event')!='workflow_dispatch'
+            or not same_governed_source(record['execution_sha'],run.get('head_sha')) or run.get('event')!='workflow_dispatch'
             or run.get('display_title')!=title
             or not any(j.get('name')=='Exact concurrent index maintenance' and j.get('conclusion')=='success' for j in jobs.get('jobs',[]))):
             raise Refusal('preview workflow-run proof refused')
@@ -269,6 +277,33 @@ class Receipts:
 def gh(endpoint):
     result=subprocess.run(['gh','api',f'repos/{REPO}/'+endpoint],text=True,capture_output=True,check=True)
     return json.loads(result.stdout)
+
+
+# Everything that decides whether, how and on what an operation runs.
+GOVERNED_PATHS=frozenset({
+    'config/nontransactional-index-maintenance.json','config/table-repack-allowlist.json',
+    'config/health-initial-index-definitions.json','.github/workflows/'+WORKFLOW,
+    'scripts/nontransactional_index_maintenance.py','scripts/table_repack_maintenance.py',
+    'scripts/health_initial_index_maintenance.py','scripts/index-maintenance-receipt.mjs',
+    'scripts/atomic_migration_apply.py','scripts/review_finding_hold.py'})
+COMPARE_FILE_LIMIT=300
+
+
+def same_governed_source(source_sha,later_sha):
+    """True when later_sha is source_sha, or descends from it with no governed file changed.
+
+    main moves every few minutes and a dispatched run needs about four, so
+    demanding the exact tip starved every operation (#5886, claim #8016). An
+    unreadable, diverged or possibly truncated comparison is never the same.
+    """
+    if later_sha==source_sha:return True
+    if not isinstance(later_sha,str) or not re.fullmatch('[a-f0-9]{40}',later_sha):return False
+    compared=gh(f'compare/{source_sha}...{later_sha}')
+    files=compared.get('files')
+    if (compared.get('status')!='ahead' or compared.get('merge_base_commit',{}).get('sha')!=source_sha
+        or not isinstance(files,list) or len(files)>=COMPARE_FILE_LIMIT):return False
+    touched={name for f in files for name in (f.get('filename'),f.get('previous_filename'))}
+    return not touched&GOVERNED_PATHS
 
 
 def workflow_gate(options,entry):
@@ -284,15 +319,17 @@ def workflow_gate(options,entry):
     run=gh('actions/runs/'+run_id)
     expected_title=f'INDEX {options.target} {options.dispatch_ref} {options.source_sha}'
     if (run.get('id')!=int(run_id) or run.get('path')!='.github/workflows/'+WORKFLOW
-        or run.get('head_sha')!=options.source_sha or run.get('head_branch')!='main'
+        or run.get('head_branch')!='main'
         or run.get('event')!='workflow_dispatch' or run.get('status')!='in_progress'
         or run.get('conclusion') is not None or run.get('run_attempt')!=1
         or run.get('actor',{}).get('login')!='github-actions[bot]'
         or run.get('triggering_actor',{}).get('login')!='github-actions[bot]'
-        or run.get('display_title')!=expected_title):
+        or run.get('display_title')!=expected_title
+        or not same_governed_source(options.source_sha,run.get('head_sha'))):
         raise Refusal('live automatic workflow run proof refused')
     head=subprocess.run(['git','rev-parse','HEAD'],cwd=ROOT,text=True,capture_output=True,check=True).stdout.strip()
-    if head!=options.source_sha or gh('commits/main')['sha']!=head:raise Refusal('exact current main required')
+    if head!=options.source_sha or not same_governed_source(head,gh('commits/main')['sha']):
+        raise Refusal('current main with unchanged maintenance sources required')
     expected_ref=f'refs/db-index-maintenance-operations/{options.operation}/{options.target}/{head}'
     if options.dispatch_ref!=expected_ref:raise Refusal('dispatch ref/source/target mismatch')
     dispatch=Receipts().read(expected_ref)
@@ -314,8 +351,7 @@ def workflow_gate(options,entry):
         original,new,retired=names(options.operation)
         admission={'claim_issue':entry['claim_issue'],'work_issue':entry['work_issue'],
                    'objects':['table '+TABLE,*['index public.'+name for name in (original,new,retired)]]}
-    result=subprocess.run(['node',str(ROOT/'scripts/index-maintenance-receipt.mjs'),'admit'],input=json.dumps(admission),text=True,capture_output=True,check=True)
-    admission_result=json.loads(result.stdout)
+    admission_result=receipt_script(['admit'],admission)
     if admission_result.get('admitted') is not True:raise Refusal('maintenance claim admission refused')
     import review_finding_hold
     # Bind to the same current source PR as the selector. The dispatch input

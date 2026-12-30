@@ -77,10 +77,13 @@ end $$;
 select set_config(
   'request.jwt.claim.sub',
   (
-    select user_id::text
-    from public.app_access
-    where app in ('popdam'::public.app_name, 'styleguides'::public.app_name)
-    order by user_id
+    select p.auth_user_id::text
+    from app.profile p
+    join app.app_access aa on aa.profile_id = p.id
+    where p.status = 'active'
+      and aa.revoked_at is null
+      and aa.app = 'dam'::app.app_name
+    order by p.auth_user_id
     limit 1
   ),
   true

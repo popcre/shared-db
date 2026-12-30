@@ -230,7 +230,7 @@ select
  (select count(*)   from core.licensor where code='FR' and name='FRIENDS TV') fr_rows,
  (select status::text from core.licensor where code='FR' and name='FRIENDS TV') fr_status,
  (select metadata->'owner_ruling'->>'migration' from core.licensor where code='FR' and name='FRIENDS TV') fr_ruling_migration,
- (select count(*)   from core.property where code='FK' and name='FRIDA KAHLO') fk_rows,
+ (select count(*)   from core.property where code='FK' and name='FR/FK') fk_rows,
  (select count(*)   from ingest.sync_run where source_name='clickup_external_id_trim_repair') clickup_trim_repair_runs,
  (select count(*)   from core.licensor where status='inactive') licensors_inactive;
 -- 1 | active | NULL | 1 | 0 | 0
@@ -352,7 +352,7 @@ wanted/unwanted judgement. `Conf.` is confidence in the *Applied?* verdict.
 | 30 | 20260802150000 | `_taxonomy_alert_actor_heuristic_word_anchors.sql` | **NO** | (c) | Replaces `plm.taxonomy_alert_actor_looks_automated` + `plm.acknowledge_taxonomy_sync_alert`, 2 comments, 4 revoke/grant. **Q2: both absent.** | High |
 | 31 | 20260802160000 | `_taxonomy_alert_ack_effective_role_is_current_user.sql` | **NO** | (c) | Replaces `plm.assert_taxonomy_alert_ack_authority()`, 1 comment, 1 revoke, 1 grant. **Q2: absent.** | High |
 | 32 | 20260802170000 | `_plm_import_preserve_curated_licensor_property_status.sql` | **NO** | (c) | Replaces `plm.import_master_data(jsonb,jsonb)`, 1 comment, 1 revoke, 1 grant. Function **exists** but live md5 `e7a5c85b...` (18497) = ledger migration **`20260723140000`**; this file's body is `442011f1...` (19543). **Q3: `position('CHANGED 2026-08-02 (tranche 2)' in prosrc) = 0`.** No later definer before the head (§6). | High |
-| 33 | 20260802171000 | `_owner_ruling_friends_tv_frida_kahlo.sql` | **NO** | (c) | `core.taxonomy_owner_ruling` + 2 indexes, RLS, policy, 3 grants, 4 comments, and a `do $ruling$` with **2 inserts + an `update core.licensor` on a pre-existing table**. **Q1: table + `taxonomy_owner_ruling_entity_idx` absent. Q4 (the DML probe): `core.licensor` FR "FRIENDS TV" is still `status='active'`, `metadata->'owner_ruling'->>'migration'` is NULL, and `count(*) where status='inactive'` = 0.** Both target rows (FR licensor, FK property) DO exist, so the block's own guards would have passed — it simply never ran. | High |
+| 33 | 20260802171000 | `_owner_ruling_friends_tv_frfk.sql` | **NO** | (c) | `core.taxonomy_owner_ruling` + 2 indexes, RLS, policy, 3 grants, 4 comments, and a `do $ruling$` with **2 inserts + an `update core.licensor` on a pre-existing table**. **Q1: table + `taxonomy_owner_ruling_entity_idx` absent. Q4 (the DML probe): `core.licensor` FR "FRIENDS TV" is still `status='active'`, `metadata->'owner_ruling'->>'migration'` is NULL, and `count(*) where status='inactive'` = 0.** Both target rows (FR licensor, FK property) DO exist, so the block's own guards would have passed — it simply never ran. | High |
 
 ### Why rows 1 and 2 are UNKNOWN
 

@@ -47,7 +47,8 @@ class WorkflowGateTests(unittest.TestCase):
         self.pr=dict(merged_at='synthetic-merged',base={'ref':'main'},merge_commit_sha=MERGE)
         self.policy={'schema_version':1,'operations':{OP:self.entry}}
         self.dispatch=dict(operation_id=OP,target='preview',source_sha=HEAD,policy_digest=maintenance.digest(self.entry))
-        self.admitted=True;self.findings=[];self.calls=[]
+        self.admitted=True;self.findings=[];self.calls=[];self.main=HEAD
+        self.compare={'status':'diverged','merge_base_commit':{'sha':MERGE},'files':[]}
 
     def tearDown(self):self.directory.cleanup()
 
@@ -62,7 +63,8 @@ class WorkflowGateTests(unittest.TestCase):
 
     def api(self,endpoint):
         if endpoint=='actions/runs/123':return self.run
-        if endpoint=='commits/main':return {'sha':HEAD}
+        if endpoint=='commits/main':return {'sha':self.main}
+        if endpoint.startswith(f'compare/{HEAD}...'):return self.compare
         if endpoint=='pulls/1':return self.pr
         raise AssertionError('unexpected API boundary '+endpoint)
 
@@ -108,6 +110,46 @@ class WorkflowGateTests(unittest.TestCase):
             before=copy.deepcopy(self.run);self.run[key]=value;self.calls=[]
             with self.subTest(key=key),self.assertRaisesRegex(maintenance.Refusal,'live automatic workflow run proof'):self.execute_gate()
             self.assertFalse(any(args[0]=='node' for args in self.calls));self.run=before
+
+    def ahead(self,*files):
+        return {'status':'ahead','merge_base_commit':{'sha':HEAD},'files':[{'filename':f} for f in files]}
+
+    def test_main_moving_on_without_touching_maintenance_does_not_refuse(self):
+        self.compare=self.ahead('supabase/migrations/20260101000000_x.sql','docs/a.md')
+        self.main='d'*40
+        self.assertEqual(self.execute_gate()['_SOURCE_MERGE_SHA'],MERGE)
+        self.run['head_sha']='d'*40
+        self.assertEqual(self.execute_gate()['_SOURCE_MERGE_SHA'],MERGE)
+
+    def test_moved_main_refuses_when_governed_diverged_truncated_or_unreadable(self):
+        self.main='d'*40
+        renamed=self.ahead('docs/a.md');renamed['files'][0]['previous_filename']='scripts/table_repack_maintenance.py'
+        cases=[self.ahead(path) for path in sorted(maintenance.GOVERNED_PATHS)]
+        cases+=[renamed,self.ahead(*['docs/a.md']*300),{},{**self.ahead(),'status':'behind'},
+            {**self.ahead(),'status':'diverged'},{**self.ahead(),'merge_base_commit':{'sha':MERGE}},{**self.ahead(),'files':None}]
+        for compare in cases:
+            self.compare=compare;self.calls=[]
+            with self.subTest(compare=str(compare)[:120]),self.assertRaisesRegex(maintenance.Refusal,'unchanged maintenance sources'):self.execute_gate()
+            self.assertFalse(any(args[0]=='node' for args in self.calls))
+
+    def test_governed_paths_exist_and_cover_the_executor_digest(self):
+        for path in maintenance.GOVERNED_PATHS:self.assertTrue((maintenance.ROOT/path).is_file(),path)
+        with patch.object(maintenance,'digest',side_effect=lambda value:value):
+            for operation_id in ['sg-x','health-x','repack-x']:
+                self.assertLessEqual(set(maintenance.executor_digest(operation_id)),maintenance.GOVERNED_PATHS)
+
+    def test_completed_run_proof_accepts_only_the_same_governed_source(self):
+        ref=f'refs/db-index-maintenance-operations/{OP}/preview/{HEAD}'
+        record=dict(run_id=123,operation_id=OP,target='preview',execution_sha=HEAD)
+        run={**self.run,'conclusion':'success','head_sha':'d'*40,'display_title':f'INDEX preview {ref} {HEAD}'}
+        jobs={'jobs':[{'name':'Exact concurrent index maintenance','conclusion':'success'}]}
+        def api(endpoint):
+            if endpoint.startswith('compare/'):return self.compare
+            return jobs if '/jobs' in endpoint else run
+        with patch.object(maintenance,'gh',side_effect=api):
+            self.compare=self.ahead('docs/a.md');maintenance.Receipts().verify_run(record)
+            self.compare=self.ahead('scripts/table_repack_maintenance.py')
+            with self.assertRaisesRegex(maintenance.Refusal,'run proof'):maintenance.Receipts().verify_run(record)
 
     def test_manual_context_and_replay_refuse_even_when_api_proof_would_pass(self):
         for key,value in [('GITHUB_ACTOR','u2giants'),('GITHUB_RUN_ATTEMPT','2'),('GITHUB_EVENT_NAME','push')]:

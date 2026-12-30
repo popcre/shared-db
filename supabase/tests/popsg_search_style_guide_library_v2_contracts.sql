@@ -11,8 +11,15 @@ insert into public.profiles (user_id, email) values
   ('25060000-0000-4000-8000-000000000001', 'zz2506-authorized@example.invalid'),
   ('25060000-0000-4000-8000-000000000002', 'zz2506-denied@example.invalid');
 
-insert into public.app_access (user_id, app)
-values ('25060000-0000-4000-8000-000000000001', 'styleguides');
+insert into app.profile (auth_user_id, email, status)
+values ('25060000-0000-4000-8000-000000000001', 'zz2506-authorized@example.invalid', 'active')
+on conflict (auth_user_id) do update set status = 'active';
+
+insert into app.app_access (profile_id, app, revoked_at)
+select p.id, 'sg'::app.app_name, null
+from app.profile p
+where p.auth_user_id = '25060000-0000-4000-8000-000000000001'
+on conflict (profile_id, app) do update set revoked_at = null;
 
 do $contracts$
 declare

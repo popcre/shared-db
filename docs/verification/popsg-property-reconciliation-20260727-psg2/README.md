@@ -39,8 +39,8 @@ read-when: continuing PopSG property reconciliation phase PSG-2 proposals
 | `classics_cp` | 0 | 0 | No inventory value exactly equals an approved Classics title |
 | `licensed_no_code` | 0 | 0 | No inventory value exactly equals a documented no-code title |
 
-The Disney observation `the lion king` affects 521 files but does not exactly equal the owner
-list's `lion king` text. It also has multiple PSG-1 same-parent reviewer candidates, so it is
+The Disney observation `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` affects 521 files but does not exactly equal the owner
+list's `property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` text. It also has multiple PSG-1 same-parent reviewer candidates, so it is
 `ambiguous`, not merely an exact-Classics miss. The engine did not infer that the article is
 harmless or select among candidates.
 
@@ -52,7 +52,7 @@ harmless or select among candidates.
 4. No exact owner-list Disney Classics observation exists.
 5. Fifteen blank observations and 21 PSG-1 structural-pattern rows became `non_property` candidates.
 6. No exact documented no-code observation exists.
-7. `CHEERS` / `CHR` and `THE EXORCIST` / `EX` exactly overlap the existing ColdLion
+7. `VM/CHR` / `CHR` and `WB/EX` / `EX` exactly overlap the existing ColdLion
    Phase 5 candidate ledger. They are routed back to that gate. Their resolved PopSG Licensor is
    evidence only; ColdLion supplies no parent, and no canonical create is approved.
 8. All other rows are `ambiguous` or `deferred`.
@@ -125,7 +125,7 @@ risk file and its signed hash. It is evidence only, never a removal approval.
 
 - PSG-3 must show the five immutable queues separately and must not treat `batch-04` as mappings.
 - PSG-3 must route the two create candidates to ColdLion Phase 5 rather than create a second ledger.
-- PSG-3 must expose `the lion king` as open because no exact Classics decision exists for it.
+- PSG-3 must expose `the property 54c265cf-f3fd-41e6-bba9-8d486ceaee09` as open because no exact Classics decision exists for it.
 - PSG-4 must approve exact batch hashes. No current PSG-2 row authorizes any at-risk removal.
 - PSG-5 cannot assert an approved 6,961-row removal delta until Albert approves the exact expected subset.
 - PSG-5 still must resolve all eight hard-coded Licensor aliases; PSG-2 did not approve them.

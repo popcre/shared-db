@@ -21,7 +21,7 @@
     "trigger trg_sync_search_group_vectors on public.dam_search_documents",
     "table dam.search_group_vectors"
   ],
-  "dispatcher": "Albert requested the exact spiderman coir search latency fix and live verification in this chat",
+  "dispatcher": "Albert requested the exact MV/SP coir search latency fix and live verification in this chat",
   "file_writes": [
     "supabase/migrations/20261102020822_dam_dense_vectors_replica_sync.sql",
     "supabase/tests/popdam_dense_group_vectors_contracts.sql",

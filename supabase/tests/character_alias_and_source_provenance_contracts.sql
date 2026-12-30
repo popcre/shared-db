@@ -893,15 +893,15 @@ begin
     raise exception '#2355: % pre-existing taxonomy_source_ref row(s) disappeared', v_legacy - v_count;
   end if;
 
-  -- The grandfathering constraints must stay NOT VALID: validating them would require
-  -- rewriting the very rows this issue must preserve.
+  -- The two present-constraints are verified for every row since #8165. D6d above has
+  -- re-added them unverified inside this rolled-back transaction, so their verified
+  -- state is asserted in no_unvalidated_constraints_contracts.sql, not here.
   foreach v_txt in array array['taxonomy_source_ref_first_seen_present','taxonomy_source_ref_last_seen_present'] loop
     if not exists (
       select 1 from pg_constraint
-      where conrelid = 'core.taxonomy_source_ref'::regclass and conname = v_txt and not convalidated
+      where conrelid = 'core.taxonomy_source_ref'::regclass and conname = v_txt
     ) then
-      raise exception
-        '#2355: % must exist and remain NOT VALID -- validating it would rewrite pre-#2355 rows', v_txt;
+      raise exception '#2355: % must exist', v_txt;
     end if;
   end loop;
 

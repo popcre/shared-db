@@ -83,6 +83,91 @@ Evidence: docs/business-rules/digital-asset-classification-and-tags.md
 
 <!-- kb-decision {"id":"shared-db.example-photo-character-tags-a-character-in-an-example-photo-does-not-count","kind":"rule","scope":"example-photo-character-tags","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#a-character-in-an-example-photo-does-not-count","terms":["example photo","character tag"],"bindings":[],"includes":["Characters carried by the product itself"],"excludes":["Characters seen only in an example photo of another product"],"exception_to":[],"supersedes":[]} -->
 
+### A person's label wins over the computer's
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-24)
+
+> "Q26: A"
+
+He was asked, as question 26, whether the person's label should win when a person and the computer label the same
+picture differently in PopDAM. Choice A was: "The person's label always wins, and the computer may never change it.
+When the computer sees something different, it shows a suggestion that a person can accept."
+
+- The person's label stays. A new computer run, however confident, never changes or removes it.
+- The computer may show its different answer as a suggestion. It takes effect only when a person accepts it.
+- A label that only the computer set may still be replaced by a newer computer run.
+
+He first asked for a check of 50 pictures where the two disagreed. The person was right in 31, the computer in 9, both
+were acceptable in 8 and neither in 2. The computer mostly helped when staff left out a character that is clearly shown.
+
+When a person and the computer label the same picture differently in PopDAM, the person's label stays; the computer may only show a suggestion that a person can accept.
+
+Evidence: docs/business-rules/digital-asset-classification-and-tags.md#a-persons-label-wins-over-the-computers
+
+<!-- kb-decision {"id":"shared-db.picture-label-precedence-a-person-s-label-wins-over-the-computer-s","kind":"rule","scope":"picture-label-precedence","authority":"owner","date":"2026-12-24","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#a-persons-label-wins-over-the-computers","terms":["person label","computer label","picture label","manual tag","AI tag"],"bindings":[],"includes":["Any label a person set on a picture in PopDAM"],"excludes":["Labels that only the computer set, which a newer computer run may replace"],"exception_to":[],"supersedes":[]} -->
+
+### A character named like an ordinary word is not tagged from a folder name
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-25)
+
+> "Q139: A"
+
+Question 139 asked whether, in PopSG, a character whose name is an ordinary word should be tagged from folder and file
+names. Choice A was: "No, never from a folder or file name alone."
+
+- Examples of such names are Star, May, Island and Holiday. In a folder or file name they usually mean something else.
+- A few real characters with such a name, such as Flash, Angel and Beast, are then not tagged this way.
+- The picture AI or a person may still tag them.
+- Names of two or more words are not part of this rule.
+
+In PopSG, a character whose name is an ordinary word is never tagged from a folder or file name alone; the picture AI or a person may still tag it.
+
+Evidence: docs/business-rules/digital-asset-classification-and-tags.md
+
+<!-- kb-decision {"id":"shared-db.popsg-ordinary-word-character-names-a-character-named-like-an-ordinary-word-is-not-tagged-from-a-folder-name","kind":"rule","scope":"popsg-ordinary-word-character-names","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#a-character-named-like-an-ordinary-word-is-not-tagged-from-a-folder-name","terms":["ordinary word character name","PopSG character tag"],"bindings":[],"includes":["Characters whose whole name is one ordinary word, such as Star, May, Island or Holiday, found in a folder or file name"],"excludes":["Names of two or more words","Tags from the picture AI or a person"],"exception_to":[],"supersedes":[]} -->
+
+### WB/HP, Peanuts and WB/TJ are Properties
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-25)
+
+> "WB/HP is a property and a character, Peanuts is a property, WB/TJ is a property."
+
+This was part of the answer to question 140. The rest of that question, about other names that are missing from the
+official Property list, is still open.
+
+- WB/HP is a Property and also a Character. It is not a Licensor: see
+  [ruling 6.34](../owner-rulings-part-4.md#634-owner-ruling--dc-and-wbhp-are-properties-under-warner-bros-albert-hazan-2026-11-01).
+- Peanuts and WB/TJ are Properties.
+
+WB/HP, Peanuts and WB/TJ are Properties, and WB/HP is a Character too.
+
+Evidence: docs/business-rules/digital-asset-classification-and-tags.md
+
+<!-- kb-decision {"id":"shared-db.popsg-property-and-character-names-wbhp-peanuts-and-wbtj-are-properties","kind":"rule","scope":"popsg-property-and-character-names","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#wbhp-peanuts-and-wbtj-are-properties","terms":["WB/HP","Peanuts","WB/TJ"],"bindings":[],"includes":["WB/HP as a Property and as a Character","Peanuts and WB/TJ as Properties"],"excludes":["Other names missing from the official Property list, which are not decided"],"exception_to":[],"supersedes":[]} -->
+
+### Every style-guide file also gets the official Property of its record
+
+**Status:** Settled (Albert Hazan, chat, 2026-12-26)
+
+> "Q154: A"
+
+Question 154 asked whether a PopSG file should take the official Property from the licensor's own record of the same
+file. Choice A was: "Yes, all files, and add the official Property beside the folder name."
+
+- The folder's own Property tag stays. The official one is added beside it.
+- It counts only when the file name and the licensor match, and every record with that name gives the same Property.
+- DY/MM and DY/ME art gets no official Property this way, because
+  [ruling 6.44](../owner-rulings-part-4.md#644-owner-ruling--solo-dyme-goes-under-property-d0cffef7-0ad9-4c86-9773-29472b5a393d--dyme-the-dymm-family-opa-372--dyme-placement-is-deleted-albert-hazan-2026-11-25) divides it into three Properties. A file whose name also belongs to a
+  record without a Property gets none either.
+- A file that would lose its Property under the stricter name rules keeps the one it has.
+- No paid AI is used for this.
+
+In PopSG, every file also gets the official Property from the licensor's own record of the same file, beside the Property from its folder name.
+
+Evidence: docs/business-rules/digital-asset-classification-and-tags.md
+
+<!-- kb-decision {"id":"shared-db.popsg-official-property-every-style-guide-file-also-gets-the-official-property-of-its-record","kind":"rule","scope":"popsg-official-property","authority":"owner","date":"2026-12-26","status":"settled","source":"docs/business-rules/digital-asset-classification-and-tags.md#every-style-guide-file-also-gets-the-official-property-of-its-record","terms":["official Property","PopSG Property tag","style-guide file record"],"bindings":[],"includes":["PopSG style-guide files whose name and licensor match official records that all give the same Property"],"excludes":["DY/MM and DY/ME art","Files whose name also belongs to a record without a Property"],"exception_to":[],"supersedes":[]} -->
+
 ## Unknown or Proposed decisions
 
 Who may create new manual vocabulary, which non-taxonomy facets are official, propagation thresholds, year treatment, and the threshold for AI enrichment remain Proposed until approved. Application plans may test options but must not present them as Settled.

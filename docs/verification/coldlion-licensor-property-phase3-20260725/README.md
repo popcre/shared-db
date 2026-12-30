@@ -114,7 +114,7 @@ Category and disposition totals (`coverage-summary.json`):
 |---|---:|---|---|---|---|
 | exact compatible code match | 542 | `auto_link_eligible` | auto_eligible | link_if_set_approved | automatic |
 | exact normalized-name match (NASA) | 2 | `nasa_name_only_pending` | pending_human | link_only_after_approval | Albert Hazan |
-| entity-type collision (FRIDA KAHLO licensor) | 2 | `frida_kahlo_cross_entity_quarantine` | pending_human | no_link | Albert Hazan |
+| entity-type collision (FR/FK licensor) | 2 | `frfk_cross_entity_quarantine` | pending_human | no_link | Albert Hazan |
 | ColdLion-only licensor (ZAG) | 2 | `zag_coldlion_only_lapsed` | pending_human | no_link | Albert Hazan |
 | ColdLion-only property | 12 | `coldlion_only_new_candidate` | pending_human | create_phase5_if_approved | Albert Hazan |
 | canonical-only licensor FR (FRIENDS TV) | 1 | `friends_tv_curated_only` | pending_human | no_link | Albert Hazan |
@@ -122,7 +122,7 @@ Category and disposition totals (`coverage-summary.json`):
 
 **Zero unexplained ambiguity** — there are no `code collision`, `name collision`, or unclassified rows,
 and `status_differences.csv` is empty (0 status differences). No automatic match ever crosses entity
-types: the only true unmatched collisions are the two FRIDA KAHLO *licensor* rows; all 30 conservative
+types: the only true unmatched collisions are the two FR/FK *licensor* rows; all 30 conservative
 database findings for 15 cross-entity codes reduce to same-entity exact matches except `FK`-as-licensor.
 
 ## 5. Named-case dispositions (typed)
@@ -136,31 +136,31 @@ database findings for 15 cross-entity codes reduce to same-entity exact matches 
 - **ZAG** (`ZG` licensor, CW001 + SP001): ColdLion-only, known lapsed license, no canonical candidate.
   **Disposition:** mirror faithfully; no link; no create/activate. **Owner: Albert Hazan** (Phase 5 create
   decision).
-- **FRIDA KAHLO** (`FK`): appears as a ColdLion **licensor** (`mgTypeCode` 05) with **no same-entity
+- **FR/FK** (`FK`): appears as a ColdLion **licensor** (`mgTypeCode` 05) with **no same-entity
   canonical licensor**; the canonical `FK` is a **property** (different entity). **Disposition:**
   quarantine the licensor; **never match across entity types by code**. The ColdLion **property** `FK`
   (mgTypeCode 06) is a separate, correct auto-eligible match to canonical property `FK`. **Owner: Albert
-  Hazan** (Phase 5 decision on whether a FRIDA KAHLO *licensor* is ever needed — recommended no).
+  Hazan** (Phase 5 decision on whether a FR/FK *licensor* is ever needed — recommended no).
 - **FRIENDS TV / `FR`**: canonical **licensor** `FR` = FRIENDS TV (active) has no ColdLion licensor;
-  ColdLion `FR` is the **property** "1ST ORDER TROOPER". **Disposition:** the ColdLion property `FR`
-  auto-matches canonical **property** `FR` (1ST ORDER TROOPER) and is **never** cross-linked to the
+  ColdLion `FR` is the **property** "SW/FR". **Disposition:** the ColdLion property `FR`
+  auto-matches canonical **property** `FR` (SW/FR) and is **never** cross-linked to the
   FRIENDS TV licensor; FRIENDS TV is preserved curated/DesignFlow-only (cutover §8.2 option 1, the
   recommended default). **Owner: Albert Hazan** (final option 1/2/3 decision).
 - **`X-` licensors** (`X-NASA`, `X-NCAA`, `X-FORD`, `X-MILLERCOORS`, `X-NFL`, `X-ANHEUSERBUSCH`):
   provenance-free PopSG manual backfill, `potential` status, no ColdLion source. **Disposition:** preserve
   UUID/status; absence never deletes/inactivates. **Owner: Albert Hazan** (review).
-- **canonical-only properties** (`ADT` Adventure Time, `OGW` Over the Garden Wall, `RS` Regular Show,
-  `SFS` Smiling Friends): curated/legacy, no ColdLion source. **Disposition:** preserve. **Owner: Albert
+- **canonical-only properties** (`ADT` WB/ADT, `OGW` WB/OGW, `RS` WB/RS,
+  `SFS` WB/SFS): curated/legacy, no ColdLion source. **Disposition:** preserve. **Owner: Albert
   Hazan** (review).
-- **ColdLion-only properties** (`55` Shrek 5, `75` Peanuts 75th, `CHR` Cheers, `EX` The Exorcist, `LB`
-  The Lost Boys, `SGT` Supergirl Theatrical 2026 — each in CW001 + SP001): no canonical candidate and also
+- **ColdLion-only properties** (`55` NB/55, `75` Peanuts 75th, `CHR` VM/CHR, `EX` WB/EX, `LB`
+  The WB/LB, `SGT` WB/SGT Theatrical 2026 — each in CW001 + SP001): no canonical candidate and also
   absent from the 2026-07-25 DesignFlow snapshot. **Disposition:** Phase 5 may create **only if Albert
   approves AND an approved `licensor_id` parent is assigned first** (`core.property.licensor_id` is NOT
   NULL). **Owner: Albert Hazan** (create + parent decision).
 - **30 conservative DB conflict findings**: all `property/source/conflict` rows for 15 codes reused
   across entity types in both divisions (`1P, CB, CC, DC, DY, FK, HP, MV, PN, PP, SE, SM, SS, SW, WW`).
   Phase 2B already proved most have an exact same-entity canonical match (auto-eligible). The only code
-  with **no** same-entity candidate is `FK` (FRIDA KAHLO licensor), quarantined above. These findings are
+  with **no** same-entity candidate is `FK` (FR/FK licensor), quarantined above. These findings are
   evidence only; Phase 3 has not resolved or auto-linked them through the review table.
 
 ## 6. Frozen + hashed Phase 4 approved-mapping input
@@ -179,7 +179,7 @@ database findings for 15 cross-entity codes reduce to same-entity exact matches 
   the mirror→canonical link, changing no code/name/status/parent.
 - **Pending link mappings: 2 NASA rows → `X-NASA`** (`phase4-pending-link-mapping.csv`, status
   `pending_human_approval`, owner Albert Hazan, hash **`2edf77b7ddd8d0405f93d020003b9540`**).
-- **Not linked (26):** 2 FRIDA KAHLO licensor, 2 ZAG, 12 ColdLion-only properties, 10 canonical-only
+- **Not linked (26):** 2 FR/FK licensor, 2 ZAG, 12 ColdLion-only properties, 10 canonical-only
   UUIDs (listed in `phase4-approved-mapping.json` → `not_linked` with owners).
 
 The two non-empty hashes (`1230f5a1…` proposed, `2edf77b7…` pending) are identical to the values an
@@ -233,7 +233,7 @@ node --test tools/coldlion-licensor-property-phase3.test.mjs   # expect 13/13
 - **Phase 4 (BLOCKED):** consumes only the approved input once a human approves it (the 542 proposed
   set, plus NASA after Albert). It must prove UUID/row-count/status/parent/dependent-FK hashes unchanged
   and that the 505 DesignFlow refs remain alongside the new ColdLion refs. No canonical creates (Phase 5).
-- **Phase 5** is **needed only if** Albert approves any of: ZAG licensor, FRIDA KAHLO licensor, or the
+- **Phase 5** is **needed only if** Albert approves any of: ZAG licensor, FR/FK licensor, or the
   12 ColdLion-only properties — each property requiring an approved parent first. If none are approved,
   Phase 5 is explicitly "not needed."
 - **Phase 6** clock has not started (needs scheduled ColdLion + DesignFlow refreshes over ≥14 days).

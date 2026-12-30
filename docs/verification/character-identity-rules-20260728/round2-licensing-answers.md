@@ -34,7 +34,7 @@ documents that may be rewritten.
 
 | Block | Rows | Question |
 |---|---:|---|
-| `A005` | 1 | Which MG06 code does the Coco style guide use? |
+| `A005` | 1 | Which MG06 code does the DY/CC style guide use? |
 | `B001`–`B154` | 154 | Is this combination row real characters, or just a label? |
 | `C004`, `C006`, `C016`–`C023`, `C033` | 11 | Which single MG06 code does this character belong to? |
 
@@ -71,7 +71,7 @@ question to the reviewer.
 
 All 11 dual-code rows came back `NONE`, with a consistent stated reason: the
 character genuinely belongs to more than one property. Marvel's Boom Boom,
-Cannonball, Domino, Headpool, Lady Deadpool, Negasonic Teenage Warhead,
+Cannonball, Domino, Headpool, Lady MV/DP, Negasonic Teenage Warhead,
 Shatterstar and Warpath — *"it can be a part of two properties cause the
 character appears on both universes"*. Blade, Warner's "Other Related Characters"
 and Maxwell Lord — *"depends on the asset used."*
@@ -86,7 +86,7 @@ assumed one property per character; 11 of 11 answers said that assumption is wro
 Seven of the nine blanks correlate exactly with malformed questions produced by
 the question generator, which split style-guide qualifiers into fragments and
 then asked for them to be adjudicated as character names — *"Unknown names: gen"*,
-*"Unknown names: back to school"*, *"wasp logo ms ant man wasp quantumania"*.
+*"Unknown names: back to school"*, *"wasp logo ms property b9977cd0-4a8e-4f26-b8fa-b0bd29b8dee0"*.
 
 **That defect is fixed** (issue #562, third item): `splitCombination` in
 `tools/resolve-character-identity.mjs` now strips the trailing style-guide scope

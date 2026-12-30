@@ -728,7 +728,7 @@ test('operator-allowance reserve preflight checks the operator credential even w
     );
     assert.throws(
       () => assertOperatorApiReserve({
-        env: { SYNC_TOKEN: 'operator-sync-token', DFLOW_GITHUB_READ_TOKEN: 'read-token-full-quota' },
+        env: { GH_TOKEN: 'operator-sync-token', DFLOW_GITHUB_READ_TOKEN: 'read-token-full-quota' },
         read: readWith(spawnFor(quotas)),
       }),
       /GitHub API reserve is unavailable/,

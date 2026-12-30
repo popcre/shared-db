@@ -870,10 +870,21 @@ jobs:
               --allowlist "$PREVIEW_ALLOWLIST" \
               --remote-ledger "$RUNNER_TEMP/preview-ledger-before.txt"
           fi
+      # Read-only, that one private repository, and only for the one migration that needs it.
+      - name: Mint the licensor catalogue source token
+        id: catalogue
+        if: inputs.mode == 'apply' && contains(inputs.preview_allowlist, '20261225163101')
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.POP_AI_WATCHERS_APP_ID }}
+          private-key: ${{ secrets.POP_AI_WATCHERS_PRIVATE_KEY }}
+          owner: u2giants
+          repositories: licensor-source-data
+          permission-contents: read
       - name: Bounded apply
         if: inputs.mode == 'apply' && (inputs.historical_preview_source_pr == '' && inputs.historical_preview_source_pr_map == '')
         env:
-          LICENSOR_CATALOG_SOURCE_TOKEN: ${{ contains(inputs.preview_allowlist, '20261225163101') && secrets.SYNC_TOKEN || '' }}
+          LICENSOR_CATALOG_SOURCE_TOKEN: ${{ steps.catalogue.outputs.token }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PREVIEW }}
           DESIGNFLOW_HTS_EVALUATION_PASSWORD: ${{ contains(inputs.preview_allowlist, '20261105121341') && secrets.DESIGNFLOW_HTS_EVALUATION_PASSWORD_PREVIEW || '' }}
           MONITOR_AI_ROUTING_PASSWORD: ${{ contains(inputs.preview_allowlist, '20261225162112') && secrets.MONITOR_AI_ROUTING_PASSWORD_PREVIEW || '' }}
@@ -2143,6 +2154,17 @@ jobs:
           set -o pipefail
           node scripts/check-backup-freshness.mjs --record "$RUNNER_TEMP/production-restore-point.json" \
             "$RUNNER_TEMP/production-ledger-before.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Read-only, that one private repository, and only for the one migration that needs it.
+      - name: Mint the licensor catalogue source token
+        id: catalogue
+        if: contains(inputs.production_allowlist, '20261225163101')
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.POP_AI_WATCHERS_APP_ID }}
+          private-key: ${{ secrets.POP_AI_WATCHERS_PRIVATE_KEY }}
+          owner: u2giants
+          repositories: licensor-source-data
+          permission-contents: read
       # Rule 8.6 again, live, immediately before the apply step (#2075).
       - name: Hold for a blocking review finding (immediately before apply)
         env:
@@ -2152,7 +2174,7 @@ jobs:
       - name: Fresh dry-run, then apply
         id: apply
         env:
-          LICENSOR_CATALOG_SOURCE_TOKEN: ${{ contains(inputs.production_allowlist, '20261225163101') && secrets.SYNC_TOKEN || '' }}
+          LICENSOR_CATALOG_SOURCE_TOKEN: ${{ steps.catalogue.outputs.token }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_PRODUCTION }}
           DESIGNFLOW_HTS_EVALUATION_PASSWORD: ${{ contains(inputs.production_allowlist, '20261105121341') && secrets.DESIGNFLOW_HTS_EVALUATION_PASSWORD_PRODUCTION || '' }}

@@ -64,7 +64,7 @@ export function buildEntry(policy, { table, pr, claim, work, previewOnly }) {
   return entry
 }
 
-// ---- GitHub side effects (gh CLI). REPACK_GH_TOKEN (SYNC_TOKEN) so required checks run on the PR;
+// ---- GitHub side effects (gh CLI). REPACK_GH_TOKEN (this repository's automation App) so required checks run on the PR;
 // a PR opened by the workflow's own token would never start CI. ----
 const repackToken = () => process.env.REPACK_GH_TOKEN || process.env.GH_TOKEN
 // Reads retry through the shared transport; writes run once (never replayed).

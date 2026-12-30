@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
+  applicationTokenOutputs,
   buildGeneratedTypesProof,
   fetchCanonicalProjectMetadata,
   GENERATED_TYPES_SCHEMAS,
@@ -151,7 +152,7 @@ test('workflow isolates the unchanged preview generator from the guarded product
   assert.match(production, /issues:\s*read/)
   assert.match(production, /SUPABASE_ACCESS_TOKEN:\s*\$\{\{\s*secrets\.SUPABASE_ACCESS_TOKEN\s*\}\}/)
   assert.match(production, /PRODUCTION_PROJECT_REF: qsllyeztdwjgirsysgai/)
-  assert.match(production, /SCHEMAS: public,dflow,plm,core,app,hts_rag/)
+  assert.match(production, /SCHEMAS: public,dflow,plm,core,app\n/)
   assert.match(production, /validate-issue/)
   assert.match(production, /validate-main/)
   assert.match(production, /validate-project/)
@@ -167,7 +168,7 @@ test('workflow isolates the unchanged preview generator from the guarded product
   assert.match(helper, /application_return_to must name one GitHub owner\/repository/)
   assert.match(production, /APPLICATION_COMMIT_SHA: \$\{\{ inputs\.application_commit_sha \}\}/)
   assert.match(production, /validate-consumer/)
-  assert.match(production, /secrets\.SYNC_TOKEN \|\| github\.token/)
+  assert.match(production, /steps\.reader\.outputs\.token \|\| github\.token/)
   assert.match(helper, /generated_types: 'required'/)
   assert.match(helper, /refs\/heads\/main/)
   assert.match(helper, /export\\s\+type\\s\+Database/)
@@ -212,4 +213,10 @@ test('noncanonical producer run must be the successful canonical workflow main r
  const evidence={application_repository:consumerRepo,application_commit_sha:consumerSha}
  assert.equal(matchesGeneratedTypesWorkflowRun(run,evidence),true)
  for(const changed of [{repository:{full_name:consumerRepo}},{head_sha:'short'},{head_branch:'feature'},{path:'.github/workflows/deploy-supabase.yml'},{event:'push'},{conclusion:'failure'}])assert.equal(matchesGeneratedTypesWorkflowRun({...run,...changed},evidence),false)
+})
+
+test('a read token is named only for a private application of ours, never for this public repository', () => {
+  assert.equal(applicationTokenOutputs('u2giants/popdam3'), 'application_owner=u2giants\napplication_name=popdam3\n')
+  assert.equal(applicationTokenOutputs('popcre/DesignFlow-bff'), 'application_owner=popcre\napplication_name=designflow-bff\n')
+  for (const other of ['popcre/shared-db', 'someone/else', 'popcre/a\nb', 'popcre']) assert.equal(applicationTokenOutputs(other), '')
 })

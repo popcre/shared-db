@@ -174,6 +174,7 @@ jobs:
           node-version: 22
 
       - name: Validate issue scope and the exact current main checkout
+        id: scope
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -181,11 +182,22 @@ jobs:
           node scripts/generated-types-proof.mjs validate-issue --issue "$WORK_ISSUE"
           node scripts/generated-types-proof.mjs validate-main --issue "$WORK_ISSUE"
 
+      - name: Mint a read-only token for the application the issue names
+        id: reader
+        if: steps.scope.outputs.application_owner != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.POP_AI_WATCHERS_APP_ID }}
+          private-key: ${{ secrets.POP_AI_WATCHERS_PRIVATE_KEY }}
+          owner: ${{ steps.scope.outputs.application_owner }}
+          repositories: ${{ steps.scope.outputs.application_name }}
+          permission-contents: read
+
       - name: Validate the issue-bound current consumer head
         id: consumer
         env:
-          # Existing cross-repository token is used only by bounded read-only GitHub calls.
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+          # Reads that one application; without one, this public repository.
+          GH_TOKEN: ${{ steps.reader.outputs.token || github.token }}
         run: node scripts/generated-types-proof.mjs validate-consumer --issue "$WORK_ISSUE"
 
       - name: Install the verified Supabase CLI
@@ -200,7 +212,7 @@ jobs:
 
       - name: Generate fresh types from the verified production project
         env:
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+          GH_TOKEN: ${{ steps.reader.outputs.token || github.token }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           set -euo pipefail

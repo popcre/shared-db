@@ -17,6 +17,7 @@ import sys
 import time
 
 from atomic_migration_apply import linked_connection, Refusal
+from main_lineage import require_on_main
 
 ROOT=Path(__file__).resolve().parents[1]
 POLICY=ROOT/'config/nontransactional-index-maintenance.json'
@@ -337,9 +338,9 @@ def workflow_gate(options,entry):
         raise Refusal('immutable automatic dispatch receipt refused')
     pr=gh('pulls/'+str(entry['source_pr']))
     if not pr.get('merged_at') or pr.get('base',{}).get('ref')!='main':raise Refusal('merged main source PR required')
-    ancestor=subprocess.run(['git','merge-base','--is-ancestor',pr['merge_commit_sha'],head],cwd=ROOT,capture_output=True)
-    if ancestor.returncode:raise Refusal('source PR is not in current main')
-    authored=subprocess.run(['git','show',pr['merge_commit_sha']+':config/nontransactional-index-maintenance.json'],cwd=ROOT,text=True,capture_output=True,check=True)
+    try:merged=require_on_main(pr['merge_commit_sha'],head,ROOT)
+    except (subprocess.CalledProcessError,ValueError) as exc:raise Refusal('source PR is not in current main') from exc
+    authored=subprocess.run(['git','show',merged+':config/nontransactional-index-maintenance.json'],cwd=ROOT,text=True,capture_output=True,check=True)
     if operation(json.loads(authored.stdout),options.operation)!=entry:raise Refusal('operation was not authored by its exact merged source PR')
     if entry.get('kind')=='health-initial/v1':
         from health_initial_index_maintenance import claim_request

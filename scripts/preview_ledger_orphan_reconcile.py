@@ -221,7 +221,10 @@ def validate_governance(args, orphan_statements: list[str], replacement_statemen
     if case["mode"] in {"replacement_already_applied", "rehearsal_reset"} or case.get("merged_source"):
         if not pr.get("merged") or not pr.get("merge_commit_sha"):
             raise Refusal("source pull request is not the exact merged PR")
-        git(repo, "merge-base", "--is-ancestor", pr["merge_commit_sha"], args.main_sha)
+        try:
+            require_on_main(pr["merge_commit_sha"], args.main_sha, repo)
+        except (subprocess.CalledProcessError, ValueError) as exc:
+            raise Refusal("git evidence check failed") from exc
     elif pr.get("state") != "open" or pr.get("merged") or pr.get("head", {}).get("sha") != git(args.source_pr_dir, "rev-parse", "HEAD"):
         raise Refusal("pending replacement must be the exact open pull request head")
     expected_path = f"supabase/migrations/{args.replacement_version}_{args.replacement_migration.name.split('_', 1)[1]}"

@@ -1,4 +1,4 @@
--- Contract test for 20261230200921_data_sync_reads_recorded_mg_parents.sql
+-- Contract test for 20261230213625_data_sync_reads_recorded_mg_parents.sql
 -- (popcre/designflow-data-syncing#600). Self-contained begin/rollback.
 --
 -- The nightly ColdLion copy may read where an MG value's parent was recorded,
@@ -9,7 +9,7 @@ begin;
 -- Applied again here: when history is replayed into an empty database the role
 -- can appear only after the migration ran and skipped. This also proves a second
 -- run is harmless.
-\ir ../migrations/20261230200921_data_sync_reads_recorded_mg_parents.sql
+\ir ../migrations/20261230213625_data_sync_reads_recorded_mg_parents.sql
 
 do $a$
 declare

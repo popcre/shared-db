@@ -1,5 +1,5 @@
 -- derived-from: none
--- Claim #8717. popcre/designflow-data-syncing#600. Read-only access, no structure and no data change.
+-- Claim #8735. popcre/designflow-data-syncing#600. Read-only access, no structure and no data change.
 --
 -- Owner ruling, Albert Hazan, 2026-12-30 2:43 PM EST: "if the products exist and
 -- belong in that MG value, have coldlion add that missing MG value and you record

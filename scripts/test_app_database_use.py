@@ -234,7 +234,8 @@ class Check(unittest.TestCase):
             return root, commit
 
         self.world.unusable = {"sku_human_description"}
-        with unittest.mock.patch.object(use, "listed_failures", return_value=[]):
+        gap = {("PopDAM", "table dam.sku_human_description")}
+        with unittest.mock.patch.object(use, "listed_failures", return_value=[]), unittest.mock.patch.object(use, "KNOWN_GAPS", gap):
             report = self.world.check(code=code)
         self.assertEqual(report["applications"]["PopDAM"]["known"], ["table dam.sku_human_description"])
         self.assertEqual(report["applications"]["PopCRM"]["failures"], ["table dam.sku_human_description"])

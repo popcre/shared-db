@@ -232,8 +232,7 @@ a numeric `source_licensed_property_id`.
 | Style guides where dflow has **more** characters than OPA | **0** |
 | Total character rows: dflow vs OPA, same 178 | 4,921 vs **4,967** |
 
-Examples: `92` → `DY/1D`; `1159115273` → `Marvel Studios: The Infinity
-Saga - No Likeness`. Independently re-verified by the coordinator against the CSV.
+Examples: `92` → `DY/1D`; `1159115273` → `MV/NF1`. Independently re-verified by the coordinator against the CSV.
 
 **This is an exact-key join on 178 Disney-issued integers plus name and child-set
 equality. It is not the retracted row-count argument.**

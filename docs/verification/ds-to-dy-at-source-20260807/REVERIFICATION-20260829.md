@@ -163,7 +163,6 @@ something a reader should infer from the plan's "3 statements" wording.
 
 - The `public.assets` / `public.style_groups` licensor-code population change between
   2026-08-07 and 2026-08-29 (§4).
-- `tools/process-style-guide-licensing-review.mjs:123` uses `'WW'` to mean **Wonder
-  Woman** while `core.licensor` uses `WW` for **WWE**. Different namespaces, nothing
+- `tools/process-style-guide-licensing-review.mjs:123` uses `'WW'` to mean **WB/WW** while `core.licensor` uses `WW` for **WWE**. Different namespaces, nothing
   breaks today, still a live trip hazard. Untouched.
 - popdam3's dead `DEFAULT_SOURCES` entry (§1) pointing at the retired 410 endpoint.

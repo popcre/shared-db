@@ -60,7 +60,7 @@ not approve or write a link.
 |---|---:|---|
 | Exact compatible code | 542 | Mirror as unresolved; do not link |
 | Exact normalized name | 2 | NASA (`NA`) in CW001/SP001 points to the same name as canonical `X-NASA`; still not approved |
-| Entity-type collision | 2 | FRIDA KAHLO Licensor code `FK` collides with canonical Property code `FK`; quarantine/review |
+| Entity-type collision | 2 | FR/FK Licensor code `FK` collides with canonical Property code `FK`; quarantine/review |
 | Unmatched | 14 | ZAG twice plus six ColdLion-only Properties twice; review only |
 | Canonical-only | 10 | FRIENDS TV, five provenance-free `X-` Licensors, and four Properties; preserve |
 
@@ -72,10 +72,10 @@ Named cases:
 - NASA is canonical `X-NASA`, active, and matches ColdLion `NA` by normalized name only.
   Phase 2A must not link it or change its status.
 - ZAG is ColdLion-only (`ZG`) in both licensed divisions.
-- FRIDA KAHLO is ColdLion-only as a Licensor (`FK`) but collides with an existing canonical
+- FR/FK is ColdLion-only as a Licensor (`FK`) but collides with an existing canonical
   Property code. It must not cross entity types.
 - FRIENDS TV remains canonical-only Licensor `FR`. ColdLion Property `FR` matches the
-  canonical Property “1ST ORDER TROOPER,” not the Licensor.
+  canonical Property “SW/FR,” not the Licensor.
 
 ## Database dependency graph
 

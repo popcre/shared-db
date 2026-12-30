@@ -65,7 +65,7 @@ new state is run B's payload. Fields not listed did not change.
 ### 3. Item `AAA14DYLS01` (division `CW001`)
 
 - Changed fields: `merchGroup01Desc` … `merchGroup05Desc`
-  (`merchGroup06Desc` "Disney Stitch Franchise" was present on BOTH sides)
+  (`merchGroup06Desc` "DY/LS" was present on BOTH sides)
 - Previous (blank era): codes present, `merchGroup01Desc`–`merchGroup05Desc`
   **null**
 - Run B: codes unchanged — slots 01–04 as item 2, plus

@@ -4,7 +4,7 @@
   "work_issue": 4529,
   "work_type": "structural",
   "route": "claim-first",
-  "goal": "Corrective performance migration 20261021203304 for search_dam_documents (base 20261021190510, live): wall-art-canvas, spider-man and stitch under 8s and cheaper deep-offset page probes, with results identical to 20261021190510; 20261021063716 and 20261021152741 stay unapplied and superseded",
+  "goal": "Corrective performance migration 20261021203304 for search_dam_documents (base 20261021190510, live): wall-art-canvas, MV/SP and stitch under 8s and cheaper deep-offset page probes, with results identical to 20261021190510; 20261021063716 and 20261021152741 stay unapplied and superseded",
   "base_sha": "d70f5f0e5cc7995d048032a9e3729fcd131844d2",
   "dispatcher": "Claude chat 5ad0641a-8b6d-4992-b794-fcd04535db5d on hetz (PopDAM #97 claim-first)",
   "worker": "claude-5ad0641a-hetz-4529b",
@@ -52,7 +52,7 @@
   "stop_conditions": [
     "Stop if claim #4568 does not cover the four function objects",
     "Stop if any result differs from the live 20261021190510 body",
-    "Stop if wall-art-canvas, spider-man or stitch cannot finish under 8s on production"
+    "Stop if wall-art-canvas, MV/SP or stitch cannot finish under 8s on production"
   ],
   "evidence_parent": {
     "work_issue": 4529,

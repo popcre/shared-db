@@ -122,7 +122,7 @@ every one is null.
 | `WW` | WWE | 399 | 0 | 4 | 1 | 42 |
 | `SW` | **STAR WARS** | 344 | 1 | **28** | 2 | **1,174** |
 | `DC` | DC | 296 | 1 | 14 | 2 | 19 |
-| `HP` | HARRY POTTER | 112 | 0 | 12 | 2 | 0 |
+| `HP` | WB/HP | 112 | 0 | 12 | 2 | 0 |
 | `ZZ` | **DTR - NO LICENSE** | **103** | 0 | **5** | 2 | 0 |
 | `SM` | SESAME STREET | 77 | 0 | 5 | 2 | 19 |
 | `CB` | CARE BEARS | 71 | 0 | 3 | 2 | 72 |
@@ -277,8 +277,8 @@ The 39 `core.property` rows under `DY` and the 124 `public.properties` rows unde
 not evidence that they are different companies**, and it would be a mistake to
 read it that way. The two tables count different things at different granularity:
 
-- `core.property` under `DY` is POP's **product/design taxonomy** — `ALADDIN`,
-  `CARS`, `DISNEY PRINCESSES`, `MOVIE POSTER`, `POSTER VERBIAGE`, `SPELLS`. Some
+- `core.property` under `DY` is POP's **product/design taxonomy** — `DY/AD`,
+  `CARS`, `DY/PN`, `MOVIE POSTER`, `POSTER VERBIAGE`, `SPELLS`. Some
   of these are not properties at all in Disney's sense; they are internal
   grouping buckets.
 - `public.properties` under `DS` is PopDAM's **style-guide taxonomy**, which
@@ -436,10 +436,10 @@ children. Small enough to list completely:
 
 | Property | id | code | status | `public.assets` | `public.style_groups` | `pim.product` |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| **COCO** | `5c03fc46-5a02-4da1-bcac-8969e74bbd8f` | `CC` | active | **15** | 0 | 0 |
+| **DY/CC** | `5c03fc46-5a02-4da1-bcac-8969e74bbd8f` | `CC` | active | **15** | 0 | 0 |
 | CREATURE | `8369d2ed-c8eb-4372-92af-fc0a20754307` | `CR` | active | 2 | 0 | 0 |
 | AB | `4a9af8b7-1106-45fd-b259-7116c9e423b2` | `AB` | active | 0 | 0 | 0 |
-| BOARDERLANDS | `b1af49a8-0ac6-4655-9961-1ed5db92f24b` | `BR` | active | 0 | 0 | 0 |
+| ZZ/BR | `b1af49a8-0ac6-4655-9961-1ed5db92f24b` | `BR` | active | 0 | 0 | 0 |
 | DESTINATIONS | `a91558d9-284a-49f8-b016-5011837e99d3` | `DE` | active | 0 | 0 | 0 |
 
 A further **103 `public.assets` rows** point at the `ZZ` licensor directly
@@ -447,20 +447,20 @@ A further **103 `public.assets` rows** point at the `ZZ` licensor directly
 
 ### The contradiction, stated plainly
 
-**Our own database already disagrees with itself about Coco.** Measured:
+**Our own database already disagrees with itself about DY/CC.** Measured:
 
-- `core.property` `COCO` is parented to **`DTR - NO LICENSE`**.
-- `public.properties` `Coco` (id `47dfbf8a-b7bf-4311-a1a4-1c7926c582eb`, 1
+- `core.property` `DY/CC` is parented to **`DTR - NO LICENSE`**.
+- `public.properties` `DY/CC` (id `47dfbf8a-b7bf-4311-a1a4-1c7926c582eb`, 1
   character) is parented to **`Disney` (`DS`)**.
 
-The legacy PopDAM side already files Coco under Disney. Only the canonical
-`core` side files it under "no license". Albert's 2026-08-06 ruling — *"Coco IS a
-Disney license"* — agrees with the legacy side and with reality (Coco is a
+The legacy PopDAM side already files DY/CC under Disney. Only the canonical
+`core` side files it under "no license". Albert's 2026-08-06 ruling — *"DY/CC IS a
+Disney license"* — agrees with the legacy side and with reality (DY/CC is a
 Pixar/Disney film). **The ruling was never applied.**
 
 ### What applying the ruling would mean
 
-Change `core.property` `COCO`'s `licensor_id` from the `ZZ` UUID to the `DY`
+Change `core.property` `DY/CC`'s `licensor_id` from the `ZZ` UUID to the `DY`
 UUID. That is **one column on one row.**
 
 Blast radius, measured:
@@ -471,16 +471,16 @@ Blast radius, measured:
   check both, because `public.assets` carries `licensor_id` *and* `property_id`
   independently.
 - 0 style groups, 0 PIM products, 0 PLM items, 0 CRM threads affected.
-- `public.properties` `Coco` needs no change — it is already under Disney.
+- `public.properties` `DY/CC` needs no change — it is already under Disney.
 
 **Cost to undo: trivial.** Record the old UUID in the migration and reverse it.
 No data is deleted. Nothing cascades.
 
 ### Watch out for this trap
 
-`core.property` `COCO` has code **`CC`**. `core.licensor` `COCA COLA` also has
+`core.property` `DY/CC` has code **`CC`**. `core.licensor` `COCA COLA` also has
 code **`CC`**. Property codes and licensor codes are separate namespaces, but any
-query or script that matches on a bare `CC` string will confuse Coco with Coca
+query or script that matches on a bare `CC` string will confuse DY/CC with Coca
 Cola. **Match on UUID, never on `CC`.**
 
 ### What else under `NO LICENSE` may need the same treatment
@@ -492,7 +492,7 @@ Unresolved, listed honestly:
   that is a guess. **Do not act on it.**
 - **AB** (0 assets) — a two-letter code with no expansion recorded anywhere in
   this database. Meaning unknown.
-- **BOARDERLANDS** (0 assets) — note the spelling; the game franchise is
+- **ZZ/BR** (0 assets) — note the spelling; the game franchise is
   *Borderlands* (2K/Gearbox). If it is that, it is neither Disney nor "no
   license" and belongs somewhere else entirely.
 - **The 103 assets pointing straight at `ZZ`** with no property — nobody has
@@ -514,9 +514,9 @@ codes. It is the same company, and the database already treats it that way in
 several places. The duplicate is a leftover from an older system that is halfway
 through being retired.
 
-### Option 1 — Do nothing to Disney. Just fix Coco. *(recommended)*
+### Option 1 — Do nothing to Disney. Just fix DY/CC. *(recommended)*
 
-**What changes:** one row. The property "Coco" currently says it has no license.
+**What changes:** one row. The property "DY/CC" currently says it has no license.
 We change it to say it is Disney, which is what you already ruled on 6 August and
 what our other system already says.
 
@@ -529,7 +529,7 @@ license" to "Disney" in reports. No other system is affected.
 the smallest possible change, and it removes the one place where our database
 openly contradicts itself.
 
-### Option 2 — Fix Coco, and formally write down that the two Disneys are one
+### Option 2 — Fix DY/CC, and formally write down that the two Disneys are one
 
 **What changes:** Option 1, plus a note in the project's rules file recording
 that `DY` is the official Disney code and `DS` is the old spelling. **No data
@@ -576,7 +576,7 @@ the royalties. Leave them alone.
 
 ### The one-line recommendation
 
-**Take Option 2** — fix Coco and write the `DY`-is-official note down — because
+**Take Option 2** — fix DY/CC and write the `DY`-is-official note down — because
 it applies the ruling you already made, costs an afternoon, and cannot break
 anything.
 
@@ -600,7 +600,7 @@ anything.
   edited.** This file is the only one added.
 - **No commit to `main`, no merge.**
 - **No canonical Disney value was chosen.** That is Albert's gate.
-- **Coco was not fixed.** Section 5 describes what fixing it means; nothing was
+- **DY/CC was not fixed.** Section 5 describes what fixing it means; nothing was
   applied.
 
 ### 7.2 Still unknown
@@ -614,11 +614,11 @@ anything.
    in any database catalog.
 3. **What the 103 `public.assets` rows pointing directly at `DTR - NO LICENSE`
    actually are.** Not examined. Largest unexamined item here.
-4. **What `CREATURE`, `AB`, `BOARDERLANDS` and `DESTINATIONS` are.** No evidence
-   found. `BOARDERLANDS` is probably a misspelling of a non-Disney game franchise.
-5. **Whether `MIRACULOUS` belongs under `DISNEY`.** It is currently a `core.property`
-   under `DY`, but Miraculous is a ZAG property. Note `plm.style_tracker_item_bridge`
-   separately carries 11 rows named `ZAG Miraculous` with no `core_licensor_id`.
+4. **What `CREATURE`, `AB`, `ZZ/BR` and `DESTINATIONS` are.** No evidence
+   found. `ZZ/BR` is probably a misspelling of a non-Disney game franchise.
+5. **Whether `DY/MC` belongs under `DISNEY`.** It is currently a `core.property`
+   under `DY`, but DY/MC is a ZAG property. Note `plm.style_tracker_item_bridge`
+   separately carries 11 rows named `ZAG DY/MC` with no `core_licensor_id`.
    Possible misfiling; **not investigated, not touched.**
 6. **Whether the July 22 cutover's `WWE` → `WW` mapping deserves the same
    write-up.** It is the identical class of duplicate (`WWE` in `public.licensors`,
@@ -632,8 +632,8 @@ anything.
 
 Per the brief, these are listed here rather than raised as task chips:
 
-- Apply Albert's Coco ruling (§5) once he confirms the option.
+- Apply Albert's DY/CC ruling (§5) once he confirms the option.
 - Examine the 103 unattributed `DTR - NO LICENSE` assets.
 - Document the `WWE` / `WW` duplicate alongside `DS` / `DY`.
 - Verify the §3.2 application read/write map against the four app repositories.
-- Investigate the `MIRACULOUS` / `ZAG Miraculous` possible misfiling.
+- Investigate the `DY/MC` / `ZAG DY/MC` possible misfiling.

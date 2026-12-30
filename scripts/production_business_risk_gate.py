@@ -892,6 +892,7 @@ PREVIEW_PRODUCER_PATHS = (
     # different SQL than the commit actually holds -- the same one-level-down
     # door the .mjs entries above were pinned to close.
     "scripts/lib/github-tree.mjs",
+    "scripts/lib/renamed-main-commits.mjs",
     # Data, not code, but it routes which apply mechanism the rehearsal
     # exercises. Pinned for rehearsal fidelity.
     "config/atomic-migration-allowlist.json",

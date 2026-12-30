@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compareOnMain, renamedMainCommits } from './renamed-main-commits.mjs'
+import { compareOnMain, renamedCommit, renamedMainCommits } from './renamed-main-commits.mjs'
 
 const [OLD, NEW, MAIN, OLDMAIN] = ['a', 'b', 'c', 'd'].map((x) => x.repeat(40))
 const ahead = { status: 'ahead', behind_by: 0 }, diverged = { status: 'diverged', behind_by: 4 }
@@ -28,4 +28,10 @@ test('the committed list is exact and one-to-one', () => {
   const map = renamedMainCommits()
   assert.ok(Object.keys(map).length > 4000)
   assert.equal(new Set(Object.values(map)).size, Object.keys(map).length)
+})
+
+test('files at an old id are read at its new id, only in shared-db', () => {
+  assert.equal(renamedCommit('popcre/shared-db', OLD, { [OLD]: NEW }), NEW)
+  assert.equal(renamedCommit('popcre/shared-db', MAIN, { [OLD]: NEW }), MAIN)
+  assert.equal(renamedCommit('popcre/designflow-bff', OLD, { [OLD]: NEW }), OLD)
 })

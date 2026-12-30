@@ -30,3 +30,8 @@ export function compareOnMain(compare, base, head, renames = renamedMainCommits(
   if (failure) throw failure
   return direct
 }
+
+// The id under which GitHub serves a shared-db commit today.
+export function renamedCommit(repo, ref, renames = renamedMainCommits()) {
+  return /^(?:popcre|u2giants)\/shared-db$/.test(repo) && Object.hasOwn(renames, ref) ? renames[ref] : ref
+}

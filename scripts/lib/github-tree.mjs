@@ -9,6 +9,7 @@
 // missing entries can never become a false clear.
 
 import { runGitHubCommand, ghJson } from './github-transport.mjs'
+import { renamedCommit } from './renamed-main-commits.mjs'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
@@ -154,7 +155,10 @@ export function createTreeReader({ json, raw, wrapError, cacheDir } = {}) {
       }
     }
     calls.trees += 1
-    const body = readJson(['api', `repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`])
+    // A renumbered commit holds the same files under its new id, and GitHub no
+    // longer promises to serve the old one.
+    const current = renamedCommit(repo, ref)
+    const body = readJson(['api', `repos/${repo}/git/trees/${encodeURIComponent(current)}?recursive=1`])
     if (body?.truncated === true) {
       throw fail(
         `GitHub truncated the recursive tree for ${repo}@${ref}. A truncated tree makes present ` +

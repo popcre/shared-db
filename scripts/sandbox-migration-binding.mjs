@@ -15,7 +15,7 @@
 //
 // Every refusal exits 2 with a line beginning "REFUSED:".
 import { execFileSync } from 'node:child_process'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ghJson } from './lib/github-transport.mjs'
 import { currentRepository } from './lib/repository-identity.mjs'
 
@@ -58,6 +58,13 @@ export function checkDryRun({ run, artifacts, commitSha }) {
   }
 }
 
+// The production gate's own proof: a plain ancestor test, or the commit's exact
+// new id recorded on that same main after main was renumbered (#8707).
+export function isOnMain(sha, mainSha, cwd = process.cwd()) {
+  const proof = fileURLToPath(new URL('./main_lineage.py', import.meta.url))
+  try { execFileSync('python3', [proof, sha, mainSha], { cwd, stdio: 'ignore' }); return true } catch { return false }
+}
+
 function arg(argv, name) {
   const i = argv.indexOf(name)
   return i < 0 ? undefined : argv[i + 1]
@@ -73,8 +80,7 @@ export function main(argv = process.argv.slice(2)) {
       if (!/^[1-9]\d*$/.test(sourcePr)) throw new BindingRefusal('source PR must be one pull request number')
       const pr = ghJson(['api', `repos/${repo}/pulls/${sourcePr}`])
       const files = ghJson(['api', '--paginate', '--slurp', `repos/${repo}/pulls/${sourcePr}/files?per_page=100`]).flat()
-      const isAncestor = (a, b) => { try { execFileSync('git', ['merge-base', '--is-ancestor', a, b], { stdio: 'ignore' }); return true } catch { return false } }
-      console.log(checkSourcePr({ pr, files, commitSha, allowlist: arg(argv, '--allowlist'), isAncestor }))
+      console.log(checkSourcePr({ pr, files, commitSha, allowlist: arg(argv, '--allowlist'), isAncestor: isOnMain }))
     } else if (dryRun !== undefined) {
       if (!/^[1-9]\d*$/.test(dryRun)) throw new BindingRefusal('dry-run run id must be a number')
       const run = ghJson(['api', `repos/${repo}/actions/runs/${dryRun}`])

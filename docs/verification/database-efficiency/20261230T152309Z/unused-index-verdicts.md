@@ -21,7 +21,7 @@ index counts as unused only with 0 uses in both.
 
 Together 14 days. The 40 hours between them are not counted.
 
-738 indexes (2.6 GB) have no use and back no unique rule or constraint; [unused-indexes.csv](unused-indexes.csv)
+738 indexes (2.6 GB) have no use and back no unique rule or constraint; [run1/indexes.csv](run1/indexes.csv)
 lists each with its size and definition. 29 of them are over 10 MB. For those, readers were searched in every
 production function, view and access rule, and in the application, scraper and loader repositories.
 
@@ -40,7 +40,7 @@ The exact statement that restores each is in its migration.
 | | `public.idx_sgf_normalized_name` | 17.1 MB | The column is written, never searched |
 | | `public.idx_style_tracker_rows_row_data_gin` | 15.8 MB | No containment search on `row_data` |
 | | `public.idx_style_guide_tags_display_trgm` | 12.3 MB | No pattern search on `display_name` |
-| `20261230161217` | `hts_rag.hts_rag_ruling_sentences_hash_idx` | 404.0 MB | Quotes are matched in the application, within one ruling |
+| `20261230161217` | `hts_rag.hts_rag_ruling_sentences_hash_idx` | 404.0 MB | Quotes are matched in the application, within one ruling. See the note below |
 | | `hts_rag.hts_rag_rulings_subject_trgm_active_idx` | 61.9 MB | Every search matches the cleaned subject, which has its own index |
 | | `hts_rag.hts_rag_ruling_products_phrase_trgm_idx` | 31.9 MB | Products are found by whole words or by meaning |
 | | `hts_rag.hts_rag_ruling_codes_code_role_idx` | 22.1 MB | Codes are read by ruling or by chapter |
@@ -49,8 +49,14 @@ The exact statement that restores each is in its migration.
 | | `plm.idx_nbcu_asset_file_name` | 12.7 MB | File names are matched on `sku_sg_file_key` |
 | | `plm.idx_dcp_asset_file_name_lower` | 11.5 MB | Same |
 
+**The sentence-hash index.** The November review kept it in case a planned use appeared. On `main`, `develop` and
+`sandbox-albert`, DesignFlow only writes `text_hash`. The design (`design_cbp-ruling-database.md`, section 13.1) looks a
+quote up among the sentences of its own ruling, which the primary key finds, and that is how it was built. A future
+search across all rulings by hash would need the index again; the migration holds the statement.
+
 Besides the space, writes get lighter. Between December 26 and 30, `style_guide_files` had 731,992 updates and
-`style_guide_search_documents` 143,419, none of them HOT, so each had to write every index on its table.
+`style_guide_search_documents` 143,419, none of them HOT, so each had to write every full index
+on its table, and each partial index whose condition the new row meets.
 
 ## Kept, over 10 MB
 

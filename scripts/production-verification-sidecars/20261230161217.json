@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "migration_version": "20261230161217",
-  "migration_sha256": "e6671868556bbc234c8106bf2f9236a41eec6bce20c779219e954865d7019391",
+  "migration_sha256": "d103d84f57023b8433284f8bfda7b990a84794b639ddc8dcc92b9c1d86e621e8",
   "checks": [
     {
       "id": "unused_index_8161_hts_rag_gone_01",

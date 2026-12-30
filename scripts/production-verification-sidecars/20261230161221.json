@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "migration_version": "20261230161221",
-  "migration_sha256": "9944c1d06e29fbf87aa081fef8dbe3637f82c617d5ad80fc73737e5bc6e34f72",
+  "migration_sha256": "2fde66ccd4c6de1009e75c754df2504cc472f3e1e503dba5d47bb65d56d1d9c3",
   "checks": [
     {
       "id": "unused_index_8161_plm_gone_01",

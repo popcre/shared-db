@@ -83,6 +83,7 @@
     "scripts/lib/work-dependencies.mjs",
     "scripts/lib/work-stage-evidence.mjs",
     "scripts/lib/zip-entries.mjs",
+    "scripts/main_lineage.py",
     "scripts/manage-migration-coordination.mjs",
     "scripts/migration_derivation.py",
     "scripts/production_apply_review_evidence.py",

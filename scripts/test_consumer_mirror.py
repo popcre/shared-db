@@ -70,12 +70,33 @@ class ConsumerMirror(unittest.TestCase):
         shutil.rmtree(self.source / 'supabase/migrations')
         self.refuses('is not here')
 
-    def test_missing_or_empty_list(self):
+    def test_empty_list_never_deletes_everything(self):
         cm.mirror(self.source, self.target)
-        self.rules('# removal-limit: 0\n\n')
-        self.refuses('holds no entries')
+        for relative in (cm.EXCLUDE, cm.MUST_ARRIVE):
+            with self.subTest(relative=relative):
+                path = self.source / relative
+                original = path.read_text(encoding='utf-8')
+                path.write_text('# comment only\n', encoding='utf-8')
+                self.refuses('holds no entries')
+                path.write_text(original, encoding='utf-8')
         (self.source / cm.EXCLUDE).unlink()
         self.refuses('does not exist')
+
+    def test_refuses_paths_outside_repo(self):
+        outside = self.source.parent / 'outside'
+        write(outside, {'keep.txt': 'untouched'})
+        write(self.target, {'keep.txt': 'existing copy'})
+        self.rules(LIST + '+ /docs/../../outside/\n')
+        self.refuses('leaves the source repository')
+        self.rules(LIST)
+        (self.source / 'linked').symlink_to(outside, target_is_directory=True)
+        for wanted, message in (('../outside/keep.txt', 'leaves the source repository'),
+                                (outside.as_posix(), 'leaves the source repository'),
+                                ('linked/keep.txt', 'uses a link')):
+            with self.subTest(wanted=wanted):
+                write(self.source, {cm.MUST_ARRIVE: MUST + wanted + '\n'})
+                self.refuses(message)
+        self.assertEqual((outside / 'keep.txt').read_text(), 'untouched')
 
     def test_removal_limit(self):
         cm.mirror(self.source, self.target)

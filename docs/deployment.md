@@ -113,11 +113,32 @@ in production. Dropping the column would erase saved categories.
 - **A consumer starts reading a path:** add the path to
   `scripts/consumer-mirror/must-arrive.txt`. If a line in the exclusion list
   covers it, add a `+ ` line above that one.
-- **What stops a copy, with nothing changed:** a list that is absent or empty, a
+- **What stops a copy, with nothing changed:** a list that is absent or empty,
+  a path that leaves the source or a required path that follows a link, a
   must-arrive path that would not be sent in full, or more removals than the
   limit. The failed `sync` job says which.
 - **New top-level names** are sent by default and named in the job summary.
 - **Undo:** revert the list. The next copy puts every file back.
+
+### Mirror publishing credential
+
+Install the dedicated GitHub App under both owners, with only the repositories
+listed in the sync matrix and repository Contents read/write. Save its private
+key in 1Password and in the `MIRROR_APP_PRIVATE_KEY` repository secret. Set the
+`MIRROR_APP_ID` repository variable after both installations and the key are
+ready. Every job mints a token for just its target. A mint failure with the App
+configured fails the job. Before activation the existing `SYNC_TOKEN` still
+serves the mirror.
+
+Prove a real push and read back the exact source commit in each of the nine
+consumers. Keep the App active when undoing a copy-list change. Retire the old
+token after all its other jobs have moved and passed their own live checks.
+
+The sync job uses the legacy token only before the App ID is configured. Once configured, it mints a Contents write installation token for exactly one matrix repository and fails if minting fails.
+
+Evidence: scripts/test_publish_mirror.py
+
+<!-- kb-decision {"id":"shared-db.consumer-mirror-credential-activation-mirror-publishing-credential","kind":"incident","scope":"consumer-mirror-credential-activation","authority":"application","date":"2026-12-30","status":"settled","source":"docs/deployment.md#mirror-publishing-credential","terms":["consumer mirror","mirror credential","MIRROR_APP_ID","SYNC_TOKEN"],"bindings":[],"includes":["The sync job uses the legacy token only before the App ID is configured. Once configured, it mints a Contents write installation token for exactly one matrix repository and fails if minting fails."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## Environment layout
 

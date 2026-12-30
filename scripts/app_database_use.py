@@ -99,8 +99,9 @@ EMPLOYEE = ("authenticated",)
 PAGE, HEALTHY, DATA, VERSION, CATALOG = "page", "server health", "live data", "running version", "database check"
 
 # Already failing before any change this check ever judged. Reported every time,
-# never counted. PopDAM falls back to the group's own description.
-KNOWN_GAPS = {("PopDAM", "table dam.sku_human_description")}
+# never counted. Empty since PopDAM reads its product description through a
+# function (u2giants/popdam3#2474).
+KNOWN_GAPS: set[tuple[str, str]] = set()
 # Entries of the August list the application stopped using, though the bare word
 # still appears in its code.
 RETIRED = {"core.product_size", "public.characters"}

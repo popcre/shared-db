@@ -8,7 +8,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from main_lineage import RENAMED, renamed_commits, require_on_main
-from production_business_risk_gate import RiskGateError, prove_activation
+from historical_preview_recovery import prove_pr_authored
+from production_business_risk_gate import (
+    PREVIEW_PRODUCER_PATHS, RiskGateError, authored_merge, prove_activation, prove_preview_producer_matches_main,
+)
 
 FORWARD = "docs/verification/issue-1039-production-risk-activation-forward-proof.md"
 
@@ -91,6 +94,37 @@ class MainLineageTest(unittest.TestCase):
         for text in ("[]x", "[1]", json.dumps({o: n[:12]}), json.dumps({o: None}), f'{{"{o}":"{n}","{o}":"{n}"}}', json.dumps({o: n, "b" * 40: n})):
             with self.subTest(text=text[:20]), self.assertRaises(ValueError):
                 renamed_commits(self.with_map(text), self.repo)
+
+    def test_recovery_proof_follows_only_a_proved_entry(self):
+        version = "20260101000000"
+        name = f"supabase/migrations/{version}_a.sql"
+
+        def recover(main):
+            return prove_pr_authored(7, main, [version], self.repo, lambda path: (
+                [{"filename": name, "status": "added"}] if "/files" in path
+                else {"merged": True, "merge_commit_sha": self.original}))
+
+        self.new_main = self.commit("migration", {name: "select 1;\n"})
+        with self.assertRaises(subprocess.CalledProcessError):
+            recover(self.new_main)
+        # The record keeps GitHub's own id, which later steps compare live.
+        self.assertEqual(recover(self.with_map({self.original: self.renamed})), self.original)
+        with self.assertRaises(subprocess.CalledProcessError):
+            recover(self.with_map({self.original: self.main}))
+
+    def test_producer_pin_follows_only_a_proved_entry(self):
+        def pin(main, ref):
+            def api(path):
+                self.assertIn("/compare/", path)
+                return {"status": "diverged", "behind_by": 1}
+            prove_preview_producer_matches_main(ref, authored_merge(self.original), main, api, repo_root=self.repo)
+
+        main = self.with_map({self.original: self.renamed})
+        pin(main, self.renamed)
+        for refused in (self.new_main, self.with_map({self.original: self.main})):
+            with self.assertRaisesRegex(RiskGateError, "not contained in the history of exact main"):
+                pin(refused, self.renamed)
+        self.assertIn("scripts/main_lineage.py", PREVIEW_PRODUCER_PATHS)
 
     def test_command_line_reports_both_outcomes(self):
         main = self.with_map({self.original: self.renamed})

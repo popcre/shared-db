@@ -6,6 +6,11 @@
 
 begin;
 
+-- Applied again here: when history is replayed into an empty database the role
+-- can appear only after the migration ran and skipped. This also proves a second
+-- run is harmless.
+\ir ../migrations/20261230200921_data_sync_reads_recorded_mg_parents.sql
+
 do $a$
 declare
   t text;

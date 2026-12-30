@@ -123,7 +123,7 @@ something an ad-hoc session resolves.
 **(b) 15 of 34 Paramount property rows have no name match in the extract.**
 Named in full: `VM/90`, `VM/BH`, `VM/FE`,
 `VM/AM2`, `VM/AT`,
-`VM/GE`, `VM/GE1`, `It's A Wonderful Life (B/W)`,
+`VM/GE`, `VM/GE1`, `VM/WND`,
 `VM/SM6`, `VM/SM7`, `VM/TNT`,
 `VM/NT`, `VM/BB`, `VM/TZ2`,
 `VM/TZ3`.

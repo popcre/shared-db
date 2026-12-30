@@ -55,8 +55,7 @@ The confirmed Disney Classics rule accounts for five appearance rows in this
 exact-name sample:
 
 - `DY/1D`, `DY/AC`, `DY/BMB`, `DY/JB`, and `property 54c265cf-f3fd-41e6-bba9-8d486ceaee09`
-  each have one appearance and must map to canonical `CP` ("CLASSIC
-  PROPERTIES"), not to separate canonical properties.
+  each have one appearance and must map to canonical `CP` ("DY/CP"), not to separate canonical properties.
 
 The confirmed no-code examples account for four appearance rows:
 

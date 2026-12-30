@@ -1,27 +1,29 @@
 -- Claim (see PR "Work issue" line). DATA ONLY, PRODUCTION SCHEMA dflow_prod, no structure change.
 -- popcre/designflow-data-syncing#118, popcre/designflow-item-master#440: offer two MG03 choices that
--- ColdLion already has (Storage, active) under two more MG02 parents. No new codes.
+-- ColdLion already has (Storage, active) under three more MG02 parents. No new codes.
 --   SP001 Soft storage > C1 Chest        (2770) > N1 Nonwoven   (template 2935)
 --   EH001 Soft storage > C1 Chest        (3260) > N1 Nonwoven   (template 3428)
 --   SP001 Hard storage > U2 Function Box (4614) > G2 Greyboard  (template 2908)
---   EH001 Hard storage > U2 Function Box (4615) > G2 Greyboard  (template 3399)
--- Each MG03 row has one parent, so this adds four rows; no existing row is moved or changed.
+-- Approved by Albert Hazan, December 30, 2026, 2:20 PM EST: "if those products exist and they belong in
+-- those MG03s then we need to add them". Checked per division: real products exist for these three.
+-- EH001 Function Box > Greyboard is left out: no generic greyboard function box exists.
+-- Each MG03 row has one parent, so this adds three rows; no existing row is moved or changed.
 -- Guards: pinned parents must still be active MG02 rows of that code and name under the pinned,
 -- active MG01; refuses if the child already exists under the parent (any state); copies the
 -- template row; post-check exactly one active, correct child per parent.
 -- A database that holds none of the pinned parents is skipped with a NOTICE; holding some is refused.
--- Marker: "modUser" = 'claude-mg-link-118-20261224'.
+-- Marker: "modUser" = 'claude-mg-link-118-20261230'.
 -- Rollback (atomic, only while no item uses the rows):
 --   begin;
 --   lock table dflow_prod."itemHeader", dflow_prod."merchGroup" in share row exclusive mode;
 --   do $r$ declare n int; begin
 --     if exists (select 1 from dflow_prod."itemHeader" h join dflow_prod."merchGroup" m
---       on m.mg_id = h.udf_merchgroup03_id where m."modUser" = 'claude-mg-link-118-20261224')
+--       on m.mg_id = h.udf_merchgroup03_id where m."modUser" = 'claude-mg-link-118-20261230')
 --     then raise exception 'items use the #118 link rows; refusing'; end if;
---     delete from dflow_prod."merchGroup" where "modUser" = 'claude-mg-link-118-20261224'
---       and "mgTypeCode" = '03' and parent_id in (2770, 3260, 4614, 4615);
+--     delete from dflow_prod."merchGroup" where "modUser" = 'claude-mg-link-118-20261230'
+--       and "mgTypeCode" = '03' and parent_id in (2770, 3260, 4614);
 --     get diagnostics n = row_count;
---     if n <> 4 then raise exception 'expected 4 link rows, found %', n; end if;
+--     if n <> 3 then raise exception 'expected 3 link rows, found %', n; end if;
 --   end $r$;
 --   commit;
 
@@ -34,27 +36,26 @@ declare
   tpl record;
   present int;
   n int;
-  mark constant text := 'claude-mg-link-118-20261224';
+  mark constant text := 'claude-mg-link-118-20261230';
 begin
   if to_regclass('dflow_prod."merchGroup"') is null then
     raise notice '#118 chest links: dflow_prod."merchGroup" absent; nothing to do';
     return;
   end if;
 
-  select count(*) into present from dflow_prod."merchGroup" where mg_id in (2770, 3260, 4614, 4615);
+  select count(*) into present from dflow_prod."merchGroup" where mg_id in (2770, 3260, 4614);
   if present = 0 then
     raise notice '#118 chest links: no pinned DesignFlow production parent exists here; skipped';
     return;
-  elsif present <> 4 then
-    raise exception '#118 chest links: only % of 4 pinned parents exist; refusing', present;
+  elsif present <> 3 then
+    raise exception '#118 chest links: only % of 3 pinned parents exist; refusing', present;
   end if;
 
   for spec in
     select * from (values
       ('SP001', 2742, 'N', 2770, 'C1', 'Chest',        'N1', 'Nonwoven',  2935),
       ('EH001', 3230, 'N', 3260, 'C1', 'Chest',        'N1', 'Nonwoven',  3428),
-      ('SP001', 2743, 'P', 4614, 'U2', 'Function Box', 'G2', 'Greyboard', 2908),
-      ('EH001', 3231, 'P', 4615, 'U2', 'Function Box', 'G2', 'Greyboard', 3399)
+      ('SP001', 2743, 'P', 4614, 'U2', 'Function Box', 'G2', 'Greyboard', 2908)
     ) v(div, mg01_id, mg01_code, pid, mg02_code, mg02, code, descr, tpl_id)
   loop
     perform 1

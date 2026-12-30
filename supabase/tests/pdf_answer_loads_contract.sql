@@ -30,8 +30,8 @@ begin
   insert into public.style_guide_pdf_text (style_guide_file_id, content_identity, status, extracted_text)
     select f.id, 'zztest', 'extracted', 'zztest text' from public.style_guide_files f where f.id in (s_blank, s_typed)
     on conflict (style_guide_file_id) do update set status = 'extracted', extracted_text = excluded.extracted_text;
-  insert into public.style_guide_search_documents (style_guide_file_id, root_label, style_guide_name, directory_path, relative_path, filename, file_extension, is_active, source_identity)
-    select f.id, f.root_label, 'zz', f.directory_path, f.relative_path, f.filename, f.file_extension, true, 'zztest'
+  insert into public.style_guide_search_documents (style_guide_file_id, root_label, style_guide_name, directory_path, relative_path, filename, file_extension, is_active, source_identity, search_vector)
+    select f.id, f.root_label, 'zz', f.directory_path, f.relative_path, f.filename, f.file_extension, true, 'zztest', ''::tsvector
       from public.style_guide_files f where f.id in (s_blank, s_typed)
     on conflict (style_guide_file_id) do nothing;
   insert into public.style_guide_tags (tag, normalized_tag, facet, display_name) values ('style guide', 'style guide', 'asset_type', 'Style Guide')

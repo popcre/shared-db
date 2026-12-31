@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226165407",
+  "migration_sha256": "e5fb65aa5fc493db518e9f72ea9f26c86aa46f34482ebd4844b25ac196ae7607",
+  "checks": [
+    {
+      "id": "hts_prod_runtime_connection_limit",
+      "kind": "exact_row_count",
+      "relation": "pg_catalog.pg_roles",
+      "filters": [
+        {
+          "column": "rolname",
+          "type": "text",
+          "equals": "designflow_hts_prod_runtime"
+        },
+        {
+          "column": "rolconnlimit",
+          "type": "integer",
+          "equals": 20
+        }
+      ],
+      "expected_count": 1
+    },
+    {
+      "id": "hts_prod_worker_connection_limit",
+      "kind": "exact_row_count",
+      "relation": "pg_catalog.pg_roles",
+      "filters": [
+        {
+          "column": "rolname",
+          "type": "text",
+          "equals": "designflow_hts_prod_worker"
+        },
+        {
+          "column": "rolconnlimit",
+          "type": "integer",
+          "equals": 20
+        }
+      ],
+      "expected_count": 1
+    },
+    {
+      "id": "hts_alsand_runtime_connection_limit",
+      "kind": "exact_row_count",
+      "relation": "pg_catalog.pg_roles",
+      "filters": [
+        {
+          "column": "rolname",
+          "type": "text",
+          "equals": "designflow_hts_alsand_runtime"
+        },
+        {
+          "column": "rolconnlimit",
+          "type": "integer",
+          "equals": 10
+        }
+      ],
+      "expected_count": 1
+    },
+    {
+      "id": "hts_evaluation_reader_connection_limit",
+      "kind": "exact_row_count",
+      "relation": "pg_catalog.pg_roles",
+      "filters": [
+        {
+          "column": "rolname",
+          "type": "text",
+          "equals": "designflow_hts_evaluation_reader"
+        },
+        {
+          "column": "rolconnlimit",
+          "type": "integer",
+          "equals": 20
+        }
+      ],
+      "expected_count": 1
+    }
+  ]
+}

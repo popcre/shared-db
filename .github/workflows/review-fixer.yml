@@ -1,0 +1,45 @@
+name: review-fixer
+
+# Automatic fixer for `review-finding` issues (popcre/ai-devops
+# plan_skinny-review.md, stage G, #2075). The trusted fixer code comes from
+# popcre/ai-devops main; it fixes real findings on review-fix/<issue> or closes
+# the issue as not planned with evidenced invalid disposition. PR Guards'
+# stale-fixes job retires moved-source fixes on PR and merge-queue runs.
+# The two-hourly sweep handles merged sources and backstops that job (#3384).
+
+on:
+  issues:
+    types: [labeled, closed]
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: review-finding issue number (empty = every pending one)
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      issue:
+        description: review-finding issue number (empty = every pending one)
+        required: false
+        type: string
+      runner_labels:
+        description: JSON list of runner labels (a self-hosted runner where Codex is logged in)
+        type: string
+        default: '["self-hosted", "ai-devops-linux"]'
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    if: github.event_name != 'issues' || github.event.label.name == 'review-finding'
+    uses: popcre/ai-devops/.github/workflows/review-fixer.yml@1809f006d4d0916796f62d9714f023f9f3ced90a # main
+    with:
+      issue: ${{ github.event.issue.number || inputs.issue }}
+      runner_labels: '["self-hosted", "ai-devops-ai"]'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write

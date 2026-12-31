@@ -26,6 +26,9 @@ begin
   delete from app.user_role where profile_id in (v_allowed, v_denied);
   delete from app.app_access where profile_id in (v_allowed, v_denied) and app = 'crm';
   insert into app.app_access (profile_id, app) values (v_allowed, 'crm');
+  insert into app.user_role (profile_id, role_id)
+    select v_allowed, r.id from app.role r where r.slug = 'sales';
+  if not found then raise exception 'fixture requires the sales role'; end if;
   perform set_config('request.jwt.claim.sub', v_allowed_auth::text, true);
   perform set_config('request.jwt.claims', json_build_object('sub', v_allowed_auth)::text, true);
 

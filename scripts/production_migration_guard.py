@@ -739,6 +739,7 @@ RETIRED_VERSION_REASONS = {
     "20261225152505": "PR #7273 (#7272 Core Product Type -> HTS link, production half): parked; the automatic trigger included sandbox half 20261225152504 in its preview allowlist (run 46359692892, foreign-target block). Never applied to preview or production. Superseded by 20261225152708 with the same executable SQL. Never apply this version.",
     "20261225152606": "PR #7280 (#7272 backend grants): parked; preview refused it because 20261225152505 was never applied (run 46363360392). Never applied anywhere. Superseded by 20261225152708, which carries the same grants. Never apply this version.",
     "20261227190228": "PR #8610 (#8597 sandbox core.vendor.sessions_valid_from): sandbox dry-run 52155193119 refused statement 3 as mixed-schema because the dflow_prod guard message literally contained 'core.vendor'. Never applied anywhere. Superseded by 20261227192340 with identical DDL. Never apply this version.",
+    "20261231203923": "PR #8798 (#8794 Q209 test records): its own guard refused on production before the first write (run 53032210516), because one plm.licensing_attachment row still pointed at a row that would go; the transaction rolled back. Preview only skipped it. Never applied to production. Superseded by 20261231213013, which adds that row and its app.file_object row. Never apply this version.",
 }
 RETIRED_VERSIONS = frozenset(RETIRED_VERSION_REASONS)
 HELD_VERSIONS = frozenset({"20260802170000", "20260802171000"})

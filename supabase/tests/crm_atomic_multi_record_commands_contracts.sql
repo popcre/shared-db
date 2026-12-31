@@ -131,7 +131,7 @@ begin
   -- renaming a division and deleting a department are for administrators (#8579)
   delete from app.app_access where profile_id = v_profile and app = 'crm';
   insert into app.app_access (profile_id, app) values (v_profile, 'crm');
-  foreach v_ref in array array['licensing', 'sales'] loop
+  foreach v_ref in array array['licensing', 'sales_assistant', 'sales'] loop
     delete from app.user_role where profile_id = v_profile;
     insert into app.user_role (profile_id, role_id) select v_profile, id from app.role where slug::text = v_ref;
     foreach v_call in array array[

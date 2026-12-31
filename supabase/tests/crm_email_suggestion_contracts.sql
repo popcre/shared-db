@@ -31,7 +31,8 @@ begin
 
   insert into core.customer (name) values (v_tag || ' A') returning id into v_customer;
   insert into core.customer (name) values (v_tag || ' B') returning id into v_other;
-  insert into crm.opportunity (name, company_id) values (v_tag, v_other) returning id into v_opportunity;
+  insert into crm.opportunity (name, company_id, external_source, external_id)
+    values (v_tag, v_other, 'zztest-8778', v_tag) returning id into v_opportunity;
 
   insert into crm.email_message (external_source, external_id, subject, routing_status)
     values ('zztest-8778', v_tag || 1, v_tag, 'UNROUTED') returning id into v_plain;
@@ -89,6 +90,16 @@ begin
   exception when check_violation then v_ok := true;
   end;
   if not v_ok then raise exception 'an unknown suggestion_state was accepted'; end if;
+
+  -- Archived programs and customers are not offered.
+  update crm.opportunity set status = 'archived' where id = v_opportunity;
+  insert into crm.customer_ext (customer_id, archived_at) values (v_customer, now())
+    on conflict (customer_id) do update set archived_at = excluded.archived_at;
+  if exists (select 1 from api.crm_email_suggestion_list where subject = v_tag) then
+    raise exception 'an archived customer or program is offered';
+  end if;
+  update crm.opportunity set status = null where id = v_opportunity;
+  delete from crm.customer_ext where customer_id = v_customer;
 
   -- Read rights follow crm.email_message.
   perform set_config('role', 'authenticated', true);

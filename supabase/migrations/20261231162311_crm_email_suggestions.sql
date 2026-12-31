@@ -7,7 +7,8 @@
 --
 -- Included in the list: a PENDING proposal on an email nobody filed by hand.
 -- Excluded: REJECTED proposals, emails filed by hand (MANUAL), skipped emails, emails already in a
--- program, and a customer proposal on an email that already has a customer.
+-- program, a customer proposal on an email that already has a customer, and archived customers and
+-- programs, as in the other CRM lists.
 --
 -- core.merge_customer is copied from 20261226163500 with one added line, so a proposal follows a
 -- merged customer. Existing grants are kept.
@@ -66,9 +67,11 @@ select e.id,
        o.name as suggested_opportunity_name
   from crm.email_message e
   left join crm.opportunity o on o.id = e.suggested_opportunity_id
+        and coalesce(o.status, '') <> 'archived'
   left join core.customer oc on oc.id = o.company_id
   left join crm.department d on d.id = o.department_id
   left join core.customer sc on sc.id = e.suggested_company_id
+        and not exists (select 1 from crm.customer_ext x where x.customer_id = sc.id and x.archived_at is not null)
  where e.suggestion_state = 'PENDING'
    and e.opportunity_id is null
    and e.routing_method is distinct from 'MANUAL'

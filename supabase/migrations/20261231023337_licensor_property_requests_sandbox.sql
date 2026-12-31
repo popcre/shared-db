@@ -5,6 +5,7 @@
 -- The live half is 20261231013926. The sandbox route refuses it: its functions name dflow_prod beside
 -- other schemas (dry run 52882377840). This is the same SQL with these differences only:
 --   * merchandise groups come from dflow."merchGroup", so the arrival writer works here too;
+--   * a turn-on request completes only on the requested code (live: 20261231024354);
 --   * no NBCU list (its choice table is not in this database);
 --   * no role grants (services connect as the owner), no takeover of live requests, no schedule.
 --
@@ -403,8 +404,8 @@ revoke all on function api.off_licensor_properties(text) from public, anon, auth
 
 -- Looks at every approved Property request with a division that is not live, and returns one row for each
 -- with action waiting, live or attention. p_apply = false reports the same decisions and writes nothing.
--- The link needs the licensor's MG05 row, the division and the licensor's exact name (plm.property_name_key),
--- or the off code the requester named. A suggested code never links anything.
+-- The link needs the licensor's MG05 row, the division and the licensor's exact name (plm.property_name_key);
+-- a turn-on request also needs the off code the requester named. A suggested code never links anything.
 create function plm.fulfil_property_requests(p_apply boolean default false)
 returns table (request_id integer, division_code text, action text, mg_code text, note text)
 language plpgsql security definer
@@ -472,10 +473,18 @@ begin
         into v_n, v_code, v_codes, v_name
         from plm.licensed_property_codes() k
        where k.is_on and k.division_code = r.division_code and k.licensor_code = r.lic
-         and (plm.property_name_key(k.mg_name) = v_key or k.mg_code = r.off_code);
+         and case when r.off_code is null then plm.property_name_key(k.mg_name) = v_key else k.mg_code = r.off_code end;
 
       if v_n = 0 then
         v_code := null;
+        -- A turn-on request is for one code. Another code with that name is shown, never linked.
+        select min(k.mg_code) into v_code from plm.licensed_property_codes() k
+         where r.off_code is not null and k.is_on and k.division_code = r.division_code and k.licensor_code = r.lic
+           and plm.property_name_key(k.mg_name) = v_key;
+        if v_code is not null then
+          v_action := 'attention'; v_note := format('ColdLion code %s has this name and is on, but the request is for code %s.', v_code, r.off_code);
+          exit one;
+        end if;
         -- Nothing under the licensor yet. Explain what did arrive since the request, but never link it.
         select count(*), min(k.mg_code), string_agg(k.mg_code, ', ' order by k.mg_code)
           into v_n, v_code, v_codes

@@ -27,7 +27,9 @@ begin
         -- #4707 owner-ruled relink functions only.
         'plm.designflow_relink_items(uuid, jsonb)'::regprocedure,
         'plm.designflow_relink_items_rollback(uuid)'::regprocedure,
-        'plm.designflow_product_type_division(text)'::regprocedure)
+        'plm.designflow_product_type_division(text)'::regprocedure,
+        -- popcre/designflow-backend#1601: links a requested Property on arrival.
+        'plm.fulfil_property_requests(boolean)'::regprocedure)
   ) then
     raise exception 'The item copy grants an unrelated shared function';
   end if;

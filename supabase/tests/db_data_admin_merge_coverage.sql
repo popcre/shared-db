@@ -36,6 +36,7 @@ begin
       ('core.customer', 'crm.customer_ext(customer_id)'),
       ('core.customer', 'crm.department(company_id)'),
       ('core.customer', 'crm.email_message(company_id)'),
+      ('core.customer', 'crm.email_message(suggested_company_id)'),
       ('core.customer', 'crm.ingested_domain(customer_id)'),
       ('core.customer', 'crm.licensor_approval_thread(company_id)'),
       ('core.customer', 'crm.meeting_note(company_id)'),

@@ -8,7 +8,7 @@ begin;
 create temp table crm_write_tables (table_name text primary key, writable boolean not null, writer_roles text[] not null);
 insert into crm_write_tables values
   ('ai_model_config', true, array['administrator']),
-  ('department', true, array['administrator','sales','licensing']),
+  ('department', true, array['administrator','sales','sales_assistant','licensing']),
   ('email_message', true, array['administrator','sales','licensing']),
   ('ignore_rule', true, array['administrator']),
   ('licensor_approval_thread', true, array['administrator','sales','licensing']),
@@ -138,7 +138,9 @@ insert into crm_write_people (persona, role_slug, crm_access) values
   ('case C', 'sales', 'live'),
   ('case D', 'licensing', 'live'),
   ('case E', 'viewer', 'live'),
-  ('case F', 'administrator', 'none');
+  ('case F', 'administrator', 'none'),
+  ('case G', 'sales_assistant', 'live'),
+  ('case H', 'sales_assistant', 'revoked');
 
 -- Account rows are written without the sign-up hook, as in the CRM access contract.
 set local session_replication_role = replica;
@@ -212,9 +214,9 @@ begin
     end loop;
   end loop;
 
-  -- 6 people x (14 reads + 11 writable tables x 3 writes) = 282 probes.
+  -- 8 people x (14 reads + 11 writable tables x 3 writes) = 376 probes.
   select count(*) into v_n from crm_write_results;
-  if v_n <> 282 then raise exception 'crm_write contracts: expected 282 probes, ran %', v_n; end if;
+  if v_n <> 376 then raise exception 'crm_write contracts: expected 376 probes, ran %', v_n; end if;
   if v_bad <> '' then raise exception 'crm_write contracts: access differs from the CRM access check:%', v_bad; end if;
 
   -- Every probe was undone: each fixture row is still there for the owner.

@@ -387,6 +387,72 @@ begin
     end if;
   end;
 
+  -- Issue #8776 (owner ruling 2026-12-28, Q167): who may create, archive or change the
+  -- stage of a program. Every other direct change to a program still refuses sales_assistant.
+  perform set_config('role', 'postgres', true);
+  declare
+    v_case record;
+    v_call text;
+    v_state text;
+    v_rows int;
+    v_customer uuid;
+    v_program uuid;
+  begin
+    insert into core.customer (name, company_type, status, customer_status)
+      values ('Issue 8776 Co', 'customer', 'active', 'ACTIVE_CUSTOMER') returning id into v_customer;
+    insert into crm.opportunity (external_source, external_id, company_id, name, stage)
+      values ('test-8776', '1', v_customer, 'Issue 8776 Program', 'before') returning id into v_program;
+    perform set_config('request.jwt.claim.sub', v_view_auth::text, true);
+
+    for v_case in
+      select * from (values
+        ('administrator', true, true), ('sales', true, true),
+        ('sales_assistant', true, true), ('licensing', true, true),
+        ('viewer', true, false), ('sales_assistant', false, false)
+      ) as c(slug, crm_access, allowed)
+    loop
+      perform set_config('role', 'postgres', true);
+      delete from app.user_role where profile_id = v_view_profile;
+      insert into app.user_role (profile_id, role_id)
+        select v_view_profile, id from app.role where slug::text = v_case.slug;
+      if not found then raise exception 'fixture requires the % role', v_case.slug; end if;
+      update app.app_access set revoked_at = case when v_case.crm_access then null else now() end
+        where profile_id = v_view_profile and app = 'crm';
+
+      foreach v_call in array array[
+        format('select api.crm_create_opportunity(p_name => %L, p_company_id => %L)', 'Issue 8776 New', v_customer),
+        format('select api.crm_set_opportunity_stage(%L, %L)', v_program, 'after'),
+        format('select api.crm_archive_opportunity(%L)', v_program)]
+      loop
+        v_state := 'ok';
+        perform set_config('role', 'authenticated', true);
+        begin execute v_call; exception when others then v_state := sqlstate; end;
+        perform set_config('role', 'postgres', true);
+        if v_state is distinct from (case when v_case.allowed then 'ok' else '42501' end) then
+          raise exception '8776: % (CRM access %): % gave %', v_case.slug, v_case.crm_access, v_call, v_state;
+        end if;
+      end loop;
+
+      if v_case.allowed is distinct from exists (select 1 from crm.opportunity o
+           where o.id = v_program and o.stage = 'after' and o.status = 'archived')
+         or v_case.allowed is distinct from exists (select 1 from crm.opportunity o
+           where o.company_id = v_customer and o.name = 'Issue 8776 New') then
+        raise exception '8776: % (CRM access %) stored the wrong result', v_case.slug, v_case.crm_access;
+      end if;
+
+      if v_case.slug = 'sales_assistant' then
+        perform set_config('role', 'authenticated', true);
+        update crm.opportunity set name = 'Issue 8776 Renamed', division = 'Issue 8776' where id = v_program;
+        get diagnostics v_rows = row_count;
+        perform set_config('role', 'postgres', true);
+        if v_rows <> 0 then raise exception '8776: sales_assistant edited a program directly'; end if;
+      end if;
+
+      delete from crm.opportunity where company_id = v_customer and id <> v_program;
+      update crm.opportunity set stage = 'before', status = 'active' where id = v_program;
+    end loop;
+  end;
+
   perform set_config('role', 'postgres', true);
 end;
 $$;

@@ -226,6 +226,31 @@ begin
   end if;
   reset role;
 
+  -- #8699: a newer file marked deleted gives an empty link, read or stored; the label stays
+  update public.assets set is_deleted = true where id = a[6];
+  set local role authenticated;
+  select * into r from public.get_superseded_labels(array[a[5]]);
+  if r.superseded is not true or r.reason is distinct from 'name' or r.newer_asset_id is not null then
+    raise exception '#8699: reading a label whose newer file is deleted: %', r;
+  end if;
+  reset role;
+  set local role service_role;
+  perform public.apply_superseded_changes(jsonb_build_array(
+    jsonb_build_object('asset_id', a[8], 'reason', 'name', 'newer_asset_id', a[6])), null);
+  reset role;
+  if not exists (select 1 from dam.asset_superseded s where s.asset_id = a[8]
+                    and s.computed_reason = 'name' and s.newer_asset_id is null) then
+    raise exception '#8699: a link to a deleted newer file was stored, or the label was lost';
+  end if;
+  -- The link comes back when the newer file does
+  update public.assets set is_deleted = false where id = a[6];
+  set local role authenticated;
+  select * into r from public.get_superseded_labels(array[a[5]]);
+  if r.superseded is not true or r.newer_asset_id is distinct from a[6] then
+    raise exception '#8699: the link to a restored newer file is missing: %', r;
+  end if;
+  reset role;
+
   -- A deleted newer file only empties the link; a deleted file takes its row along
   delete from public.assets where id = a[6];
   if not exists (select 1 from dam.asset_superseded s where s.asset_id = a[5]

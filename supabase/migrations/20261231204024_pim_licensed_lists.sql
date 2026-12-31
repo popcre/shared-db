@@ -212,7 +212,7 @@ from (values
 join pim.workflow_list l on l.name = s.list_name;
 
 -- ---------------------------------------------------------------------------
--- Writer check: the same roles as the pim.product pm_write policy
+-- Writer check: PopPIM access plus the roles of the pim.product pm_write policy
 -- ---------------------------------------------------------------------------
 create function pim.workflow_require_writer()
 returns uuid
@@ -226,7 +226,8 @@ declare
 begin
   if v_profile is null or not (
     app.has_role('administrator'::app.app_role)
-    or app.has_any_role(array['licensing', 'designer', 'sales']::app.app_role[])
+    or (app.has_app_access('pm'::app.app_name)
+      and app.has_any_role(array['licensing', 'designer', 'sales']::app.app_role[]))
   ) then
     raise exception using errcode = '42501', message = 'PM_WRITE_NOT_ALLOWED';
   end if;
@@ -309,7 +310,7 @@ begin
     coalesce(slowest.sku_count, 0),
     cust.name, lic.name, prop.name,
     w.plm_item_id, i.item_number,
-    coalesce(c.last_moved_by = v_me and c.previous_step_id is not null, false),
+    coalesce(c.last_moved_by = v_me and c.previous_step_id is not null and slowest.sku_count is null, false),
     c.updated_at
   from pim.workflow_card c
   join pim.workflow_item w on w.product_id = c.product_id and w.sku_state = 'active'
@@ -469,10 +470,9 @@ begin
   update pim.workflow_card c
   set step_id = v_to.id, previous_step_id = v_from.id, last_moved_by = v_me,
       before_join_step_id = case
-        when v_to.track <> 'joined' then null
-        when v_from.track = 'joined' then c.before_join_step_id
-        when v_correction then null  -- undone after a jump back: fall back to the approved step
-        else v_from.id end,
+        -- Kept after a jump back, so undoing the jump still knows the original approval.
+        when v_to.track = 'joined' and v_from.track <> 'joined' and not v_correction then v_from.id
+        else c.before_join_step_id end,
       updated_at = clock_timestamp()
   where c.product_id = p_product_id and c.list_id = p_list_id
   returning * into v_card;

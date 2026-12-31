@@ -170,6 +170,12 @@ begin
   select stage into v_text from pim.product where id = v_sku;
   if v_text <> 'Production Approved' then raise exception 'product stage is %', v_text; end if;
 
+  -- Leaving the joined steps from sampling returns the concept to its original approval.
+  perform api.pm_set_list_stage(v_sku, v_ss, 'sampling:1100');
+  select s.name into v_text from pim.workflow_card c join pim.workflow_step s on s.id = c.step_id
+  where c.product_id = v_sku and c.list_id = v_lm;
+  if v_text <> 'Concept Approved w Comments' then raise exception 'concept went to %', v_text; end if;
+
   -- Dropped: leaves the boards, cannot move, and the item can join another project.
   perform api.pm_set_sku_state(v_sku, 'dropped', 'contract test');
   perform pg_temp.expect_refusal(format('select api.pm_set_list_stage(%L, %L, %L)', v_sku, v_lm, 'concept:1100'),
@@ -180,6 +186,15 @@ begin
   perform pg_temp.expect_refusal(format('select api.pm_set_sku_state(%L, %L)', v_sku, 'active'),
     'PM_SKU_ON_ANOTHER_PROJECT');
   perform pg_temp.expect_refusal(format('select api.pm_set_sku_state(%L, %L)', v_project, 'dropped'), 'PM_NOT_A_SKU');
+
+  -- A writing role without PopPIM access is not enough.
+  perform set_config('role', v_runner, true);
+  delete from app.app_access where profile_id = v_a;
+  perform set_config('role', 'authenticated', true);
+  perform pg_temp.expect_refusal(format('select api.pm_set_list_stage(%L, %L, %L)', v_project, v_flow, 'project:500'),
+    'PM_WRITE_NOT_ALLOWED');
+  perform set_config('role', v_runner, true);
+  insert into app.app_access (profile_id, app) values (v_a, 'pm');
 
   -- Someone who can only look sees the board but cannot change it.
   perform set_config('role', v_runner, true);

@@ -84,7 +84,8 @@ test('data-only recovery accepts a hash-bound exact row count and only the verif
 })
 
 import {CURRENT_LIVE_KIND,assertCurrentLiveProducer,validateCurrentLiveBinding} from './production-catalog-recovery.mjs'
-function liveFixture(){
+function liveFixture(applySha=apply){
+ const apply=applySha;
  const original={id:10,run_attempt:1,head_branch:'main',head_sha:apply,path:'.github/workflows/shared-supabase-migrations.yml',event:'workflow_dispatch',status:'completed',conclusion:'success'};
  const names=['SQL migration guards','Production apply review (immutable evidence + hard guards)','Production apply (automatic evidence gates)'];
  const jobs={total_count:3,jobs:names.map((name,i)=>({id:20+i,run_id:10,run_attempt:1,name,status:'completed',conclusion:'success'}))};
@@ -122,8 +123,8 @@ for(const [name,change] of Object.entries({
 import {createHash} from 'node:crypto'
 import {gzipSync,gunzipSync} from 'node:zlib'
 import {verifyCurrentLiveEvidence} from './production-catalog-recovery.mjs'
-function nativeLiveFixture(){
- const x=liveFixture(),bytes='-- exact source\n',digest=x=>createHash('sha256').update(x).digest('hex'),approval=JSON.stringify({result:{approved:true},verdicts:[{ref:'synthetic'}]});
+function nativeLiveFixture(applySha=apply){
+ const apply=applySha,x=liveFixture(apply),bytes='-- exact source\n',digest=x=>createHash('sha256').update(x).digest('hex'),approval=JSON.stringify({result:{approved:true},verdicts:[{ref:'synthetic'}]});
  x.source.migrations[0].sha256=digest(bytes);x.catalog.behavior_checks[0].migration_sha256=digest(bytes);
  const cat=JSON.stringify(x.catalog);x.binding.catalog_sha256=digest(cat);x.binding.approval_sha256=digest(approval);
  const e={work_issue:3869,merge_pr:4735,merge_sha:main,production_evidence:'https://github.com/popcre/shared-db/actions/runs/10',production_commit_sha:apply,production_artifact_id:30,production_artifact_digest:x.producer.upload.digest,production_proof_kind:CURRENT_LIVE_KIND,production_reverification_evidence:'https://github.com/popcre/shared-db/actions/runs/40',production_reverification_commit_sha:main,production_reverification_artifact_id:50,production_reverification_artifact_digest:'sha256:'+'d'.repeat(64)};
@@ -147,6 +148,23 @@ function nativeLiveFixture(){
  return {x,e,run,artifact,files,io,read,prove:()=>approval};
 }
 test('native current-live route verifies trusted certificate without a database call',()=>{const f=nativeLiveFixture();assert.equal(verifyCurrentLiveEvidence(f.e,f.io,f.read,'popcre/shared-db',f.prove,()=>f.files,()=>f.files),true)})
+import {renamedMainCommits} from './renamed-main-commits.mjs'
+test('native current-live requires both ancestry links across renumbered main',()=>{
+ const [oldId,newId]=Object.entries(renamedMainCommits())[0];
+ const f=nativeLiveFixture(oldId);
+ const links=new Set([`${main}...${newId}`,`${newId}...${main}`]);
+ const read=args=>{
+  if(!args[1].includes('/compare/'))return f.read(args);
+  return links.has(args[1].split('/compare/')[1])?{status:'ahead',behind_by:0}:{status:'diverged',behind_by:1};
+ };
+ const verify=()=>verifyCurrentLiveEvidence(f.e,f.io,read,'popcre/shared-db',f.prove,()=>f.files,()=>f.files);
+ assert.equal(verify(),true);
+ for(const link of [...links]){
+  links.delete(link);
+  assert.equal(verify(),false);
+  links.add(link);
+ }
+})
 test('native current-live expects the exact production subset of a mixed-target source',()=>{
  const f=nativeLiveFixture(),originalFiles=f.io.getPrFiles;
  let companion='supabase/migrations/20261225171840_sandbox_catchup_factory_management.sql';

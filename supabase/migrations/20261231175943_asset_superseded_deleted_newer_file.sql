@@ -16,6 +16,16 @@
 -- =====================================================================================
 set lock_timeout = '5s';
 
+-- Refuse to run before 20261230184649. Otherwise the test rebuild, which starts from an empty
+-- database, would create these functions first and that migration could then not be replayed.
+do $guard$
+begin
+  if to_regclass('dam.asset_superseded') is null then
+    raise exception '#8699: table dam.asset_superseded (20261230184649) is missing';
+  end if;
+end;
+$guard$;
+
 create or replace function public.get_superseded_labels(p_asset_ids uuid[])
 returns table (asset_id uuid, superseded boolean, reason text, newer_asset_id uuid, corrected boolean)
 language plpgsql

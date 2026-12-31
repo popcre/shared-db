@@ -69,12 +69,13 @@ begin
   end if;
 
   -- Two staff members with a writing role.
-  insert into auth.users (id) values (v_a_auth), (v_b_auth);
-  insert into app.profile (auth_user_id, status) values (v_a_auth, 'active')
-    on conflict do nothing;
-  insert into app.profile (auth_user_id, status) values (v_b_auth, 'active')
-    on conflict do nothing;
-  update app.profile set status = 'active' where auth_user_id in (v_a_auth, v_b_auth);
+  -- Replica mode skips the sign-up triggers, which need an invitation.
+  set local session_replication_role = replica;
+  insert into auth.users (id, email) values
+    (v_a_auth, 'pim-lists-a@fixture.invalid'), (v_b_auth, 'pim-lists-b@fixture.invalid');
+  set local session_replication_role = origin;
+  insert into app.profile (auth_user_id, email, status) values
+    (v_a_auth, 'pim-lists-a@fixture.invalid', 'active'), (v_b_auth, 'pim-lists-b@fixture.invalid', 'active');
   select id into v_a from app.profile where auth_user_id = v_a_auth;
   select id into v_b from app.profile where auth_user_id = v_b_auth;
   delete from app.user_role where profile_id in (v_a, v_b);

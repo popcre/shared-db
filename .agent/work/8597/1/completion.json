@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "work_issue": 8597,
+  "pr": 8603,
+  "outcome": "ready-for-merge",
+  "migration_versions": [
+    "20261227175355"
+  ],
+  "contract_ref": "refs/db-contracts/8597/1",
+  "contract_sha256": "aada65828cb561e26cf9be28c0ea0a77b553204f928749fab87fda01a99130a3",
+  "base_sha": "38512fb9e31328c09579ce0a582b8f7d32e23e39",
+  "head_sha": "8f18f1031636379ed62de58bad7caa6e4830ece8",
+  "files_changed": [
+    "supabase/migrations/20261227175355_dflow_prod_sessions_valid_from.sql",
+    "supabase/tests/dflow_prod_factory_status_reads_contracts.sql",
+    "supabase/tests/dflow_prod_contract.sql",
+    "supabase/tests/dflow_prod_sessions_valid_from_contracts.sql"
+  ],
+  "db_reads": [],
+  "db_writes": [
+    "table dflow_prod.users",
+    "table dflow_prod.vendor"
+  ],
+  "checks": [
+    {
+      "command": "bash scripts/check-sql.sh",
+      "exit_code": 0,
+      "evidence": "Static SQL, version ordering (ahead of origin/main 20261227172635), verify-cost, and PL/pgSQL lint checks passed locally at 8f18f1031636379ed62de58bad7caa6e4830ece8."
+    }
+  ],
+  "assumptions_resolved": [
+    "A read-only check of production (qsllyeztdwjgirsysgai) confirmed neither dflow_prod.users nor dflow_prod.vendor has sessions_valid_from yet, backend holds table-level SELECT/INSERT/UPDATE on both, item-master and tracking hold table-level SELECT on users and column-level SELECT on vendor, and ai_readonly_reader holds column-level SELECT on non-secret columns. Sandbox half 20261227172635 (PR #8599) was applied cleanly via dry-run 52143980583 and apply 52144290953."
+  ],
+  "stop_conditions_hit": []
+}

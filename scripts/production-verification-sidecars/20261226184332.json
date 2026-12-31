@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261226184332",
+  "migration_sha256": "0dfcd46c9b78aa871477912598ad9337e172bef4fb8885651f4c25718007bc4b",
+  "checks": [
+    {
+      "id": "oracle_master_data_sku_read",
+      "kind": "exact_row_count",
+      "relation": "information_schema.role_column_grants",
+      "filters": [
+        {
+          "column": "grantee",
+          "type": "text",
+          "equals": "oracle_directory_reader"
+        },
+        {
+          "column": "table_schema",
+          "type": "text",
+          "equals": "public"
+        },
+        {
+          "column": "table_name",
+          "type": "text",
+          "equals": "style_tracker_rows"
+        },
+        {
+          "column": "column_name",
+          "type": "text",
+          "equals": "sku"
+        },
+        {
+          "column": "privilege_type",
+          "type": "text",
+          "equals": "SELECT"
+        }
+      ],
+      "expected_count": 1
+    },
+    {
+      "id": "oracle_master_data_cells_read",
+      "kind": "exact_row_count",
+      "relation": "information_schema.role_column_grants",
+      "filters": [
+        {
+          "column": "grantee",
+          "type": "text",
+          "equals": "oracle_directory_reader"
+        },
+        {
+          "column": "table_schema",
+          "type": "text",
+          "equals": "public"
+        },
+        {
+          "column": "table_name",
+          "type": "text",
+          "equals": "style_tracker_rows"
+        },
+        {
+          "column": "column_name",
+          "type": "text",
+          "equals": "row_data"
+        },
+        {
+          "column": "privilege_type",
+          "type": "text",
+          "equals": "SELECT"
+        }
+      ],
+      "expected_count": 1
+    },
+    {
+      "id": "oracle_master_data_no_other_column",
+      "kind": "exact_row_count",
+      "relation": "information_schema.role_column_grants",
+      "filters": [
+        {
+          "column": "grantee",
+          "type": "text",
+          "equals": "oracle_directory_reader"
+        },
+        {
+          "column": "table_schema",
+          "type": "text",
+          "equals": "public"
+        },
+        {
+          "column": "table_name",
+          "type": "text",
+          "equals": "style_tracker_rows"
+        }
+      ],
+      "expected_count": 2
+    },
+    {
+      "id": "oracle_master_data_no_table_grant",
+      "kind": "exact_row_count",
+      "relation": "information_schema.role_table_grants",
+      "filters": [
+        {
+          "column": "grantee",
+          "type": "text",
+          "equals": "oracle_directory_reader"
+        },
+        {
+          "column": "table_schema",
+          "type": "text",
+          "equals": "public"
+        },
+        {
+          "column": "table_name",
+          "type": "text",
+          "equals": "style_tracker_rows"
+        }
+      ],
+      "expected_count": 0
+    },
+    {
+      "id": "oracle_master_data_read_policy",
+      "kind": "exact_row_count",
+      "relation": "pg_catalog.pg_policies",
+      "filters": [
+        {
+          "column": "schemaname",
+          "type": "text",
+          "equals": "public"
+        },
+        {
+          "column": "tablename",
+          "type": "text",
+          "equals": "style_tracker_rows"
+        },
+        {
+          "column": "policyname",
+          "type": "text",
+          "equals": "oracle_directory_reader_read"
+        },
+        {
+          "column": "cmd",
+          "type": "text",
+          "equals": "SELECT"
+        },
+        {
+          "column": "qual",
+          "type": "text",
+          "equals": "true"
+        }
+      ],
+      "expected_count": 1
+    }
+  ]
+}

@@ -1,0 +1,157 @@
+name: Documentation health
+
+# Advisory documentation upkeep (popcre/designflow-backend issue 391).
+# Copied from popcre/designflow-backend; adapted to shared-db's single main branch.
+# Never add this workflow to required checks (owner ruling 2026-10-30).
+# Tool and rules: popcre/ai-devops docs/doc-health.md
+
+on:
+  pull_request:
+    paths:
+      - '**/*.md'
+      - '**/*.csv'
+      - '**/*.txt'
+      - '.doc-health.json'
+      - '.doc-reachability.json'
+  # shared-db works on main only: a documentation push to main refreshes the
+  # rolling issue at once, and the Monday cron catches drift nobody pushed.
+  push:
+    branches: [main]
+    paths:
+      - '**/*.md'
+      - '.doc-health.json'
+      - '.doc-reachability.json'
+      - '.github/workflows/doc-health.yml'
+  schedule:
+    - cron: '0 11 * * 1' # Mondays 6:00 AM EST
+  workflow_dispatch:
+
+concurrency:
+  group: doc-health-${{ github.event.pull_request.number || github.ref }}-${{ vars.LANE_EPOCH || '0' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOC_HEALTH_TOOLKIT_REF: 6efb0c7c60aa8e31d475621c3e2a14399e6bf660
+
+jobs:
+  route:
+    uses: popcre/ai-devops/.github/workflows/edge-dev4-route.yml@59fea7d5fcf556652c9511bc87360a0815c390c6 # main
+    with:
+      heartbeat: ${{ vars.EDGE_DEV4_RUNNER_HEARTBEAT }}
+      fallback: ubuntu-latest
+
+  pull-request:
+    name: Advisory check
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs_on || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the documentation health tool
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: popcre/ai-devops
+          ref: ${{ env.DOC_HEALTH_TOOLKIT_REF }}
+          path: .doc-health-toolkit
+          persist-credentials: false
+
+      - name: Run ai-doc-health and comment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set +e -uo pipefail
+          marker='<!-- doc-health-comment -->'
+          if [ ! -f .doc-health.json ]; then
+            echo "No .doc-health.json in this branch; nothing to check."
+            exit 0
+          fi
+          python3 .doc-health-toolkit/bin/ai-doc-health --repo . > "$RUNNER_TEMP/faults.txt" 2> "$RUNNER_TEMP/err.txt"
+          status=$?
+          cat "$RUNNER_TEMP/faults.txt" "$RUNNER_TEMP/err.txt"
+          # Old handoffs are the weekly keeper's business, not this pull request's.
+          grep -v '^handoff-old ' "$RUNNER_TEMP/faults.txt" > "$RUNNER_TEMP/shown.txt" || true
+          # Reads go through the shared transport (scripts/check-github-transport-conformance.mjs).
+          existing="$(node scripts/gh-read.mjs api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)"
+          if [ "$status" -eq 2 ]; then
+            body="$(printf '%s\n**Documentation health (advisory):** the check could not run.\n\n```\n%s\n```' "$marker" "$(cat "$RUNNER_TEMP/err.txt")")"
+          elif [ -s "$RUNNER_TEMP/shown.txt" ]; then
+            body="$(printf '%s\n**Documentation health (advisory — does not block merging).** Fix what this pull request caused; a new document needs its header, then run `ai-doc-health --fix-index`.\n\n```\n%s\n```' "$marker" "$(head -n 100 "$RUNNER_TEMP/shown.txt")")"
+          else
+            body=""
+          fi
+          if [ -n "$body" ]; then
+            if [ -n "$existing" ]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$body" > /dev/null
+            else
+              gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" > /dev/null
+            fi
+          elif [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$marker
+          **Documentation health (advisory):** clean." > /dev/null
+          fi
+          exit 0
+
+  keeper:
+    name: Weekly keeper
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs_on || '"ubuntu-latest"') }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - name: Check out the branch under watch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the documentation health tool
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: popcre/ai-devops
+          ref: ${{ env.DOC_HEALTH_TOOLKIT_REF }}
+          path: .doc-health-toolkit
+          persist-credentials: false
+
+
+      - name: Scan documentation health
+        id: scan
+        shell: bash
+        run: bash .doc-health-toolkit/tools/ci/doc-health-keeper.sh scan
+
+      - name: Mint the index repair token
+        id: index-token
+        if: steps.scan.outputs.index_stale == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ secrets.POP_AI_WATCHERS_APP_ID }}
+          private-key: ${{ secrets.POP_AI_WATCHERS_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Repair the index and keep one rolling issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOC_HEALTH_APP_TOKEN: ${{ steps.index-token.outputs.token }}
+        run: bash .doc-health-toolkit/tools/ci/doc-health-keeper.sh report

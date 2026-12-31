@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261227015032",
+  "migration_sha256": "1855cb12a0c0f340e72c4e4cc679e323733fad0e556a1c8947ef9882dfbed5fe",
+  "checks": [
+    {
+      "id": "crm_data_admin_8579",
+      "kind": "catalog_contract",
+      "contract": "crm_data_admin_8579_v1",
+      "expected_count": 1
+    }
+  ]
+}

@@ -896,6 +896,7 @@ class BatchResolutionTests(unittest.TestCase):
                 "20261225010004",
                 "20261225010104",
                 "20261225010304",
+                "20261231203923",
             },
         )
         self.assertEqual(HELD_VERSIONS, {"20260802170000", "20260802171000"})

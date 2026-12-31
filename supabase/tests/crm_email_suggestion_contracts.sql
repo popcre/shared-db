@@ -31,7 +31,8 @@ begin
 
   insert into core.customer (name) values (v_tag || ' A') returning id into v_customer;
   insert into core.customer (name) values (v_tag || ' B') returning id into v_other;
-  insert into crm.opportunity (name, company_id) values (v_tag, v_other) returning id into v_opportunity;
+  insert into crm.opportunity (name, company_id, external_source, external_id)
+    values (v_tag, v_other, 'zztest-8778', v_tag) returning id into v_opportunity;
 
   insert into crm.email_message (external_source, external_id, subject, routing_status)
     values ('zztest-8778', v_tag || 1, v_tag, 'UNROUTED') returning id into v_plain;

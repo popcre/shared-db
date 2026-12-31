@@ -8,6 +8,14 @@
 begin;
 set local lock_timeout = '5s';
 
+-- This only corrects an existing function; it must never be the one that creates it.
+do $base$
+begin
+  if to_regprocedure('plm.fulfil_property_requests(boolean)') is null then
+    raise exception 'popcre/designflow-backend#1601: apply 20261231013926 first';
+  end if;
+end $base$;
+
 create or replace function plm.fulfil_property_requests(p_apply boolean default false)
 returns table (request_id integer, division_code text, action text, mg_code text, note text)
 language plpgsql security definer

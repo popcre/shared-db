@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261231023337",
+  "migration_sha256": "ea09e26c7c5bad06370c85ce45d28d3aa5be60eb714791f19e248693d4d6be91",
+  "marker_schema_version": 1,
+  "marker_reviews": [
+    {
+      "line_start": 170,
+      "line_end": 170,
+      "disposition": "no_durable_target",
+      "reason": "Line 170 is RETURN QUERY EXECUTE inside plm.licensed_property_codes(). It runs one read-only SELECT over the one fixed table dflow.\"merchGroup\"; it creates, alters, drops or grants no catalog object."
+    },
+    {
+      "line_start": 614,
+      "line_end": 614,
+      "disposition": "no_durable_target",
+      "reason": "Line 614 executes a fixed INSERT text held in a constant, inside plm.fulfil_property_requests(boolean). It writes one one-use row to plm.licensing_write_authorization; it touches no catalog object."
+    },
+    {
+      "line_start": 617,
+      "line_end": 617,
+      "disposition": "no_durable_target",
+      "reason": "Line 617 executes the same fixed INSERT text for the other write kind. One authorization row; no catalog object."
+    },
+    {
+      "line_start": 630,
+      "line_end": 630,
+      "disposition": "no_durable_target",
+      "reason": "Line 630 executes the same fixed INSERT text for the status change. One authorization row; no catalog object."
+    }
+  ],
+  "checks": []
+}

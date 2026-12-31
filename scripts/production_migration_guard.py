@@ -785,6 +785,12 @@ PREVIEW_ONLY_HISTORICAL_RESTORATIONS = {
 KNOWN_MIGRATION_TARGETS = frozenset({"production", "preview", "designflow-nonprod", "designflow-prod"})
 
 FOREIGN_TARGET_MIGRATIONS = {
+    "20261231023337": {
+        "target": "designflow-nonprod",
+        "project": "DesignFlow sandbox",
+        "issue": "#8768",
+        "note": "Sandbox half of the licensor Property request tables, readers and arrival writer (popcre/designflow-backend#1601), reading dflow.\"merchGroup\" on the DesignFlow non-production project. Its own self-check refuses to run where dflow_prod exists; the paired production half is 20261231013926, which promotes normally. This is target scope, not retirement.",
+    },
     "20261230213711": {
         "target": "designflow-nonprod",
         "project": "DesignFlow sandbox",

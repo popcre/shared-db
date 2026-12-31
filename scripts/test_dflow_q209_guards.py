@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SQL = (ROOT / 'supabase/migrations/20261231175513_dflow_prod_remove_test_records_q209.sql').read_text()
+SQL = (ROOT / 'supabase/migrations/20261231203923_dflow_prod_remove_test_records_q209.sql').read_text()
 GUARDS = SQL.split('delete from', 1)[0]
 
 

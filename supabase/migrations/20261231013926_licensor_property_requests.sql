@@ -690,30 +690,34 @@ select 'disney_opa', v.id, 'DY', 'Albert Hazan, owner decision', 'popcre/designf
   from (values ('1159097310'), ('1159097350'), ('1159097351')) v (id)
 on conflict do nothing;
 
--- Request 7 was sent on the ordinary form. It is taken over only where it is that same request: licensor
--- DY, one new Property whose typed name is the site's own label for this ID.
-do $request7$
+-- Requests 7, 8 and 9 were sent on the ordinary form. Each is taken over only where it is that same
+-- request: licensor DY, one new Property whose typed name is the site's own label for its ID.
+do $sent$
 declare
-  v_label text := core.submission_property_label('disney_opa', '1159097310');
+  v record;
+  v_label text;
 begin
-  if v_label is null or not exists (
-    select 1 from core."mgCodeRequest" q
-      join core."mgCodeRequestCode" l on l.request_id = q.id and l.mg_type = '05' and l.mg_code = 'DY'
-      join core."mgCodeRequestCode" p on p.request_id = q.id and p.mg_type = '06' and p.is_new
-     where q.id = 7 and q.status in (1, 2)
-       and plm.property_name_key(p.requested_text) = plm.property_name_key(v_label)) then
-    raise notice 'request 7 is not the expected Property request here; nothing to take over';
-    return;
-  end if;
-  insert into core."mgCodeRequestProperty"
-    (request_id, submission_source, submission_property_id, site_property_name, licensor_code, rights_status, rights_observed_at)
-  select 7, 'disney_opa', '1159097310', v_label, 'DY', g.rights_status, g.rights_observed_at
-    from plm.submission_property_rights('disney_opa', '1159097310') g
-  on conflict do nothing;
-  update core."mgCodeRequest" set request_kind = 'property_add' where id = 7;
-  update core."mgCodeRequestDivision" set arrival_state = 'waiting' where request_id = 7 and arrival_state is null;
+  for v in select * from (values (7, '1159097310'), (8, '1159097350'), (9, '1159097351')) t (request_id, sid) loop
+    v_label := core.submission_property_label('disney_opa', v.sid);
+    if v_label is null or not exists (
+      select 1 from core."mgCodeRequest" q
+        join core."mgCodeRequestCode" l on l.request_id = q.id and l.mg_type = '05' and l.mg_code = 'DY'
+        join core."mgCodeRequestCode" p on p.request_id = q.id and p.mg_type = '06' and p.is_new
+       where q.id = v.request_id and q.status in (1, 2)
+         and plm.property_name_key(p.requested_text) = plm.property_name_key(v_label)) then
+      raise notice 'request % is not the expected Property request here; nothing to take over', v.request_id;
+      continue;
+    end if;
+    insert into core."mgCodeRequestProperty"
+      (request_id, submission_source, submission_property_id, site_property_name, licensor_code, rights_status, rights_observed_at)
+    select v.request_id, 'disney_opa', v.sid, v_label, 'DY', g.rights_status, g.rights_observed_at
+      from plm.submission_property_rights('disney_opa', v.sid) g
+    on conflict do nothing;
+    update core."mgCodeRequest" set request_kind = 'property_add' where id = v.request_id;
+    update core."mgCodeRequestDivision" set arrival_state = 'waiting' where request_id = v.request_id and arrival_state is null;
+  end loop;
 end
-$request7$;
+$sent$;
 
 -- 8. Daily fallback, after coldlion-core-property-sync (15:30 UTC) -------------------------------------
 

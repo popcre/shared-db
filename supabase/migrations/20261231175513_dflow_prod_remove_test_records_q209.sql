@@ -78,7 +78,7 @@ begin
     dflow_prod."licensingMilestone", dflow_prod.item_prod_order_detail_associations, plm."licensingMilestone",
     plm.designflow_relink_log, dflow_prod."RFQItemDivision", dflow_prod.sample_factory_group,
     dflow_prod."StandardizedVendor", dflow_prod.vendor_wechat_identity, dflow_prod."DesignTeamTimes",
-    dflow_prod."FactoryTimes" in share mode;
+    dflow_prod."FactoryTimes", dflow_prod."vendorGroup" in share mode;
 
   with rows(tab, r) as (
     select 'dflow_prod."licensingFeedbackReply"', to_jsonb(t) from dflow_prod."licensingFeedbackReply" t where t.licensing_status_id_fk in (select l.id from dflow_prod."licensingStatus" l where l.itemheader_id_fk = any(v_items))
@@ -124,6 +124,8 @@ begin
     union all select 'dflow_prod."RFQItemDivision" (quote)' from dflow_prod."RFQItemDivision" t where t."RFQItem_id_fk" = any(v_quotes)
     union all select 'dflow_prod."RFQVendor" (factory)' from dflow_prod."RFQVendor" t where t.vendor_id_fk = 67
     union all select 'dflow_prod."RFQItem" (factory)' from dflow_prod."RFQItem" t where t."rfqItem_choosen_vendor" = 67
+    union all select 'dflow_prod.vendor (factory)' from dflow_prod.vendor t where t.factory_id_fk = 67 and t.vendor_id is distinct from 176
+    union all select 'dflow_prod."vendorGroup" (factory)' from dflow_prod."vendorGroup" t where 67 = any(t.factory_ids)
     union all select 'dflow_prod.sample (factory)' from dflow_prod.sample t where t.factory_id_fk = 67
     union all select 'dflow_prod.sample_factory_group (factory)' from dflow_prod.sample_factory_group t where t.factory_id_fk = 67
     union all select 'dflow_prod."StandardizedVendor" (factory)' from dflow_prod."StandardizedVendor" t where t.factory_id_fk = 67
@@ -138,7 +140,10 @@ begin
              from pg_catalog.pg_constraint k
              join pg_catalog.pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
              join pg_catalog.pg_attribute ra on ra.attrelid = k.confrelid and ra.attnum = k.confkey[1]
-            where k.contype = 'f' and v_rows ? k.confrelid::regclass::text loop
+            where k.contype = 'f' and v_rows ? k.confrelid::regclass::text
+            order by k.conrelid, k.oid loop
+    -- Keep new assignments out from the count through the last delete.
+    execute format('lock table %s in share mode', r.tab);
     execute format('with gone as (select e ->> %L id from jsonb_array_elements($1 -> %L) e)
         select (select count(*) from %s t where t.%I::text in (select id from gone))
              - (select count(*) from jsonb_array_elements(coalesce($1 -> %L, ''[]'')) c where c ->> %L in (select id from gone))',

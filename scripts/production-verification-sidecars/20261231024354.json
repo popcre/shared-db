@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "migration_version": "20261231024354",
+  "migration_sha256": "4c91abaa6e8834777fe5f5722329162642a97ac59ef5ac624aa9e388b431fdb8",
+  "marker_schema_version": 1,
+  "marker_reviews": [
+    {
+      "line_start": 216,
+      "line_end": 216,
+      "disposition": "no_durable_target",
+      "reason": "Line 216 executes a fixed INSERT text held in a constant, inside plm.fulfil_property_requests(boolean). It writes one one-use row to plm.licensing_write_authorization; it touches no catalog object."
+    },
+    {
+      "line_start": 219,
+      "line_end": 219,
+      "disposition": "no_durable_target",
+      "reason": "Line 219 executes the same fixed INSERT text for the other write kind. One authorization row; no catalog object."
+    },
+    {
+      "line_start": 232,
+      "line_end": 232,
+      "disposition": "no_durable_target",
+      "reason": "Line 232 executes the same fixed INSERT text for the status change. One authorization row; no catalog object."
+    }
+  ],
+  "checks": []
+}

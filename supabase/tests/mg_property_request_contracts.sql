@@ -264,6 +264,12 @@ begin
   update dflow_prod."merchGroup" set mg_desc = 'ZZ Fixture Number F' where mg_id = v_mg;
   perform pg_temp.run();
   perform pg_temp.expect('on and renamed', r1, 'CW001', 'live', 'ZJ1');
+  -- A turn-on request is for one code: another code with the same name never completes it.
+  r2 := pg_temp.req('916010019', 'ZZ Fixture Number S', p_existing => 'ZJ2');
+  perform pg_temp.mg('CW001','06','ZJ2','ZZ Fixture Number S',l_cw,false,false);
+  perform pg_temp.mg('CW001','06','ZJ3','ZZ Fixture Number S',l_cw,true);
+  perform pg_temp.run();
+  perform pg_temp.expect('other code turned on', r2, 'CW001', 'attention', 'ZJ3', '%request is for code ZJ2%');
   if (select property_id from core."mgCodeRequestProperty" where request_id = r1) <> v_id
      or (select status::text from core.property where id = v_id) <> 'active' then raise exception 'the existing row was not used'; end if;
 

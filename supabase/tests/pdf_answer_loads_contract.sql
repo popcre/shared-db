@@ -29,7 +29,7 @@ begin
     values ('zz8680', 'zz8680/s2.pdf', 'zz8680', 's2.pdf', 's2', 's2', 'pdf', true) returning id into s_typed;
   insert into public.style_guide_pdf_text (style_guide_file_id, content_identity, status, extracted_text)
     select f.id, 'zztest', 'extracted', 'zztest text' from public.style_guide_files f where f.id in (s_blank, s_typed)
-    on conflict (style_guide_file_id) do update set status = 'extracted', extracted_text = excluded.extracted_text;
+    on conflict (style_guide_file_id) do update set content_identity = excluded.content_identity, status = 'extracted', extracted_text = excluded.extracted_text;
   insert into public.style_guide_search_documents (style_guide_file_id, root_label, style_guide_name, directory_path, relative_path, filename, file_extension, is_active, source_identity, search_vector)
     select f.id, f.root_label, 'zz', f.directory_path, f.relative_path, f.filename, f.file_extension, true, 'zztest', ''::tsvector
       from public.style_guide_files f where f.id in (s_blank, s_typed)
@@ -47,6 +47,21 @@ begin
     into v_rows
     from (values ('popdam', a_blank, 'tech_pack'), ('popdam', a_full, 'tech_pack'), ('popdam', a_later, 'tech_pack'),
                  ('popsg', s_blank, 'style guide'), ('popsg', s_typed, 'style guide')) x(app, id, t);
+
+  set local role service_role;
+  -- #8684: the old extraction still matches the submitted text after a file replacement.
+  select l.type_result into v_got from public.load_pdf_answers(v_run, jsonb_build_array(
+    jsonb_build_object('app', 'popsg', 'file_id', s_blank, 'document_type', 'style guide',
+                       'summary', 'zzstale', 'text_md5', md5('zztest text')))) l;
+  if v_got is distinct from 'file gone or changed' then
+    raise exception '#8684: stale extraction accepted (%)', v_got;
+  end if;
+  reset role;
+
+  update public.style_guide_pdf_text t
+     set content_identity = md5(f.relative_path || '|' || coalesce(f.size_bytes::text, '') || '|' || coalesce(f.modified_at::text, ''))
+    from public.style_guide_files f
+   where t.style_guide_file_id = f.id and f.id in (s_blank, s_typed);
 
   set local role service_role;
   -- A file whose text changed is left alone.
@@ -79,6 +94,21 @@ begin
   if not exists (select 1 from public.style_guide_search_documents where style_guide_file_id = s_blank and search_vector @@ to_tsquery('simple', 'zzsummaryword')) then
     raise exception '#8680: a rebuild lost the summary';
   end if;
+
+  -- #8684: a different run can fill the new text once while the old run stays active.
+  update public.style_guide_pdf_text set extracted_text = 'zzchanged' where style_guide_file_id = s_blank;
+  select l.summary_result into v_got from public.load_pdf_answers(v_run || '-new', jsonb_build_array(
+    jsonb_build_object('app', 'popsg', 'file_id', s_blank, 'summary', 'zzreplacement', 'text_md5', md5('zzchanged')))) l;
+  if v_got is distinct from 'filled' or not exists (
+    select 1 from public.style_guide_search_documents where style_guide_file_id = s_blank
+      and search_vector @@ to_tsquery('simple', 'zzreplacement & !zzsummaryword')
+  ) then raise exception '#8684: replacement summary missing or stale (%)', v_got; end if;
+  select l.summary_result into v_got from public.load_pdf_answers(v_run || '-again', jsonb_build_array(
+    jsonb_build_object('app', 'popsg', 'file_id', s_blank, 'summary', 'zzduplicate', 'text_md5', md5('zzchanged')))) l;
+  if v_got is distinct from 'already has a value' then raise exception '#8684: duplicate summary (%)', v_got; end if;
+  -- Restore the original text so undo rebuilds the original search fixture.
+  update public.style_guide_pdf_text set extracted_text = 'zztest text' where style_guide_file_id = s_blank;
+  perform public.undo_pdf_answers(v_run || '-new');
 
   -- Another job tags one file after the load: undo must leave it alone.
   update public.assets set ai_tagged_at = now() + interval '1 second' where id = a_later;

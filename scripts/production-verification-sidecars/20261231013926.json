@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "migration_version": "20261231013926",
-  "migration_sha256": "f65492d185995d937b8dfc2924e48940fb5a798af63eaa71a4574211d5547ac5",
+  "migration_sha256": "836a058b2b4f9acaf870c6a51485cccca67f4cd61141fde09b1d57bba8b180ee",
   "marker_schema_version": 1,
   "marker_reviews": [
     {
@@ -11,22 +11,22 @@
       "reason": "Line 167 is RETURN QUERY EXECUTE inside plm.licensed_property_codes(). It runs one read-only SELECT whose schema name is chosen between two fixed values (dflow_prod or dflow) because one of them may be absent; it creates, alters, drops or grants no catalog object."
     },
     {
-      "line_start": 603,
-      "line_end": 603,
+      "line_start": 609,
+      "line_end": 609,
       "disposition": "no_durable_target",
-      "reason": "Line 603 executes a fixed INSERT text held in a constant, inside plm.fulfil_property_requests(boolean). It writes one one-use row to plm.licensing_write_authorization; it touches no catalog object."
+      "reason": "Line 609 executes a fixed INSERT text held in a constant, inside plm.fulfil_property_requests(boolean). It writes one one-use row to plm.licensing_write_authorization; it touches no catalog object."
     },
     {
-      "line_start": 606,
-      "line_end": 606,
+      "line_start": 612,
+      "line_end": 612,
       "disposition": "no_durable_target",
-      "reason": "Line 606 executes the same fixed INSERT text for the other write kind. One authorization row; no catalog object."
+      "reason": "Line 612 executes the same fixed INSERT text for the other write kind. One authorization row; no catalog object."
     },
     {
-      "line_start": 619,
-      "line_end": 619,
+      "line_start": 625,
+      "line_end": 625,
       "disposition": "no_durable_target",
-      "reason": "Line 619 executes the same fixed INSERT text for the status change. One authorization row; no catalog object."
+      "reason": "Line 625 executes the same fixed INSERT text for the status change. One authorization row; no catalog object."
     }
   ],
   "checks": []

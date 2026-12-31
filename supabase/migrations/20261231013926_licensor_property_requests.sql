@@ -181,9 +181,13 @@ begin
     ), kept as (
       (select distinct on (div, lic, code) * from mg where active order by div, lic, code, mg_id desc)
       union all
-      (select distinct on (div, code) * from mg m
-        where not active and not exists (select 1 from mg a where a.active and a.div = m.div and a.code = m.code)
-        order by div, code, (lic is not null) desc, mg_id desc)
+      -- Codes are unique only within their licensor, so a code that is on elsewhere does not hide this one.
+      (select distinct on (div, lic, code) * from mg m
+        where not active and not exists (
+              select 1 from mg a where a.div = m.div and a.code = m.code
+                 and ((a.active and (a.lic = m.lic or a.lic is null or m.lic is null))
+                      or (m.lic is null and a.lic is not null)))
+        order by div, lic, code, mg_id desc)
     ), owned as (
       select cp.code, min(l.code) as lic, min(cp.name) as name
         from core.property cp join core.licensor l on l.id = cp.licensor_id
@@ -267,8 +271,9 @@ as $fn$
 $fn$;
 
 -- May this exact submission Property be used for new work? Always one row.
--- An open owner exception comes first. For OPA the newest decided observation of our North America home
--- route rules; an undecided one is not proof of rights. Other sites publish no rights result.
+-- An open owner exception comes first. For OPA the newest decided observation of each North America
+-- home route and account counts, and one non_compliant blocks: a result is never borrowed from another
+-- route or account. An undecided one is not proof of rights. Other sites publish no rights result.
 create function plm.submission_property_rights(p_source text, p_id text)
 returns table (rights_status text, rights_reason text, rights_exception boolean, rights_observed_at timestamptz)
 language sql stable security definer
@@ -289,13 +294,13 @@ as $fn$
                           where e.submission_source = p_source and e.submission_property_id = p_id
                             and (e.ended_at is null or e.ended_at > now())) as found) x
     left join lateral (
-      select c.compliance_status, c.source_captured_at, c.absent_from_newer_complete_capture
+      select c.compliance_status, max(c.source_captured_at) over () as source_captured_at, c.absent_from_newer_complete_capture
         from plm.opa_property_current_compliance c
        where p_source = 'disney_opa'
          and c.licensed_property_id = case when p_id ~ '^-?[0-9]{1,18}$' then p_id::bigint end
          and c.region_code = 'north-america' and c.line_of_business_id = 200 and c.product_type_code = 'standard'
          and c.compliance_status in ('compliant', 'non_compliant')
-       order by c.source_captured_at desc, (c.compliance_status = 'non_compliant') desc
+       order by (c.compliance_status = 'non_compliant') desc, c.absent_from_newer_complete_capture, c.source_captured_at desc
        limit 1
     ) d on true
 $fn$;
@@ -372,7 +377,7 @@ begin
                      order by v.division_code) as divisions
       from per_division v group by v.src, v.id
   )
-  select p.src, p.id, coalesce(core.submission_property_label(p.src, p.id), p.label), p.lic,
+  select p.src, p.id, p.label, p.lic,
          g.rights_status,
          case when p.lic is null then concat_ws('. ', 'Licensor not settled', g.rights_reason) else g.rights_reason end,
          g.rights_exception, g.rights_observed_at, r.state, r.code, r.divisions
@@ -424,6 +429,7 @@ declare
             encode(extensions.digest('1601/' || $1 || '/' || $2, 'sha256'), 'hex'), $3, $4,
             clock_timestamp() + interval '1 minute') $q$;
 begin
+  p_apply := coalesce(p_apply, false);
   if to_regclass('dflow_prod."merchGroup"') is null then return; end if;
   perform pg_advisory_xact_lock(hashtextextended('plm.fulfil_property_requests', 0));
 

@@ -82,7 +82,7 @@ begin
 end $$;
 
 -- One decided OPA observation, on its own account scope so that fixtures do not make each other look withdrawn.
-create function pg_temp.rights(p_property bigint, p_state text, p_time timestamptz) returns void language plpgsql as $$
+create function pg_temp.rights(p_property bigint, p_state text, p_time timestamptz, p_account text default null) returns void language plpgsql as $$
 declare c uuid := gen_random_uuid(); n int := (p_state = 'compliant')::int;
 begin
   insert into plm.opa_property_compliance_capture(
@@ -92,7 +92,7 @@ begin
     expected_compliant_property_count,expected_show_all_property_count,expected_compliant_relationship_count,expected_show_all_relationship_count,
     observed_compliant_relationship_count,observed_show_all_relationship_count,duplicate_relationship_count,
     property_subset_verified,relationship_subset_verified,expected_membership_sha256,created_by)
-  values (c,c::text,c::text,'north-america','disney',200,'standard',21,49,lpad(p_property::text,64,'0'),'synthetic-repository',
+  values (c,c::text,c::text,'north-america','disney',200,'standard',21,49,lpad(coalesce(p_account,p_property::text),64,'0'),'synthetic-repository',
     repeat('b',40),repeat('c',64),repeat('d',64),repeat('e',64),repeat('f',64),'synthetic-evidence',repeat('0',64),p_time,p_time,p_time,
     n,1,n,1,n,1,0,true,true,encode(extensions.digest(convert_to(p_property||':'||p_state,'UTF8'),'sha256'),'hex'),'synthetic-reviewer');
   insert into plm.opa_property_scope_membership(licensed_property_id,region_code,branch_code,line_of_business_id,product_type_code,
@@ -152,6 +152,7 @@ begin
   perform pg_temp.mg('CW001','06','ZQ','Unrelated Old Value',l_cw,true,false);
   v_mg := pg_temp.mg('CW001','06','ZA1','ZZ Fixture Number A',l_cw,true);
   perform pg_temp.run(false);
+  perform pg_temp.run(null);  -- null means report only
   if (select action from seen where request_id = r1 and division_code = 'CW001') <> 'live' then raise exception 'report run does not foresee the link'; end if;
   if exists (select 1 from core.property where submission_property_id = '916010001')
      or (select arrival_state from core."mgCodeRequestDivision" where request_id = r1 and division_id = 1) <> 'waiting' then
@@ -340,6 +341,10 @@ begin
   select g,'north-america','disney',200,'standard',21,49,'zz-1601-legacy','2001-01-01','approved','synthetic',repeat('2',64),now(),'synthetic'
     from unnest(array[916010021, 916010022]) g;
   perform pg_temp.rights(916010022, 'compliant', '2002-01-01');       -- old unknown, newer compliant
+  perform pg_temp.rights(916010024, 'non_compliant', '2002-01-01');
+  perform pg_temp.rights(916010024, 'compliant', '2003-01-01', '77');  -- another account: never borrowed
+  if (select rights_status from plm.submission_property_rights('disney_opa', '916010024')) <> 'blocked' then
+    raise exception 'rights were borrowed from another account'; end if;
   perform pg_temp.rights(916010106, 'non_compliant', '2002-01-01');
   perform pg_temp.rights(916010107, 'non_compliant', '2002-01-01');
   perform pg_temp.rights(916010023, 'compliant', '2002-01-01');
@@ -431,8 +436,11 @@ begin
   perform pg_temp.property(v_lic, 'ZZ Never Placed Shared Code', 'ZW3');
   perform pg_temp.mg('CW001','06','ZW4','ZZ Code Reused For Something Else',null,false);
   perform pg_temp.property(pg_temp.licensor('DY'), 'ZZ Never Placed Other Name', 'ZW4');
+  -- Codes are unique only within a licensor: a code that is on under another licensor stays requestable here.
+  perform pg_temp.mg('CW001','06','ZW5','ZZ Same Code Other Licensor',dy_cw,false);
+  perform pg_temp.mg('CW001','06','ZW5','ZZ Something Else',l_cw,true);
   if (select array_agg(mg_code || division_id order by mg_code) from api.off_licensor_properties('DY') where mg_code like 'Z__' and mg_name like 'ZZ %')
-     is distinct from array['ZW11', 'ZX11'] then
+     is distinct from array['ZW11', 'ZW51', 'ZX11'] then
     raise exception 'off list: %', (select array_agg(o::text) from api.off_licensor_properties('DY') o where mg_name like 'ZZ %'); end if;
 end
 $test$;

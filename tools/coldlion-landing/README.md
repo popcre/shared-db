@@ -18,10 +18,15 @@ without truncating any item table.
 Until migration 20261226165404 switches both readers to item dates, every slot is refreshed.
 Afterwards, unchanged `coldlion.item_merch_group` slots are skipped (#8158), so the table's `run_id`,
 `fetched_at` and `last_seen_at` say when a slot last changed, not when it was last seen. A slot is
-present when its item row is: read `last_seen_at` on `item_header` (or `item_detail` for a SKU
-slot), or use `plm.coldlion_item_merch_group`, which does this. Every other master table still
-moves `last_seen_at` on every run, and the rules that switch off absent items, vendors and codes
-depend on it.
+present when its item (or, for a SKU slot, its SKU) is: read `plm.coldlion_item_merch_group`.
+
+Unchanged `item_header`, `item_detail` and `prepack_detail` rows are not rewritten either. An item
+or SKU a complete load did not carry gets `absent_since`; the mark is cleared when it returns.
+While `absent_since` is null, the row was seen by the newest complete load
+(`coldlion.complete_load`), whatever its own `last_seen_at` says. Never test `last_seen_at` alone on
+these tables: use the `plm.coldlion_*` views. A failed, empty or `--customers-only` run marks nothing.
+Every other master table still moves `last_seen_at` on every run, and the rules that switch off
+absent vendors and codes depend on it.
 
 `sync-prod-details.mjs` fills `coldlion.prod_detail` from `GET /proddetails`,
 one keyed request per production order. It harvests the complete approved

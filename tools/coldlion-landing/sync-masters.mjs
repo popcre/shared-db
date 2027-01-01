@@ -149,6 +149,7 @@ export async function collectMasters({ companyCode=COMPANY_CODE, apiKey, fetchOp
   // Orphans are withheld, never hidden: counted in the log, named on the sync_run, and alerted.
   byTable.item_detail.run.rowsFetched = fetchedItemDetails.length;
   byTable.item_detail.orphaned = orphaned.length;
+  byTable.item_detail.withheld = orphaned;
   if (orphaned.length) byTable.item_detail.run.requestParams.orphanedWithoutItemHeader = orphaned;
   const itemSlots = dedupeSlots([
     ...projectItemSlots(source.item_header, { runId: byTable.item_header.run.id, fetchedAt: finishedAt }),

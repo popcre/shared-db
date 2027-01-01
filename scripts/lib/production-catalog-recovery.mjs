@@ -241,7 +241,7 @@ export function verifyCurrentLiveEvidence(e,io,read=ghJson,repository=currentRep
    const current=get(`contents/${m.path}?ref=${main}`)
    if(blob.encoding!=='base64'||current.encoding!=='base64'||digest(Buffer.from(blob.content,'base64'))!==m.sha256||digest(Buffer.from(current.content,'base64'))!==m.sha256)return false
   }
-  for(const [base,head] of [[e.merge_sha,e.production_commit_sha],[e.production_commit_sha,run.head_sha]]){const c=get(`compare/${base}...${head}`);if(!['identical','ahead'].includes(c.status)||c.behind_by!==0)return false}
+  for(const [base,head] of [[e.merge_sha,e.production_commit_sha],[e.production_commit_sha,run.head_sha]]){const c=compareOnMain((b,h)=>get(`compare/${b}...${h}`),base,head);if(!['identical','ahead'].includes(c.status)||c.behind_by!==0)return false}
   const p=b.producer,attempt=p.original.run_attempt
   if(!same(get(`actions/runs/${originalId}/attempts/${attempt}`),p.original)||!same(get(`actions/runs/${originalId}/attempts/${attempt}/jobs?per_page=100`),p.jobs))return false
   for(const later of p.later){const n=later.run.run_attempt;if(!same(get(`actions/runs/${originalId}/attempts/${n}`),later.run)||!same(get(`actions/runs/${originalId}/attempts/${n}/jobs?per_page=100`),later.jobs))return false}

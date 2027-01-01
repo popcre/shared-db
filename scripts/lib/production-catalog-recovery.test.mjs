@@ -122,6 +122,7 @@ for(const [name,change] of Object.entries({
 import {createHash} from 'node:crypto'
 import {gzipSync,gunzipSync} from 'node:zlib'
 import {verifyCurrentLiveEvidence} from './production-catalog-recovery.mjs'
+import {renamedMainCommits} from './renamed-main-commits.mjs'
 function nativeLiveFixture(){
  const x=liveFixture(),bytes='-- exact source\n',digest=x=>createHash('sha256').update(x).digest('hex'),approval=JSON.stringify({result:{approved:true},verdicts:[{ref:'synthetic'}]});
  x.source.migrations[0].sha256=digest(bytes);x.catalog.behavior_checks[0].migration_sha256=digest(bytes);
@@ -147,6 +148,21 @@ function nativeLiveFixture(){
  return {x,e,run,artifact,files,io,read,prove:()=>approval};
 }
 test('native current-live route verifies trusted certificate without a database call',()=>{const f=nativeLiveFixture();assert.equal(verifyCurrentLiveEvidence(f.e,f.io,f.read,'popcre/shared-db',f.prove,()=>f.files,()=>f.files),true)})
+test('native current-live accepts a renamed merge only with proven ancestry',()=>{
+ const f=nativeLiveFixture(),[[oldId,newId]]=Object.entries(renamedMainCommits())
+ f.e.merge_sha=f.x.source.merge_sha=oldId
+ f.files.set('current-live-binding.json',JSON.stringify(f.x.binding))
+ const pr=f.io.getPr()
+ f.io.getPr=()=>({...pr,merge_commit_sha:oldId})
+ const verify=contained=>verifyCurrentLiveEvidence(f.e,f.io,args=>{
+  const url=args[1]
+  if(url.endsWith(`compare/${oldId}...${apply}`))throw Error('404')
+  if(url.endsWith(`compare/${newId}...${apply}`)&&!contained)return {status:'diverged',behind_by:1}
+  return f.read(args)
+ },'popcre/shared-db',f.prove,()=>f.files,()=>f.files)
+ assert.equal(verify(true),true)
+ assert.equal(verify(false),false)
+})
 test('native current-live expects the exact production subset of a mixed-target source',()=>{
  const f=nativeLiveFixture(),originalFiles=f.io.getPrFiles;
  let companion='supabase/migrations/20261225171840_sandbox_catchup_factory_management.sql';
